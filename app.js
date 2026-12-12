@@ -5,6 +5,7 @@
     "https://raw.githubusercontent.com/adsen3614-sudo/manubarbershopapp/main/config.json";
   const LOCAL_CONFIG_URL = "./config.json";
   const STORAGE_KEY = "manubarbershop_config_v1";
+  const BOOKINGS_STORAGE_KEY = "manubarbershop_bookings_v1";
   const DEFAULT_WHATSAPP = "584163596609";
 
   const state = {
@@ -326,6 +327,70 @@
     return "";
   }
 
+  // --- Control de disponibilidad (remoto + caché local) ---
+  function getLocalBookings() {
+    try {
+      const raw = localStorage.getItem(BOOKINGS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveLocalBooking(booking) {
+    try {
+      const list = getLocalBookings();
+      list.push(booking);
+      localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(list));
+    } catch (err) {
+      console.warn("No se pudo guardar la reserva localmente:", err);
+    }
+  }
+
+  async function fetchBookedSlots(barberId, dayName) {
+    const localOccupied = getLocalBookings()
+      .filter((b) => b.barberId === barberId && b.day === dayName)
+      .map((b) => b.slot);
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) {
+      return new Set(localOccupied);
+    }
+
+    try {
+      const sep = endpoint.includes("?") ? "&" : "?";
+      const url = `${endpoint}${sep}barberId=${encodeURIComponent(barberId)}&day=${encodeURIComponent(dayName)}&t=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      const items = Array.isArray(data) ? data : data.bookings || [];
+      const remoteOccupied = items
+        .filter((b) => (!b.barberId || b.barberId === barberId) && (!b.day || b.day === dayName))
+        .map((b) => b.slot);
+      return new Set([...localOccupied, ...remoteOccupied]);
+    } catch (err) {
+      console.warn("No se pudo consultar disponibilidad remota, usando caché local:", err);
+      return new Set(localOccupied);
+    }
+  }
+
+  async function registerBooking(booking) {
+    saveLocalBooking(booking);
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) return;
+
+    try {
+      await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(booking),
+        keepalive: true,
+      });
+    } catch (err) {
+      console.warn("No se pudo registrar la reserva en el servidor remoto:", err);
+    }
+  }
+
   // --- Paso 2: Día y Hora ---
   function renderDays() {
     const days = state.config?.schedule?.days || [];
@@ -354,7 +419,7 @@
     });
   }
 
-  function renderSlots(dayObj) {
+  async function renderSlots(dayObj) {
     els.slotsGrid.innerHTML = "";
     if (!dayObj || dayObj.enabled === false) {
       return;
@@ -362,14 +427,25 @@
 
     const interval = Number(state.config?.schedule?.slotIntervalMinutes) || 30;
     const slots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+    const barberId = state.selectedBarber?.id || "manu";
+    const occupiedSet = await fetchBookedSlots(barberId, dayObj.day);
 
     slots.forEach((slot) => {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "choice-pill";
-      btn.textContent = slot;
+      const isOccupied = occupiedSet.has(slot);
+      btn.textContent = isOccupied ? `${slot} (Ocupado)` : slot;
+      btn.disabled = isOccupied;
+      if (isOccupied) {
+        btn.classList.add("occupied");
+        if (state.selectedSlot === slot) {
+          state.selectedSlot = null;
+          els.btnStep2Next.disabled = true;
+        }
+      }
 
-      if (state.selectedSlot === slot) {
+      if (state.selectedSlot === slot && !isOccupied) {
         btn.classList.add("selected");
       }
 
@@ -499,7 +575,7 @@
       goToStep(3);
     });
 
-    els.btnStep3Confirm.addEventListener("click", () => {
+    els.btnStep3Confirm.addEventListener("click", async () => {
       const name = els.clientName.value.trim();
       const phone = els.clientPhone.value.trim();
 
@@ -507,6 +583,30 @@
         els.clientForm.reportValidity();
         return;
       }
+
+      const barberId = state.selectedBarber?.id || "manu";
+      const dayName = state.selectedDay?.day || "";
+      const slot = state.selectedSlot || "";
+      const occupiedSet = await fetchBookedSlots(barberId, dayName);
+
+      if (occupiedSet.has(slot)) {
+        alert("Ese horario ya fue reservado. Por favor elige otra hora disponible.");
+        state.selectedSlot = null;
+        els.btnStep2Next.disabled = true;
+        await renderSlots(state.selectedDay);
+        goToStep(2);
+        return;
+      }
+
+      await registerBooking({
+        barberId,
+        serviceId: state.selectedService?.id || "",
+        day: dayName,
+        slot,
+        clientName: name,
+        clientPhone: phone,
+        createdAt: new Date().toISOString(),
+      });
 
       renderConfirmation();
       goToStep(4);
