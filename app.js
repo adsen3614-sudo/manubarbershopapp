@@ -384,7 +384,7 @@
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
         body: JSON.stringify(booking),
-        keepalive: true,
+        redirect: "follow",
       });
     } catch (err) {
       console.warn("No se pudo registrar la reserva en el servidor remoto:", err);
