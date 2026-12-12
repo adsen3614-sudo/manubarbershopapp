@@ -15,7 +15,8 @@
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
-  --transition: 0.22s ease;
+  --ease-premium: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition: 0.24s var(--ease-premium);
 }
 
 *,
@@ -53,17 +54,17 @@ body {
   flex-direction: column;
   min-height: 100dvh;
   padding: 20px 18px 28px;
-  animation: fadeIn 0.28s ease;
+  animation: screenEnter 0.36s var(--ease-premium) both;
 }
 
 .screen.active {
   display: flex;
 }
 
-@keyframes fadeIn {
+@keyframes screenEnter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
   to {
     opacity: 1;
@@ -257,6 +258,11 @@ body {
   transition: var(--transition);
 }
 
+.barber-chip:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
 .barber-chip.active {
   background: var(--accent-strong);
   border-color: var(--accent);
@@ -286,11 +292,17 @@ body {
   gap: 10px;
   cursor: pointer;
   border: 1px solid transparent;
-  transition: transform var(--transition), background var(--transition), opacity var(--transition);
+  position: relative;
+  overflow: hidden;
+  transition: transform var(--transition), background var(--transition), box-shadow var(--transition), filter var(--transition), opacity var(--transition);
 }
 
-.btn:active {
-  transform: scale(0.98);
+.btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .btn:disabled {
@@ -384,10 +396,22 @@ body {
   flex-direction: column;
   flex: 1;
   gap: 14px;
+  animation: stepEnter 0.34s var(--ease-premium) both;
 }
 
 .booking-step.active {
   display: flex;
+}
+
+@keyframes stepEnter {
+  from {
+    opacity: 0;
+    transform: translateX(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .step-header {
@@ -443,6 +467,12 @@ body {
 
 .service-card:hover {
   background: var(--surface-card-hover);
+  transform: translateY(-2px);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.service-card:active {
+  transform: scale(0.99);
 }
 
 .service-card.selected {
@@ -489,6 +519,21 @@ body {
   background: #070b14;
 }
 
+.service-video-wrap {
+  max-height: 0;
+  opacity: 0;
+  margin-top: 0;
+  transition: max-height 0.38s var(--ease-premium), opacity 0.28s ease, margin-top 0.3s var(--ease-premium);
+}
+
+.service-card:hover .service-video-wrap,
+.service-card:focus-within .service-video-wrap,
+.service-card.selected .service-video-wrap {
+  max-height: 200px;
+  opacity: 1;
+  margin-top: 4px;
+}
+
 .service-media img,
 .service-media video {
   width: 100%;
@@ -524,10 +569,20 @@ body {
   transition: var(--transition);
 }
 
+.choice-pill:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.choice-pill:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
 .choice-pill.selected {
   background: var(--accent-strong);
   border-color: var(--accent);
   color: #ffffff;
+  box-shadow: 0 4px 14px var(--accent-glow);
 }
 
 .choice-pill:disabled {
@@ -660,4 +715,14 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
