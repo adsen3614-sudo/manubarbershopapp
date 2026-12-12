@@ -294,6 +294,14 @@
         renderServices();
       });
 
+      const videoEl = card.querySelector("video");
+      if (videoEl) {
+        videoEl.addEventListener("error", () => {
+          const wrap = videoEl.closest(".service-video-wrap");
+          if (wrap) wrap.remove();
+        });
+      }
+
       els.servicesList.appendChild(card);
     });
 
@@ -303,8 +311,8 @@
   function buildServiceMediaHtml(service) {
     if (service.video) {
       return `
-        <div class="service-media">
-          <video src="${escapeHtml(service.video)}" autoplay muted loop playsinline></video>
+        <div class="service-media service-video-wrap">
+          <video src="${escapeHtml(service.video)}" autoplay loop muted playsinline preload="metadata"></video>
         </div>
       `;
     }
