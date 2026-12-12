@@ -186,9 +186,9 @@ body {
 }
 
 .barber-photo-frame {
-  width: 148px;
-  height: 148px;
-  border-radius: 50%;
+  width: 220px;
+  height: 240px;
+  border-radius: var(--radius-md);
   padding: 4px;
   background: linear-gradient(135deg, var(--accent), rgba(255, 255, 255, 0.15));
   position: relative;
@@ -196,25 +196,27 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
 }
 
 .barber-photo {
   width: 100%;
   height: 100%;
   object-fit: cover;
-  border-radius: 50%;
+  object-position: center top;
+  border-radius: calc(var(--radius-md) - 3px);
   display: block;
 }
 
 .barber-photo-fallback {
   width: 100%;
   height: 100%;
-  border-radius: 50%;
+  border-radius: calc(var(--radius-md) - 3px);
   background: #0f172a;
   display: none;
   align-items: center;
   justify-content: center;
-  font-size: 3rem;
+  font-size: 3.5rem;
   font-weight: 900;
   color: var(--accent);
 }
@@ -588,6 +590,13 @@ body {
 .choice-pill:disabled {
   opacity: 0.35;
   cursor: not-allowed;
+}
+
+.choice-pill.occupied {
+  text-decoration: line-through;
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: var(--text-muted);
 }
 
 /* Paso 3: Resumen y Formulario */
