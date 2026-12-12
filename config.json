@@ -1,0 +1,72 @@
+{
+  "business": {
+    "name": "ManuBarbershop",
+    "subtitle": "Estilo, precisión y actitud",
+    "whatsappNumber": "584120000000",
+    "helpMessage": "Hola ManuBarbershop, necesito ayuda con mi reserva o tengo una consulta.",
+    "currency": {
+      "symbol": "$",
+      "code": "USD"
+    }
+  },
+  "theme": {
+    "gradientTop": "#ea580c",
+    "gradientBottom": "#070b14",
+    "introTitle": "MANUBARBERSHOP"
+  },
+  "barbers": [
+    {
+      "id": "manu",
+      "name": "Manu",
+      "displayLabel": "MANU",
+      "photo": "assets/images/manu.png",
+      "active": true
+    }
+  ],
+  "services": [
+    {
+      "id": "corte-clasico",
+      "name": "Corte Clásico",
+      "price": 10,
+      "duration": "30 min",
+      "description": "Corte tradicional o moderno con acabado limpio y perfilado.",
+      "image": "",
+      "video": ""
+    },
+    {
+      "id": "corte-barba",
+      "name": "Corte + Barba",
+      "price": 15,
+      "duration": "45 min",
+      "description": "Corte completo más diseño, rebaje y perfilado de barba.",
+      "image": "",
+      "video": ""
+    },
+    {
+      "id": "perfilado-barba",
+      "name": "Perfilado de Barba",
+      "price": 8,
+      "duration": "20 min",
+      "description": "Alineación y cuidado de barba con navaja y toalla.",
+      "image": "",
+      "video": ""
+    }
+  ],
+  "schedule": {
+    "days": [
+      { "day": "Lunes", "open": "09:00", "close": "19:00", "enabled": true },
+      { "day": "Martes", "open": "09:00", "close": "19:00", "enabled": true },
+      { "day": "Miércoles", "open": "09:00", "close": "19:00", "enabled": true },
+      { "day": "Jueves", "open": "09:00", "close": "19:00", "enabled": true },
+      { "day": "Viernes", "open": "09:00", "close": "20:00", "enabled": true },
+      { "day": "Sábado", "open": "09:00", "close": "20:00", "enabled": true },
+      { "day": "Domingo", "open": "10:00", "close": "16:00", "enabled": false }
+    ],
+    "slotIntervalMinutes": 30
+  },
+  "media": {
+    "heroImage": "",
+    "heroVideo": "",
+    "gallery": []
+  }
+}

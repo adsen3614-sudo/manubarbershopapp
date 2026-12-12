@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ea580c" />
+  <title>ManuBarbershop — Reserva tu cita</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Pantalla 0: Intro -->
+    <section id="screen-intro" class="screen screen-intro active" aria-label="Bienvenida">
+      <div class="intro-content">
+        <div class="intro-badge">BARBERSHOP</div>
+        <h1 id="intro-title" class="intro-title">MANUBARBERSHOP</h1>
+        <p id="intro-subtitle" class="intro-subtitle">Estilo, precisión y actitud</p>
+        <div class="intro-loader" aria-hidden="true">
+          <span class="intro-loader-bar"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pantalla 1: Selección de barbero (Principal) -->
+    <section id="screen-home" class="screen screen-home" aria-label="Selección de barbero">
+      <header class="home-header">
+        <span id="home-brand-name" class="brand-pill">ManuBarbershop</span>
+        <span id="home-brand-subtitle" class="brand-tagline">Estilo, precisión y actitud</span>
+      </header>
+
+      <main class="home-main">
+        <div class="barber-hero-card">
+          <div class="barber-photo-frame">
+            <img id="selected-barber-photo" class="barber-photo" src="" alt="Barbero seleccionado" />
+            <div id="selected-barber-fallback" class="barber-photo-fallback" aria-hidden="true">M</div>
+          </div>
+
+          <div class="barber-info">
+            <span class="barber-role-label">Tu barbero</span>
+            <h2 id="selected-barber-name" class="barber-display-name">MANU</h2>
+          </div>
+
+          <!-- Selector dinámico de barberos cargados desde config.json -->
+          <div id="barber-selector" class="barber-selector" role="tablist" aria-label="Elegir barbero">
+            <!-- Se llena dinámicamente desde config.json -->
+          </div>
+        </div>
+      </main>
+
+      <footer class="home-actions">
+        <button id="btn-start-booking" type="button" class="btn btn-primary btn-arrow">
+          <span>Agendar cita</span>
+          <span class="arrow" aria-hidden="true">-&gt;</span>
+        </button>
+
+        <a id="btn-whatsapp-help" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+          Ayuda por WhatsApp
+        </a>
+      </footer>
+    </section>
+
+    <!-- Pantalla 2: Flujo de reserva por pasos -->
+    <section id="screen-booking" class="screen screen-booking" aria-label="Flujo de reserva">
+      <header class="booking-topbar">
+        <button id="btn-back" type="button" class="btn-icon" aria-label="Volver">
+          &lt;-
+        </button>
+        <div class="booking-progress">
+          <span id="step-indicator-text" class="step-label">Paso 1 de 4</span>
+          <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill" style="width: 25%;"></div>
+          </div>
+        </div>
+        <div class="topbar-spacer" aria-hidden="true"></div>
+      </header>
+
+      <!-- Paso 1: Servicios -->
+      <div id="step-1" class="booking-step active" data-step="1">
+        <div class="step-header">
+          <h2 class="step-title">Elige tu servicio</h2>
+          <p class="step-subtitle">Selecciona el corte o tratamiento que deseas.</p>
+        </div>
+
+        <div id="services-list" class="services-list">
+          <!-- Tarjetas de servicio generadas dinámicamente desde config.json -->
+          <!-- Cada tarjeta soporta precio, moneda editable, duración y vista previa de imagen/video -->
+        </div>
+
+        <div class="step-footer">
+          <button id="btn-step-1-next" type="button" class="btn btn-primary btn-arrow" disabled>
+            <span>Continuar</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Paso 2: Día y hora -->
+      <div id="step-2" class="booking-step" data-step="2">
+        <div class="step-header">
+          <h2 class="step-title">Día y hora</h2>
+          <p class="step-subtitle">Escoge la fecha y el horario disponible.</p>
+        </div>
+
+        <div class="card-panel">
+          <h3 class="panel-label">Día</h3>
+          <div id="days-grid" class="days-grid">
+            <!-- Días disponibles desde config.json -->
+          </div>
+        </div>
+
+        <div class="card-panel">
+          <h3 class="panel-label">Hora</h3>
+          <div id="slots-grid" class="slots-grid">
+            <!-- Horarios generados según horario de apertura/cierre -->
+          </div>
+        </div>
+
+        <div class="step-footer">
+          <button id="btn-step-2-next" type="button" class="btn btn-primary btn-arrow" disabled>
+            <span>Continuar</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Paso 3: Resumen y datos del cliente -->
+      <div id="step-3" class="booking-step" data-step="3">
+        <div class="step-header">
+          <h2 class="step-title">Resumen y tus datos</h2>
+          <p class="step-subtitle">Verifica tu cita y completa tu información.</p>
+        </div>
+
+        <div class="card-panel summary-card">
+          <div class="summary-row">
+            <span class="summary-key">Barbero</span>
+            <span id="summary-barber" class="summary-val">—</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-key">Servicio</span>
+            <span id="summary-service" class="summary-val">—</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-key">Duración</span>
+            <span id="summary-duration" class="summary-val">—</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-key">Fecha y hora</span>
+            <span id="summary-datetime" class="summary-val">—</span>
+          </div>
+          <div class="summary-row summary-total">
+            <span class="summary-key">Total</span>
+            <span id="summary-price" class="summary-val">—</span>
+          </div>
+        </div>
+
+        <form id="client-form" class="card-panel form-panel" novalidate>
+          <div class="form-group">
+            <label for="client-name" class="form-label">Nombre completo</label>
+            <input id="client-name" name="clientName" type="text" class="form-input" placeholder="Ej. Carlos Pérez" required />
+          </div>
+          <div class="form-group">
+            <label for="client-phone" class="form-label">Teléfono / WhatsApp</label>
+            <input id="client-phone" name="clientPhone" type="tel" class="form-input" placeholder="Ej. 0412 123 4567" required />
+          </div>
+          <div class="form-group">
+            <label for="client-notes" class="form-label">Nota adicional (opcional)</label>
+            <textarea id="client-notes" name="clientNotes" rows="2" class="form-input" placeholder="Ej. Fade bajo, barba corta..."></textarea>
+          </div>
+        </form>
+
+        <div class="step-footer">
+          <button id="btn-step-3-confirm" type="button" class="btn btn-primary btn-arrow">
+            <span>Confirmar cita</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Paso 4: Confirmación -->
+      <div id="step-4" class="booking-step" data-step="4">
+        <div class="confirmation-card card-panel">
+          <div class="confirm-icon" aria-hidden="true">✓</div>
+          <h2 class="confirm-title">¡Cita lista!</h2>
+          <p class="confirm-subtitle">Tu reserva ha sido preparada. Envíala por WhatsApp para confirmarla al instante.</p>
+
+          <div id="confirm-details" class="confirm-details">
+            <!-- Detalles finales de la cita -->
+          </div>
+        </div>
+
+        <div class="step-footer confirmation-actions">
+          <a id="btn-send-whatsapp" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-arrow">
+            <span>Enviar por WhatsApp</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </a>
+          <button id="btn-new-booking" type="button" class="btn btn-secondary">
+            Volver al inicio
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+</body>
+</html>

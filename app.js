@@ -1,0 +1,539 @@
+(() => {
+  "use strict";
+
+  const REMOTE_CONFIG_URL =
+    "https://raw.githubusercontent.com/adsen3614-sudo/manubarbershopapp/main/config.json";
+  const LOCAL_CONFIG_URL = "./config.json";
+  const STORAGE_KEY = "manubarbershop_config_v1";
+  const DEFAULT_WHATSAPP = "584163596609";
+
+  const state = {
+    config: null,
+    selectedBarber: null,
+    selectedService: null,
+    selectedDay: null,
+    selectedSlot: null,
+    currentStep: 1,
+  };
+
+  // Referencias DOM
+  const els = {
+    screenIntro: document.getElementById("screen-intro"),
+    screenHome: document.getElementById("screen-home"),
+    screenBooking: document.getElementById("screen-booking"),
+
+    introTitle: document.getElementById("intro-title"),
+    introSubtitle: document.getElementById("intro-subtitle"),
+
+    homeBrandName: document.getElementById("home-brand-name"),
+    homeBrandSubtitle: document.getElementById("home-brand-subtitle"),
+    selectedBarberPhoto: document.getElementById("selected-barber-photo"),
+    selectedBarberFallback: document.getElementById("selected-barber-fallback"),
+    selectedBarberName: document.getElementById("selected-barber-name"),
+    barberSelector: document.getElementById("barber-selector"),
+    btnStartBooking: document.getElementById("btn-start-booking"),
+    btnWhatsappHelp: document.getElementById("btn-whatsapp-help"),
+
+    btnBack: document.getElementById("btn-back"),
+    stepIndicatorText: document.getElementById("step-indicator-text"),
+    progressFill: document.getElementById("progress-fill"),
+
+    steps: {
+      1: document.getElementById("step-1"),
+      2: document.getElementById("step-2"),
+      3: document.getElementById("step-3"),
+      4: document.getElementById("step-4"),
+    },
+
+    servicesList: document.getElementById("services-list"),
+    btnStep1Next: document.getElementById("btn-step-1-next"),
+
+    daysGrid: document.getElementById("days-grid"),
+    slotsGrid: document.getElementById("slots-grid"),
+    btnStep2Next: document.getElementById("btn-step-2-next"),
+
+    summaryBarber: document.getElementById("summary-barber"),
+    summaryService: document.getElementById("summary-service"),
+    summaryDuration: document.getElementById("summary-duration"),
+    summaryDatetime: document.getElementById("summary-datetime"),
+    summaryPrice: document.getElementById("summary-price"),
+    clientForm: document.getElementById("client-form"),
+    clientName: document.getElementById("client-name"),
+    clientPhone: document.getElementById("client-phone"),
+    clientNotes: document.getElementById("client-notes"),
+    btnStep3Confirm: document.getElementById("btn-step-3-confirm"),
+
+    confirmDetails: document.getElementById("confirm-details"),
+    btnSendWhatsapp: document.getElementById("btn-send-whatsapp"),
+    btnNewBooking: document.getElementById("btn-new-booking"),
+  };
+
+  // --- Carga de configuración (GitHub -> Local -> localStorage) ---
+  async function fetchJsonNoCache(url) {
+    const separator = url.includes("?") ? "&" : "?";
+    const response = await fetch(`${url}${separator}t=${Date.now()}`, {
+      cache: "no-store",
+    });
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status} al cargar ${url}`);
+    }
+    return response.json();
+  }
+
+  async function loadConfig() {
+    try {
+      const remoteConfig = await fetchJsonNoCache(REMOTE_CONFIG_URL);
+      saveConfigToCache(remoteConfig);
+      return remoteConfig;
+    } catch (remoteErr) {
+      console.warn("No se pudo cargar config.json remoto, intentando local:", remoteErr);
+    }
+
+    try {
+      const localConfig = await fetchJsonNoCache(LOCAL_CONFIG_URL);
+      saveConfigToCache(localConfig);
+      return localConfig;
+    } catch (localErr) {
+      console.warn("No se pudo cargar config.json local, intentando caché:", localErr);
+    }
+
+    const cached = getConfigFromCache();
+    if (cached) {
+      return cached;
+    }
+
+    throw new Error("No se encontró ninguna configuración disponible.");
+  }
+
+  function saveConfigToCache(config) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(config));
+    } catch (err) {
+      console.warn("No se pudo guardar en localStorage:", err);
+    }
+  }
+
+  function getConfigFromCache() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // --- Utilidades ---
+  function getWhatsappNumber() {
+    const configured = state.config?.business?.whatsappNumber || "";
+    const digits = String(configured).replace(/\D/g, "");
+    return digits || DEFAULT_WHATSAPP;
+  }
+
+  function formatPrice(amount) {
+    const symbol = state.config?.business?.currency?.symbol || "$";
+    const code = state.config?.business?.currency?.code || "";
+    const numeric = Number(amount);
+    const valueText = Number.isFinite(numeric) ? numeric : amount;
+    return code ? `${symbol}${valueText} ${code}` : `${symbol}${valueText}`;
+  }
+
+  function showScreen(screenEl) {
+    [els.screenIntro, els.screenHome, els.screenBooking].forEach((el) => {
+      el.classList.remove("active");
+    });
+    screenEl.classList.add("active");
+  }
+
+  function goToStep(stepNumber) {
+    state.currentStep = stepNumber;
+    Object.values(els.steps).forEach((stepEl) => stepEl.classList.remove("active"));
+    if (els.steps[stepNumber]) {
+      els.steps[stepNumber].classList.add("active");
+    }
+    els.stepIndicatorText.textContent = `Paso ${stepNumber} de 4`;
+    els.progressFill.style.width = `${(stepNumber / 4) * 100}%`;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  // --- Apertura directa de WhatsApp ---
+  function openWhatsApp(phone, message) {
+    const cleanPhone = String(phone || DEFAULT_WHATSAPP).replace(/\D/g, "") || DEFAULT_WHATSAPP;
+    const encoded = encodeURIComponent(message);
+    const appUrl = `whatsapp://send?phone=${cleanPhone}&text=${encoded}`;
+    const webUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
+    const isAndroid = /Android/i.test(navigator.userAgent);
+    const isWebView = /wv|WebView/i.test(navigator.userAgent);
+
+    let didLeavePage = false;
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        didLeavePage = true;
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange, { once: true });
+
+    if (isAndroid && isWebView) {
+      const intentUrl = `intent://send?phone=${cleanPhone}&text=${encoded}#Intent;scheme=whatsapp;package=com.whatsapp;end`;
+      window.location.href = intentUrl;
+    } else {
+      window.location.href = appUrl;
+    }
+
+    setTimeout(() => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (!didLeavePage && !document.hidden) {
+        window.open(webUrl, "_blank", "noopener,noreferrer");
+      }
+    }, 1100);
+  }
+
+  // --- Renderizado de Tema y Negocio ---
+  function applyThemeAndBusiness() {
+    const { business = {}, theme = {} } = state.config;
+
+    if (theme.gradientTop) {
+      document.documentElement.style.setProperty("--gradient-top", theme.gradientTop);
+    }
+    if (theme.gradientBottom) {
+      document.documentElement.style.setProperty("--gradient-bottom", theme.gradientBottom);
+    }
+
+    const introTitle = theme.introTitle || business.name || "MANUBARBERSHOP";
+    const subtitle = business.subtitle || "Estilo, precisión y actitud";
+
+    els.introTitle.textContent = introTitle;
+    els.introSubtitle.textContent = subtitle;
+    els.homeBrandName.textContent = business.name || "ManuBarbershop";
+    els.homeBrandSubtitle.textContent = subtitle;
+  }
+
+  // --- Renderizado de Barberos ---
+  function renderBarbers() {
+    const barbers = (state.config?.barbers || []).filter((b) => b.active !== false);
+    els.barberSelector.innerHTML = "";
+
+    if (barbers.length === 0) {
+      els.selectedBarberName.textContent = "BARBERO";
+      return;
+    }
+
+    if (!state.selectedBarber || !barbers.some((b) => b.id === state.selectedBarber.id)) {
+      state.selectedBarber = barbers[0];
+    }
+
+    barbers.forEach((barber) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "barber-chip";
+      if (state.selectedBarber && state.selectedBarber.id === barber.id) {
+        chip.classList.add("active");
+      }
+      chip.textContent = barber.name;
+      chip.addEventListener("click", () => {
+        state.selectedBarber = barber;
+        renderBarbers();
+      });
+      els.barberSelector.appendChild(chip);
+    });
+
+    updateSelectedBarberView();
+  }
+
+  function updateSelectedBarberView() {
+    const barber = state.selectedBarber;
+    if (!barber) return;
+
+    els.selectedBarberName.textContent = barber.displayLabel || barber.name.toUpperCase();
+    const initial = (barber.name || "M").trim().charAt(0).toUpperCase();
+    els.selectedBarberFallback.textContent = initial;
+
+    if (barber.photo) {
+      els.selectedBarberPhoto.style.display = "block";
+      els.selectedBarberFallback.style.display = "none";
+      els.selectedBarberPhoto.src = barber.photo;
+      els.selectedBarberPhoto.alt = barber.name;
+      els.selectedBarberPhoto.onerror = () => {
+        els.selectedBarberPhoto.style.display = "none";
+        els.selectedBarberFallback.style.display = "flex";
+      };
+    } else {
+      els.selectedBarberPhoto.style.display = "none";
+      els.selectedBarberFallback.style.display = "flex";
+    }
+  }
+
+  // --- Paso 1: Servicios ---
+  function renderServices() {
+    const services = state.config?.services || [];
+    els.servicesList.innerHTML = "";
+
+    services.forEach((service) => {
+      const card = document.createElement("article");
+      card.className = "service-card";
+      if (state.selectedService && state.selectedService.id === service.id) {
+        card.classList.add("selected");
+      }
+
+      const mediaHtml = buildServiceMediaHtml(service);
+
+      card.innerHTML = `
+        <div class="service-top">
+          <div>
+            <h3 class="service-name">${escapeHtml(service.name)}</h3>
+            <div class="service-duration">${escapeHtml(service.duration || "")}</div>
+          </div>
+          <div class="service-price">${escapeHtml(formatPrice(service.price))}</div>
+        </div>
+        ${service.description ? `<p class="service-desc">${escapeHtml(service.description)}</p>` : ""}
+        ${mediaHtml}
+      `;
+
+      card.addEventListener("click", () => {
+        state.selectedService = service;
+        els.btnStep1Next.disabled = false;
+        renderServices();
+      });
+
+      els.servicesList.appendChild(card);
+    });
+
+    els.btnStep1Next.disabled = !state.selectedService;
+  }
+
+  function buildServiceMediaHtml(service) {
+    if (service.video) {
+      return `
+        <div class="service-media">
+          <video src="${escapeHtml(service.video)}" autoplay muted loop playsinline></video>
+        </div>
+      `;
+    }
+    if (service.image) {
+      return `
+        <div class="service-media">
+          <img src="${escapeHtml(service.image)}" alt="${escapeHtml(service.name)}" loading="lazy" />
+        </div>
+      `;
+    }
+    return "";
+  }
+
+  // --- Paso 2: Día y Hora ---
+  function renderDays() {
+    const days = state.config?.schedule?.days || [];
+    els.daysGrid.innerHTML = "";
+
+    days.forEach((dayObj) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "choice-pill";
+      btn.textContent = dayObj.day;
+      btn.disabled = dayObj.enabled === false;
+
+      if (state.selectedDay && state.selectedDay.day === dayObj.day) {
+        btn.classList.add("selected");
+      }
+
+      btn.addEventListener("click", () => {
+        state.selectedDay = dayObj;
+        state.selectedSlot = null;
+        els.btnStep2Next.disabled = true;
+        renderDays();
+        renderSlots(dayObj);
+      });
+
+      els.daysGrid.appendChild(btn);
+    });
+  }
+
+  function renderSlots(dayObj) {
+    els.slotsGrid.innerHTML = "";
+    if (!dayObj || dayObj.enabled === false) {
+      return;
+    }
+
+    const interval = Number(state.config?.schedule?.slotIntervalMinutes) || 30;
+    const slots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+
+    slots.forEach((slot) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "choice-pill";
+      btn.textContent = slot;
+
+      if (state.selectedSlot === slot) {
+        btn.classList.add("selected");
+      }
+
+      btn.addEventListener("click", () => {
+        state.selectedSlot = slot;
+        els.btnStep2Next.disabled = false;
+        renderSlots(dayObj);
+      });
+
+      els.slotsGrid.appendChild(btn);
+    });
+  }
+
+  function generateTimeSlots(openStr, closeStr, intervalMinutes) {
+    const [openH, openM] = openStr.split(":").map(Number);
+    const [closeH, closeM] = closeStr.split(":").map(Number);
+    let current = openH * 60 + openM;
+    const end = closeH * 60 + closeM;
+    const result = [];
+
+    while (current < end) {
+      const h = Math.floor(current / 60);
+      const m = current % 60;
+      result.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+      current += intervalMinutes;
+    }
+    return result;
+  }
+
+  // --- Paso 3: Resumen y Datos del Cliente ---
+  function updateSummary() {
+    els.summaryBarber.textContent = state.selectedBarber ? state.selectedBarber.name : "—";
+    els.summaryService.textContent = state.selectedService ? state.selectedService.name : "—";
+    els.summaryDuration.textContent = state.selectedService?.duration || "—";
+    els.summaryDatetime.textContent =
+      state.selectedDay && state.selectedSlot
+        ? `${state.selectedDay.day} · ${state.selectedSlot}`
+        : "—";
+    els.summaryPrice.textContent = state.selectedService
+      ? formatPrice(state.selectedService.price)
+      : "—";
+  }
+
+  function buildBookingMessage() {
+    const name = els.clientName.value.trim();
+    const phone = els.clientPhone.value.trim();
+    const notes = els.clientNotes.value.trim();
+
+    const lines = [
+      "Hola ManuBarbershop, quiero confirmar mi cita:",
+      `• Barbero: ${state.selectedBarber?.name || "Manu"}`,
+      `• Servicio: ${state.selectedService?.name || ""} (${formatPrice(state.selectedService?.price || 0)})`,
+      `• Duración: ${state.selectedService?.duration || ""}`,
+      `• Día y hora: ${state.selectedDay?.day || ""} a las ${state.selectedSlot || ""}`,
+      `• Cliente: ${name}`,
+      `• Teléfono: ${phone}`,
+    ];
+
+    if (notes) {
+      lines.push(`• Nota: ${notes}`);
+    }
+
+    return lines.join("\n");
+  }
+
+  function renderConfirmation() {
+    const name = els.clientName.value.trim();
+    const phone = els.clientPhone.value.trim();
+    const notes = els.clientNotes.value.trim();
+
+    els.confirmDetails.innerHTML = `
+      <div><strong>Barbero:</strong> ${escapeHtml(state.selectedBarber?.name || "")}</div>
+      <div><strong>Servicio:</strong> ${escapeHtml(state.selectedService?.name || "")} (${escapeHtml(formatPrice(state.selectedService?.price || 0))})</div>
+      <div><strong>Día y hora:</strong> ${escapeHtml(state.selectedDay?.day || "")} · ${escapeHtml(state.selectedSlot || "")}</div>
+      <div><strong>Cliente:</strong> ${escapeHtml(name)} (${escapeHtml(phone)})</div>
+      ${notes ? `<div><strong>Nota:</strong> ${escapeHtml(notes)}</div>` : ""}
+    `;
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#039;");
+  }
+
+  // --- Eventos ---
+  function bindEvents() {
+    els.btnStartBooking.addEventListener("click", () => {
+      renderServices();
+      showScreen(els.screenBooking);
+      goToStep(1);
+    });
+
+    els.btnWhatsappHelp.addEventListener("click", (e) => {
+      e.preventDefault();
+      const helpMsg =
+        state.config?.business?.helpMessage ||
+        "Hola ManuBarbershop, necesito ayuda con mi reserva o tengo una consulta.";
+      openWhatsApp(getWhatsappNumber(), helpMsg);
+    });
+
+    els.btnBack.addEventListener("click", () => {
+      if (state.currentStep > 1) {
+        goToStep(state.currentStep - 1);
+      } else {
+        showScreen(els.screenHome);
+      }
+    });
+
+    els.btnStep1Next.addEventListener("click", () => {
+      if (!state.selectedService) return;
+      renderDays();
+      if (state.selectedDay) {
+        renderSlots(state.selectedDay);
+      } else {
+        els.slotsGrid.innerHTML = "";
+      }
+      goToStep(2);
+    });
+
+    els.btnStep2Next.addEventListener("click", () => {
+      if (!state.selectedDay || !state.selectedSlot) return;
+      updateSummary();
+      goToStep(3);
+    });
+
+    els.btnStep3Confirm.addEventListener("click", () => {
+      const name = els.clientName.value.trim();
+      const phone = els.clientPhone.value.trim();
+
+      if (!name || !phone) {
+        els.clientForm.reportValidity();
+        return;
+      }
+
+      renderConfirmation();
+      goToStep(4);
+    });
+
+    els.btnSendWhatsapp.addEventListener("click", (e) => {
+      e.preventDefault();
+      openWhatsApp(getWhatsappNumber(), buildBookingMessage());
+    });
+
+    els.btnNewBooking.addEventListener("click", () => {
+      state.selectedService = null;
+      state.selectedDay = null;
+      state.selectedSlot = null;
+      els.clientForm.reset();
+      showScreen(els.screenHome);
+    });
+  }
+
+  // --- Inicialización ---
+  async function init() {
+    bindEvents();
+
+    try {
+      state.config = await loadConfig();
+      applyThemeAndBusiness();
+      renderBarbers();
+    } catch (err) {
+      console.error("Error inicializando ManuBarbershop:", err);
+    }
+
+    setTimeout(() => {
+      showScreen(els.screenHome);
+    }, 1500);
+  }
+
+  document.addEventListener("DOMContentLoaded", init);
+})();
