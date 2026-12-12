@@ -31,7 +31,7 @@
       "duration": "30 min",
       "description": "Corte tradicional o moderno con acabado limpio y perfilado.",
       "image": "",
-      "video": ""
+      "video": "assets/videos/corte-clasico.mp4"
     },
     {
       "id": "corte-barba",
@@ -40,7 +40,7 @@
       "duration": "45 min",
       "description": "Corte completo más diseño, rebaje y perfilado de barba.",
       "image": "",
-      "video": ""
+      "video": "assets/videos/corte-barba.mp4"
     },
     {
       "id": "perfilado-barba",
