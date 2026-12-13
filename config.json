@@ -27,7 +27,7 @@
     {
       "id": "corte-clasico",
       "name": "Corte Clásico",
-      "price": 10,
+      "price": 5,
       "duration": "30 min",
       "description": "Corte tradicional o moderno con acabado limpio y perfilado.",
       "image": "",
@@ -36,7 +36,7 @@
     {
       "id": "corte-barba",
       "name": "Corte + Barba",
-      "price": 15,
+      "price": 6,
       "duration": "45 min",
       "description": "Corte completo más diseño, rebaje y perfilado de barba.",
       "image": "",
@@ -45,7 +45,7 @@
     {
       "id": "perfilado-barba",
       "name": "Perfilado de Barba",
-      "price": 8,
+      "price": 1,
       "duration": "20 min",
       "description": "Alineación y cuidado de barba con navaja y toalla.",
       "image": "",
