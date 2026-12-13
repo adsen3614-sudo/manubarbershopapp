@@ -388,16 +388,22 @@
 
     const endpoint = state.config?.bookings?.endpointUrl?.trim();
     if (!endpoint) {
-      return new Set(localOccupied);
+      return { occupiedSet: new Set(localOccupied), remoteError: null };
     }
 
     try {
       const sep = endpoint.includes("?") ? "&" : "?";
       const url = `${endpoint}${sep}barberId=${encodeURIComponent(barberId)}&day=${encodeURIComponent(dayName)}&t=${Date.now()}`;
-      const res = await fetch(url, { cache: "no-store" });
+      const res = await fetch(url, { redirect: "follow" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
-      const items = Array.isArray(data) ? data : data.bookings || [];
+      if (data && data.ok === false) {
+        throw new Error(data.error || data.message || "Error en el servidor de reservas");
+      }
+      const rawItems = Array.isArray(data)
+        ? data
+        : data.bookings || data.slots || data.bookedSlots || data.data || [];
+      const items = rawItems.map((b) => (typeof b === "string" ? { slot: b } : b || {}));
       const remoteOccupied = items
         .filter(
           (b) =>
@@ -420,10 +426,13 @@
       } catch (syncErr) {
         console.warn("No se pudo sincronizar caché local:", syncErr);
       }
-      return remoteSet;
+      return { occupiedSet: remoteSet, remoteError: null };
     } catch (err) {
       console.warn("No se pudo consultar disponibilidad remota, usando caché local:", err);
-      return new Set(localOccupied);
+      return {
+        occupiedSet: new Set(localOccupied),
+        remoteError: err?.message || "No se pudo verificar la disponibilidad en el servidor.",
+      };
     }
   }
 
@@ -513,10 +522,19 @@
     const interval = Number(state.config?.schedule?.slotIntervalMinutes) || 30;
     const slots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
     const barberId = state.selectedBarber?.id || "manu";
-    const occupiedSet = await fetchBookedSlots(barberId, dayObj.day);
+    const { occupiedSet, remoteError } = await fetchBookedSlots(barberId, dayObj.day);
 
     if (requestId !== renderSlotsRequestId) {
       return;
+    }
+
+    if (remoteError) {
+      const warn = document.createElement("div");
+      warn.style.cssText =
+        "grid-column: 1 / -1; padding: 10px 12px; border-radius: 10px; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.45); color: #fecaca; font-size: 0.85rem; margin-bottom: 6px;";
+      warn.textContent =
+        "No se pudo verificar la disponibilidad en línea. Por favor recarga o intenta de nuevo antes de confirmar.";
+      els.slotsGrid.appendChild(warn);
     }
 
     slots.forEach((slot) => {
@@ -681,7 +699,16 @@
 
       els.btnStep3Confirm.disabled = true;
       try {
-        const occupiedSet = await fetchBookedSlots(barberId, dayName);
+        const { occupiedSet, remoteError } = await fetchBookedSlots(barberId, dayName);
+
+        if (remoteError) {
+          alert(
+            "No se pudo verificar la disponibilidad en el servidor. Intenta nuevamente en unos segundos."
+          );
+          await renderSlots(state.selectedDay);
+          goToStep(2);
+          return;
+        }
 
         if (occupiedSet.has(slot)) {
           alert("Ese horario ya fue reservado. Por favor elige otra hora disponible.");
