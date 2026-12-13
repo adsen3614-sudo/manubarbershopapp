@@ -367,7 +367,16 @@
       const remoteOccupied = items
         .filter((b) => (!b.barberId || b.barberId === barberId) && (!b.day || b.day === dayName))
         .map((b) => b.slot);
-      return new Set([...localOccupied, ...remoteOccupied]);
+      const remoteSet = new Set(remoteOccupied);
+      try {
+        const synced = getLocalBookings().filter(
+          (b) => !(b.barberId === barberId && b.day === dayName && !remoteSet.has(b.slot))
+        );
+        localStorage.setItem(BOOKINGS_STORAGE_KEY, JSON.stringify(synced));
+      } catch (syncErr) {
+        console.warn("No se pudo sincronizar caché local:", syncErr);
+      }
+      return remoteSet;
     } catch (err) {
       console.warn("No se pudo consultar disponibilidad remota, usando caché local:", err);
       return new Set(localOccupied);
