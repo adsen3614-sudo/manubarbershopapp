@@ -1,3 +1,84 @@
+const BCV_RATE_PROP_KEY = "BCV_RATE";
+const BCV_RATE_UPDATED_PROP_KEY = "BCV_RATE_UPDATED_AT";
+const BCV_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+function fetchBcvRateFromApi_() {
+  const endpoints = [
+    {
+      url: "https://ve.dolarapi.com/v1/dolares/oficial",
+      extract: function (json) {
+        return Number(json && (json.promedio || json.venta || json.compra));
+      },
+    },
+    {
+      url: "https://pydolarve.org/api/v1/dollar?page=bcv",
+      extract: function (json) {
+        return Number(
+          json && json.monitors && json.monitors.usd && json.monitors.usd.price
+        );
+      },
+    },
+  ];
+
+  for (let i = 0; i < endpoints.length; i++) {
+    try {
+      const res = UrlFetchApp.fetch(endpoints[i].url, {
+        muteHttpExceptions: true,
+        followRedirects: true,
+      });
+      if (res.getResponseCode() >= 200 && res.getResponseCode() < 300) {
+        const json = JSON.parse(res.getContentText() || "{}");
+        const rate = endpoints[i].extract(json);
+        if (Number.isFinite(rate) && rate > 0) {
+          return rate;
+        }
+      }
+    } catch (err) {
+      Logger.log("Error consultando tasa BCV en " + endpoints[i].url + ": " + err);
+    }
+  }
+  return null;
+}
+
+function updateBcvRate() {
+  const rate = fetchBcvRateFromApi_();
+  if (!rate) return null;
+
+  const updatedAt = new Date().toISOString();
+  const props = PropertiesService.getScriptProperties();
+  props.setProperties({
+    [BCV_RATE_PROP_KEY]: String(rate),
+    [BCV_RATE_UPDATED_PROP_KEY]: updatedAt,
+  });
+  return { bcvRate: rate, bcvRateUpdatedAt: updatedAt };
+}
+
+function getBcvRateInfo_() {
+  const props = PropertiesService.getScriptProperties();
+  const storedRate = Number(props.getProperty(BCV_RATE_PROP_KEY));
+  const storedUpdatedAt = props.getProperty(BCV_RATE_UPDATED_PROP_KEY) || "";
+  const updatedMs = storedUpdatedAt ? Date.parse(storedUpdatedAt) : NaN;
+  const isFresh =
+    Number.isFinite(storedRate) &&
+    storedRate > 0 &&
+    Number.isFinite(updatedMs) &&
+    Date.now() - updatedMs < BCV_CACHE_MAX_AGE_MS;
+
+  if (isFresh) {
+    return { bcvRate: storedRate, bcvRateUpdatedAt: storedUpdatedAt };
+  }
+
+  const refreshed = updateBcvRate();
+  if (refreshed) {
+    return refreshed;
+  }
+
+  if (Number.isFinite(storedRate) && storedRate > 0) {
+    return { bcvRate: storedRate, bcvRateUpdatedAt: storedUpdatedAt };
+  }
+  return { bcvRate: null, bcvRateUpdatedAt: "" };
+}
+
 function normalizeText_(val) {
   return String(val || "").trim().toLowerCase();
 }
@@ -127,7 +208,14 @@ function doGet(e) {
       });
     }
 
-    return jsonResponse_({ ok: true, bookings: bookings });
+    const bcvInfo = getBcvRateInfo_();
+
+    return jsonResponse_({
+      ok: true,
+      bookings: bookings,
+      bcvRate: bcvInfo.bcvRate,
+      bcvRateUpdatedAt: bcvInfo.bcvRateUpdatedAt,
+    });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });
   }

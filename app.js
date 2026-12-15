@@ -6,6 +6,7 @@
   const LOCAL_CONFIG_URL = "./config.json";
   const STORAGE_KEY = "manubarbershop_config_v1";
   const BOOKINGS_STORAGE_KEY = "manubarbershop_bookings_v1";
+  const BCV_RATE_STORAGE_KEY = "manubarbershop_bcv_rate_v1";
   const DEFAULT_WHATSAPP = "584163596609";
 
   // Configuración de disponibilidad de horario:
@@ -37,6 +38,8 @@
     selectedDay: null,
     selectedSlot: null,
     currentStep: 1,
+    bcvRate: null,
+    bcvRateUpdatedAt: null,
   };
 
   // Referencias DOM
@@ -152,12 +155,62 @@
     return digits || DEFAULT_WHATSAPP;
   }
 
+  function saveBcvRateToCache(rate, updatedAt) {
+    if (!Number.isFinite(Number(rate)) || Number(rate) <= 0) return;
+    try {
+      localStorage.setItem(
+        BCV_RATE_STORAGE_KEY,
+        JSON.stringify({
+          rate: Number(rate),
+          updatedAt: updatedAt || new Date().toISOString(),
+        })
+      );
+    } catch (err) {
+      console.warn("No se pudo guardar la tasa BCV en localStorage:", err);
+    }
+  }
+
+  function loadBcvRateFromCache() {
+    try {
+      const raw = localStorage.getItem(BCV_RATE_STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      if (parsed && Number(parsed.rate) > 0) {
+        state.bcvRate = Number(parsed.rate);
+        state.bcvRateUpdatedAt = parsed.updatedAt || null;
+      }
+    } catch {
+      // Ignorar caché corrupta
+    }
+  }
+
+  function getEffectiveBcvRate() {
+    if (Number.isFinite(Number(state.bcvRate)) && Number(state.bcvRate) > 0) {
+      return Number(state.bcvRate);
+    }
+    const fallback = Number(state.config?.business?.currency?.bcvRateFallback);
+    return Number.isFinite(fallback) && fallback > 0 ? fallback : null;
+  }
+
+  function formatBs(amountUsd) {
+    const rate = getEffectiveBcvRate();
+    const numericUsd = Number(amountUsd);
+    if (!rate || !Number.isFinite(numericUsd)) return "";
+    const bsValue = numericUsd * rate;
+    return `Bs. ${bsValue.toLocaleString("es-VE", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
+  }
+
   function formatPrice(amount) {
     const symbol = state.config?.business?.currency?.symbol || "$";
     const code = state.config?.business?.currency?.code || "";
     const numeric = Number(amount);
     const valueText = Number.isFinite(numeric) ? numeric : amount;
-    return code ? `${symbol}${valueText} ${code}` : `${symbol}${valueText}`;
+    const usdText = code ? `${symbol}${valueText} ${code}` : `${symbol}${valueText}`;
+    const bsText = formatBs(amount);
+    return bsText ? `${usdText} (${bsText})` : usdText;
   }
 
   function showScreen(screenEl) {
@@ -422,6 +475,11 @@
       const data = await res.json();
       if (data && data.ok === false) {
         throw new Error(data.error || data.message || "Error en el servidor de reservas");
+      }
+      if (data && Number(data.bcvRate) > 0) {
+        state.bcvRate = Number(data.bcvRate);
+        state.bcvRateUpdatedAt = data.bcvRateUpdatedAt || new Date().toISOString();
+        saveBcvRateToCache(state.bcvRate, state.bcvRateUpdatedAt);
       }
       const rawItems = Array.isArray(data)
         ? data
@@ -800,6 +858,7 @@
 
   // --- Inicialización ---
   async function init() {
+    loadBcvRateFromCache();
     bindEvents();
 
     try {

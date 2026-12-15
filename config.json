@@ -6,7 +6,9 @@
     "helpMessage": "Hola ManuBarbershop, necesito ayuda con mi reserva o tengo una consulta.",
     "currency": {
       "symbol": "$",
-      "code": "USD"
+      "code": "USD",
+      "bcvRateFallback": 45.5,
+      "rateUpdatedAt": "2026-12-15T00:00:00Z"
     }
   },
   "theme": {
