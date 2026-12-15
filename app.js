@@ -181,33 +181,13 @@
   // --- Apertura directa de WhatsApp ---
   function openWhatsApp(phone, message) {
     const cleanPhone = String(phone || DEFAULT_WHATSAPP).replace(/\D/g, "") || DEFAULT_WHATSAPP;
-    const encoded = encodeURIComponent(message);
-    const appUrl = `whatsapp://send?phone=${cleanPhone}&text=${encoded}`;
+    const encoded = encodeURIComponent(message || "");
     const webUrl = `https://wa.me/${cleanPhone}?text=${encoded}`;
-    const isAndroid = /Android/i.test(navigator.userAgent);
-    const isWebView = /wv|WebView/i.test(navigator.userAgent);
 
-    let didLeavePage = false;
-    const onVisibilityChange = () => {
-      if (document.hidden) {
-        didLeavePage = true;
-      }
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange, { once: true });
-
-    if (isAndroid && isWebView) {
-      const intentUrl = `intent://send?phone=${cleanPhone}&text=${encoded}#Intent;scheme=whatsapp;package=com.whatsapp;end`;
-      window.location.href = intentUrl;
-    } else {
-      window.location.href = appUrl;
+    const opened = window.open(webUrl, "_blank", "noopener,noreferrer");
+    if (!opened) {
+      window.location.href = webUrl;
     }
-
-    setTimeout(() => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      if (!didLeavePage && !document.hidden) {
-        window.open(webUrl, "_blank", "noopener,noreferrer");
-      }
-    }, 1100);
   }
 
   // --- Renderizado de Tema y Negocio ---
@@ -351,7 +331,11 @@
 
   // --- Control de disponibilidad (remoto + caché local) ---
   function normalizeText(value) {
-    return String(value ?? "").trim().toLowerCase();
+    return String(value ?? "")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
   }
 
   function normalizeSlot(slot) {
@@ -427,12 +411,15 @@
         : data.bookings || data.slots || data.bookedSlots || data.data || [];
       const items = rawItems.map((b) => (typeof b === "string" ? { slot: b } : b || {}));
       const remoteOccupied = items
-        .filter(
-          (b) =>
-            (!b.barberId || normalizeText(b.barberId) === normBarber) &&
-            (!b.day || normalizeText(b.day) === normDay)
-        )
-        .map((b) => normalizeSlot(b.slot))
+        .filter((b) => {
+          const itemBarber = b.barberId || b.barber || "";
+          const itemDay = b.day || b.dia || "";
+          return (
+            (!itemBarber || normalizeText(itemBarber) === normBarber) &&
+            (!itemDay || normalizeText(itemDay) === normDay)
+          );
+        })
+        .map((b) => normalizeSlot(b.slot || b.hora || b.time))
         .filter(Boolean);
       const remoteSet = new Set(remoteOccupied);
       try {
