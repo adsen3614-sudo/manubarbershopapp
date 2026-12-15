@@ -8,6 +8,28 @@
   const BOOKINGS_STORAGE_KEY = "manubarbershop_bookings_v1";
   const DEFAULT_WHATSAPP = "584163596609";
 
+  // Configuración de disponibilidad de horario:
+  // Cambia `blockMorning` a `false` cuando vuelvas a atender en la mañana.
+  const SCHEDULE_BLOCK_CONFIG = {
+    blockMorning: true,
+    minAvailableTime: "15:30",
+  };
+
+  function timeToMinutes(timeStr) {
+    const normalized = normalizeSlot(timeStr);
+    const match = normalized.match(/^(\d{2}):(\d{2})$/);
+    if (!match) return null;
+    return Number(match[1]) * 60 + Number(match[2]);
+  }
+
+  function isSlotBlockedBySchedule(slot) {
+    if (!SCHEDULE_BLOCK_CONFIG.blockMorning) return false;
+    const slotMinutes = timeToMinutes(slot);
+    const minMinutes = timeToMinutes(SCHEDULE_BLOCK_CONFIG.minAvailableTime);
+    if (slotMinutes === null || minMinutes === null) return false;
+    return slotMinutes < minMinutes;
+  }
+
   const state = {
     config: null,
     selectedBarber: null,
@@ -541,7 +563,9 @@
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "choice-pill";
-      const isOccupied = occupiedSet.has(normalizeSlot(slot));
+      const normalizedSlot = normalizeSlot(slot);
+      const isOccupied =
+        occupiedSet.has(normalizedSlot) || isSlotBlockedBySchedule(normalizedSlot);
       btn.textContent = isOccupied ? `${slot} (Ocupado)` : slot;
       btn.disabled = isOccupied;
       if (isOccupied) {
@@ -696,6 +720,17 @@
       const barberId = state.selectedBarber?.id || "manu";
       const dayName = state.selectedDay?.day || "";
       const slot = normalizeSlot(state.selectedSlot || "");
+
+      if (isSlotBlockedBySchedule(slot)) {
+        alert(
+          `Ese horario no está disponible. Por favor elige un horario a partir de las ${SCHEDULE_BLOCK_CONFIG.minAvailableTime}.`
+        );
+        state.selectedSlot = null;
+        els.btnStep2Next.disabled = true;
+        await renderSlots(state.selectedDay);
+        goToStep(2);
+        return;
+      }
 
       els.btnStep3Confirm.disabled = true;
       try {
