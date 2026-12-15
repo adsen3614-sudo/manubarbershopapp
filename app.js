@@ -7,6 +7,7 @@
   const STORAGE_KEY = "manubarbershop_config_v1";
   const BOOKINGS_STORAGE_KEY = "manubarbershop_bookings_v1";
   const BCV_RATE_STORAGE_KEY = "manubarbershop_bcv_rate_v1";
+  const BCV_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
   const DEFAULT_WHATSAPP = "584163596609";
 
   // Configuración de disponibilidad de horario:
@@ -175,13 +176,59 @@
       const raw = localStorage.getItem(BCV_RATE_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      if (parsed && Number(parsed.rate) > 0) {
+      const updatedMs = parsed?.updatedAt ? Date.parse(parsed.updatedAt) : NaN;
+      const isFresh =
+        Number.isFinite(updatedMs) && Date.now() - updatedMs < BCV_CACHE_MAX_AGE_MS;
+      if (parsed && Number(parsed.rate) > 0 && isFresh) {
         state.bcvRate = Number(parsed.rate);
         state.bcvRateUpdatedAt = parsed.updatedAt || null;
       }
     } catch {
       // Ignorar caché corrupta
     }
+  }
+
+  async function fetchLiveBcvRate() {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (endpoint) {
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const res = await fetch(`${endpoint}${sep}t=${Date.now()}`, { redirect: "follow" });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && Number(data.bcvRate) > 0) {
+            state.bcvRate = Number(data.bcvRate);
+            state.bcvRateUpdatedAt = data.bcvRateUpdatedAt || new Date().toISOString();
+            saveBcvRateToCache(state.bcvRate, state.bcvRateUpdatedAt);
+            console.info("[BCV] Tasa obtenida desde Apps Script:", state.bcvRate);
+            renderServices();
+            return state.bcvRate;
+          }
+        }
+      } catch (err) {
+        console.warn("[BCV] No se pudo obtener tasa desde Apps Script:", err);
+      }
+    }
+
+    try {
+      const res = await fetch("https://ve.dolarapi.com/v1/dolares/oficial");
+      if (res.ok) {
+        const json = await res.json();
+        const rate = Number(json && (json.promedio || json.venta || json.compra));
+        if (Number.isFinite(rate) && rate > 0) {
+          state.bcvRate = rate;
+          state.bcvRateUpdatedAt = json.fechaActualizacion || new Date().toISOString();
+          saveBcvRateToCache(state.bcvRate, state.bcvRateUpdatedAt);
+          console.info("[BCV] Tasa obtenida desde ve.dolarapi.com:", state.bcvRate);
+          renderServices();
+          return state.bcvRate;
+        }
+      }
+    } catch (err) {
+      console.warn("[BCV] No se pudo obtener tasa desde ve.dolarapi.com:", err);
+    }
+
+    return getEffectiveBcvRate();
   }
 
   function getEffectiveBcvRate() {
@@ -733,6 +780,7 @@
   function bindEvents() {
     els.btnStartBooking.addEventListener("click", () => {
       renderServices();
+      fetchLiveBcvRate();
       showScreen(els.screenBooking);
       goToStep(1);
     });
