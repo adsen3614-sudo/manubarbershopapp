@@ -342,6 +342,16 @@
     const raw = String(slot ?? "").trim();
     if (!raw) return "";
 
+    const ampmMatch = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm)$/i);
+    if (ampmMatch) {
+      let h = Number(ampmMatch[1]);
+      const m = ampmMatch[2];
+      const isPm = /p/i.test(ampmMatch[3]);
+      if (isPm && h < 12) h += 12;
+      if (!isPm && h === 12) h = 0;
+      return `${String(h).padStart(2, "0")}:${m}`;
+    }
+
     const timeMatch = raw.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
     if (timeMatch) {
       const h = String(Number(timeMatch[1])).padStart(2, "0");
@@ -352,6 +362,13 @@
     const isoMatch = raw.match(/T(\d{2}):(\d{2})/);
     if (isoMatch) {
       return `${isoMatch[1]}:${isoMatch[2]}`;
+    }
+
+    const embeddedTimeMatch = raw.match(/\b(\d{1,2}):(\d{2}):\d{2}\b/);
+    if (embeddedTimeMatch) {
+      const h = String(Number(embeddedTimeMatch[1])).padStart(2, "0");
+      const m = embeddedTimeMatch[2];
+      return `${h}:${m}`;
     }
 
     return raw;
