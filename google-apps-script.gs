@@ -187,9 +187,128 @@ function jsonResponse_(obj) {
   );
 }
 
+function normalizePhone_(phone) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (digits.indexOf("584") === 0 && digits.length === 12) {
+    digits = "0" + digits.slice(2);
+  }
+  return digits;
+}
+
+function getLoyaltySheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("Fidelizacion");
+  if (!sheet) {
+    sheet = ss.insertSheet("Fidelizacion");
+    sheet.appendRow(["phone", "clientName", "cutsCount", "freeCutsEarned", "lastUpdated"]);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["phone", "clientName", "cutsCount", "freeCutsEarned", "lastUpdated"]);
+  }
+  return sheet;
+}
+
+function findLoyaltyRowIndex_(sheet, normalizedPhone) {
+  const data = sheet.getDataRange().getValues();
+  for (let i = 1; i < data.length; i++) {
+    if (normalizePhone_(data[i][0]) === normalizedPhone) {
+      return i + 1;
+    }
+  }
+  return -1;
+}
+
+function getLoyaltyStatus_(phone, requiredCuts) {
+  const req = Number(requiredCuts) > 0 ? Number(requiredCuts) : 4;
+  const normalized = normalizePhone_(phone);
+  if (!normalized) {
+    return { phone: "", cutsCount: 0, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false };
+  }
+  const sheet = getLoyaltySheet_();
+  const rowIndex = findLoyaltyRowIndex_(sheet, normalized);
+  if (rowIndex === -1) {
+    return { phone: normalized, cutsCount: 0, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false };
+  }
+  const row = sheet.getRange(rowIndex, 1, 1, 5).getValues()[0];
+  const cutsCount = Number(row[2]) || 0;
+  const freeCutsEarned = Number(row[3]) || 0;
+  return {
+    phone: normalized,
+    cutsCount: cutsCount,
+    freeCutsEarned: freeCutsEarned,
+    requiredCuts: req,
+    isFreeCut: cutsCount >= req,
+  };
+}
+
+function updateLoyaltyOnBooking_(phone, clientName, requiredCuts) {
+  const req = Number(requiredCuts) > 0 ? Number(requiredCuts) : 4;
+  const normalized = normalizePhone_(phone);
+  if (!normalized) return null;
+
+  const sheet = getLoyaltySheet_();
+  const rowIndex = findLoyaltyRowIndex_(sheet, normalized);
+  const now = new Date().toISOString();
+
+  if (rowIndex === -1) {
+    sheet.appendRow([normalized, clientName || "", 1, 0, now]);
+    return { phone: normalized, cutsCount: 1, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false };
+  }
+
+  const row = sheet.getRange(rowIndex, 1, 1, 5).getValues()[0];
+  const currentCuts = Number(row[2]) || 0;
+  const currentFree = Number(row[3]) || 0;
+  let nextCuts = currentCuts + 1;
+  let nextFree = currentFree;
+
+  if (currentCuts >= req) {
+    nextCuts = 0;
+    nextFree = currentFree + 1;
+  }
+
+  sheet.getRange(rowIndex, 1, 1, 5).setValues([
+    [normalized, clientName || row[1] || "", nextCuts, nextFree, now],
+  ]);
+
+  return {
+    phone: normalized,
+    cutsCount: nextCuts,
+    freeCutsEarned: nextFree,
+    requiredCuts: req,
+    isFreeCut: nextCuts >= req,
+  };
+}
+
+// Función auxiliar para sumar o corregir sellos manualmente desde Apps Script sin dañar el formato
+function addManualLoyaltyStamps(phone, delta, clientName) {
+  const normalized = normalizePhone_(phone);
+  if (!normalized) throw new Error("Teléfono inválido");
+  const sheet = getLoyaltySheet_();
+  const rowIndex = findLoyaltyRowIndex_(sheet, normalized);
+  const now = new Date().toISOString();
+  const change = Number(delta) || 0;
+
+  if (rowIndex === -1) {
+    const initial = Math.max(0, change);
+    sheet.appendRow([normalized, clientName || "", initial, 0, now]);
+    return { phone: normalized, cutsCount: initial, freeCutsEarned: 0 };
+  }
+
+  const row = sheet.getRange(rowIndex, 1, 1, 5).getValues()[0];
+  const nextCuts = Math.max(0, (Number(row[2]) || 0) + change);
+  sheet.getRange(rowIndex, 1, 1, 5).setValues([
+    [normalized, clientName || row[1] || "", nextCuts, Number(row[3]) || 0, now],
+  ]);
+  return { phone: normalized, cutsCount: nextCuts, freeCutsEarned: Number(row[3]) || 0 };
+}
+
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
+    if (normalizeText_(params.action) === "loyalty") {
+      const status = getLoyaltyStatus_(params.phone, params.requiredCuts);
+      return jsonResponse_(Object.assign({ ok: true }, status));
+    }
+
     const barberId = normalizeText_(params.barberId);
     const day = normalizeText_(params.day);
 
@@ -278,7 +397,8 @@ function doPost(e) {
     });
 
     sheet.appendRow(newRow);
-    return jsonResponse_({ ok: true });
+    const loyalty = updateLoyaltyOnBooking_(clientPhone, clientName, body.requiredCuts);
+    return jsonResponse_({ ok: true, loyalty: loyalty });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });
   } finally {

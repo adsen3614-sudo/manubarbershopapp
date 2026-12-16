@@ -171,6 +171,13 @@
             <label for="client-phone" class="form-label">Teléfono / WhatsApp</label>
             <input id="client-phone" name="clientPhone" type="tel" class="form-input" placeholder="Ej. 0412 123 4567" required />
           </div>
+          <div id="loyalty-card-box" class="loyalty-card-box" hidden>
+            <div class="loyalty-card-header">
+              <span class="loyalty-card-title">Tarjeta VIP</span>
+              <span id="loyalty-card-status" class="loyalty-card-status">Consultando...</span>
+            </div>
+            <div id="loyalty-stamps-grid" class="loyalty-stamps-grid"></div>
+          </div>
           <div class="form-group">
             <label for="client-notes" class="form-label">Nota adicional (opcional)</label>
             <textarea id="client-notes" name="clientNotes" rows="2" class="form-input" placeholder="Ej. Fade bajo, barba corta..."></textarea>
@@ -223,6 +230,18 @@
         </div>
       </div>
     </section>
+  </div>
+
+  <!-- Modal promocional VIP -->
+  <div id="loyalty-promo-modal" class="loyalty-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loyalty-modal-title" hidden>
+    <div class="loyalty-modal">
+      <span id="loyalty-modal-badge" class="loyalty-modal-badge">PROMOCIÓN ACTIVA</span>
+      <h2 id="loyalty-modal-title" class="loyalty-modal-title">¡Tarjeta VIP ManuBarbershop!</h2>
+      <p id="loyalty-modal-subtitle" class="loyalty-modal-subtitle">Acumula 4 cortes y tu 5to corte te sale GRATIS.</p>
+      <button id="loyalty-modal-close" type="button" class="btn btn-primary loyalty-modal-btn">
+        ¡Quiero aprovecharla!
+      </button>
+    </div>
   </div>
 </body>
 </html>

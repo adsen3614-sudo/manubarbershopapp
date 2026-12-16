@@ -79,5 +79,14 @@
     "bankName": "Bancamiga",
     "phone": "04245007489",
     "id": "24141681"
+  },
+  "loyaltyPromo": {
+    "enabled": true,
+    "showPopupOnOpen": true,
+    "requiredCuts": 4,
+    "popupTitle": "¡Tarjeta VIP ManuBarbershop!",
+    "popupSubtitle": "Acumula 4 cortes y tu 5to corte te sale GRATIS.",
+    "popupBadge": "PROMOCIÓN ACTIVA",
+    "popupButtonText": "¡Quiero aprovecharla!"
   }
 }

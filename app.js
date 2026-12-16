@@ -41,6 +41,13 @@
     currentStep: 1,
     bcvRate: null,
     bcvRateUpdatedAt: null,
+    loyalty: {
+      cutsCount: 0,
+      freeCutsEarned: 0,
+      isFreeCut: false,
+      loaded: false,
+      phone: "",
+    },
   };
 
   // Referencias DOM
@@ -96,6 +103,15 @@
     btnCopyPagoMovilBs: document.getElementById("btn-copy-pago-movil-bs"),
     btnSendWhatsapp: document.getElementById("btn-send-whatsapp"),
     btnNewBooking: document.getElementById("btn-new-booking"),
+
+    loyaltyCardBox: document.getElementById("loyalty-card-box"),
+    loyaltyCardStatus: document.getElementById("loyalty-card-status"),
+    loyaltyStampsGrid: document.getElementById("loyalty-stamps-grid"),
+    loyaltyPromoModal: document.getElementById("loyalty-promo-modal"),
+    loyaltyModalBadge: document.getElementById("loyalty-modal-badge"),
+    loyaltyModalTitle: document.getElementById("loyalty-modal-title"),
+    loyaltyModalSubtitle: document.getElementById("loyalty-modal-subtitle"),
+    loyaltyModalClose: document.getElementById("loyalty-modal-close"),
   };
 
   // --- Carga de configuración (GitHub -> Local -> localStorage) ---
@@ -720,6 +736,120 @@
     return result;
   }
 
+  function getLoyaltyPromoConfig() {
+    const promo = state.config?.loyaltyPromo || {};
+    return {
+      enabled: Boolean(promo.enabled),
+      showPopupOnOpen: Boolean(promo.showPopupOnOpen),
+      requiredCuts: Number(promo.requiredCuts) > 0 ? Number(promo.requiredCuts) : 4,
+      popupTitle: promo.popupTitle || "¡Tarjeta VIP ManuBarbershop!",
+      popupSubtitle: promo.popupSubtitle || "Acumula 4 cortes y tu 5to corte te sale GRATIS.",
+      popupBadge: promo.popupBadge || "PROMOCIÓN ACTIVA",
+      popupButtonText: promo.popupButtonText || "¡Quiero aprovecharla!",
+    };
+  }
+
+  function normalizeVePhone(phone) {
+    let digits = String(phone || "").replace(/\D/g, "");
+    if (digits.startsWith("584") && digits.length === 12) {
+      digits = "0" + digits.slice(2);
+    }
+    return digits;
+  }
+
+  function isLoyaltyFreeCutActive() {
+    return getLoyaltyPromoConfig().enabled && Boolean(state.loyalty?.isFreeCut);
+  }
+
+  function getEffectiveServicePrice() {
+    if (isLoyaltyFreeCutActive()) return 0;
+    return Number(state.selectedService?.price || 0);
+  }
+
+  function renderLoyaltyCard(loading = false) {
+    if (!els.loyaltyCardBox || !els.loyaltyStampsGrid || !els.loyaltyCardStatus) return;
+    const promo = getLoyaltyPromoConfig();
+    const normalized = normalizeVePhone(els.clientPhone?.value || "");
+
+    if (!promo.enabled || normalized.length !== 11) {
+      els.loyaltyCardBox.hidden = true;
+      return;
+    }
+
+    els.loyaltyCardBox.hidden = false;
+    const req = promo.requiredCuts;
+    const cuts = Math.min(Number(state.loyalty.cutsCount) || 0, req);
+    const isFree = Boolean(state.loyalty.isFreeCut);
+
+    if (loading) {
+      els.loyaltyCardStatus.textContent = "Consultando...";
+    } else if (isFree) {
+      els.loyaltyCardStatus.textContent = "¡5to corte GRATIS!";
+    } else {
+      els.loyaltyCardStatus.textContent = `${cuts} de ${req} cortes`;
+    }
+
+    const stamps = [];
+    for (let i = 1; i <= req; i++) {
+      const filled = i <= cuts;
+      stamps.push(
+        `<div class="loyalty-stamp ${filled ? "is-filled" : ""}">${filled ? "✓" : i}</div>`
+      );
+    }
+    stamps.push(
+      `<div class="loyalty-stamp is-free ${isFree ? "is-free-ready" : ""}">GRATIS</div>`
+    );
+    els.loyaltyStampsGrid.innerHTML = stamps.join("");
+  }
+
+  async function fetchLoyaltyStatus(phone) {
+    const promo = getLoyaltyPromoConfig();
+    const normalized = normalizeVePhone(phone);
+    if (!promo.enabled || normalized.length !== 11) {
+      state.loyalty = { cutsCount: 0, freeCutsEarned: 0, isFreeCut: false, loaded: false, phone: "" };
+      renderLoyaltyCard(false);
+      updateSummary();
+      return;
+    }
+
+    const endpointUrl = state.config?.bookings?.endpointUrl;
+    if (!endpointUrl) return;
+
+    renderLoyaltyCard(true);
+    try {
+      const url = `${endpointUrl}?action=loyalty&phone=${encodeURIComponent(normalized)}&requiredCuts=${promo.requiredCuts}&t=${Date.now()}`;
+      const res = await fetch(url, { cache: "no-store" });
+      const data = await res.json();
+      if (data && data.ok) {
+        state.loyalty = {
+          cutsCount: Number(data.cutsCount) || 0,
+          freeCutsEarned: Number(data.freeCutsEarned) || 0,
+          isFreeCut: Boolean(data.isFreeCut),
+          loaded: true,
+          phone: normalized,
+        };
+      }
+    } catch (err) {
+      console.warn("[Fidelización] No se pudo consultar progreso:", err);
+    }
+    renderLoyaltyCard(false);
+    updateSummary();
+  }
+
+  function initLoyaltyPromoModal() {
+    if (!els.loyaltyPromoModal) return;
+    const promo = getLoyaltyPromoConfig();
+    if (!promo.enabled || !promo.showPopupOnOpen) {
+      els.loyaltyPromoModal.hidden = true;
+      return;
+    }
+    if (els.loyaltyModalBadge) els.loyaltyModalBadge.textContent = promo.popupBadge;
+    if (els.loyaltyModalTitle) els.loyaltyModalTitle.textContent = promo.popupTitle;
+    if (els.loyaltyModalSubtitle) els.loyaltyModalSubtitle.textContent = promo.popupSubtitle;
+    if (els.loyaltyModalClose) els.loyaltyModalClose.textContent = promo.popupButtonText;
+    els.loyaltyPromoModal.hidden = false;
+  }
+
   // --- Paso 3: Resumen y Datos del Cliente ---
   function updateSummary() {
     els.summaryBarber.textContent = state.selectedBarber ? state.selectedBarber.name : "—";
@@ -729,25 +859,34 @@
       state.selectedDay && state.selectedSlot
         ? `${state.selectedDay.day} · ${state.selectedSlot}`
         : "—";
-    els.summaryPrice.textContent = state.selectedService
-      ? formatPrice(state.selectedService.price)
-      : "—";
+    if (!state.selectedService) {
+      els.summaryPrice.textContent = "—";
+    } else if (isLoyaltyFreeCutActive()) {
+      els.summaryPrice.textContent = "$0 USD (Bs. 0,00) · 5to corte GRATIS";
+    } else {
+      els.summaryPrice.textContent = formatPrice(state.selectedService.price);
+    }
   }
 
   function buildBookingMessage() {
     const name = els.clientName.value.trim();
     const phone = els.clientPhone.value.trim();
     const notes = els.clientNotes.value.trim();
+    const effectivePrice = getEffectiveServicePrice();
 
     const lines = [
       "Hola ManuBarbershop, quiero confirmar mi cita:",
       `• Barbero: ${state.selectedBarber?.name || "Manu"}`,
-      `• Servicio: ${state.selectedService?.name || ""} (${formatPrice(state.selectedService?.price || 0)})`,
+      `• Servicio: ${state.selectedService?.name || ""} (${formatPrice(effectivePrice)})`,
       `• Duración: ${state.selectedService?.duration || ""}`,
       `• Día y hora: ${state.selectedDay?.day || ""} a las ${state.selectedSlot || ""}`,
       `• Cliente: ${name}`,
       `• Teléfono: ${phone}`,
     ];
+
+    if (isLoyaltyFreeCutActive()) {
+      lines.push("🎁 ¡Aplica 5to corte GRATIS (Tarjeta VIP)!");
+    }
 
     if (notes) {
       lines.push(`• Nota: ${notes}`);
@@ -816,9 +955,10 @@
     const phone = els.clientPhone.value.trim();
     const notes = els.clientNotes.value.trim();
 
+    const effectivePrice = getEffectiveServicePrice();
     els.confirmDetails.innerHTML = `
       <div><strong>Barbero:</strong> ${escapeHtml(state.selectedBarber?.name || "")}</div>
-      <div><strong>Servicio:</strong> ${escapeHtml(state.selectedService?.name || "")} (${escapeHtml(formatPrice(state.selectedService?.price || 0))})</div>
+      <div><strong>Servicio:</strong> ${escapeHtml(state.selectedService?.name || "")} (${escapeHtml(formatPrice(effectivePrice))})${isLoyaltyFreeCutActive() ? " · <strong>5to corte GRATIS</strong>" : ""}</div>
       <div><strong>Día y hora:</strong> ${escapeHtml(state.selectedDay?.day || "")} · ${escapeHtml(state.selectedSlot || "")}</div>
       <div><strong>Cliente:</strong> ${escapeHtml(name)} (${escapeHtml(phone)})</div>
       ${notes ? `<div><strong>Nota:</strong> ${escapeHtml(notes)}</div>` : ""}
@@ -826,7 +966,7 @@
 
     if (els.pagoMovilDetails) {
       const pm = getPagoMovilConfig();
-      const bsText = formatBs(state.selectedService?.price || 0) || "—";
+      const bsText = formatBs(effectivePrice) || "—";
       els.pagoMovilDetails.innerHTML = `
         <div><strong>Banco:</strong> ${escapeHtml(pm.bank)}${pm.bankName ? ` (${escapeHtml(pm.bankName)})` : ""}</div>
         <div><strong>Teléfono:</strong> ${escapeHtml(pm.phone)}</div>
@@ -991,6 +1131,34 @@
       });
     }
 
+    if (els.loyaltyModalClose && els.loyaltyPromoModal) {
+      els.loyaltyModalClose.addEventListener("click", () => {
+        els.loyaltyPromoModal.hidden = true;
+      });
+      els.loyaltyPromoModal.addEventListener("click", (e) => {
+        if (e.target === els.loyaltyPromoModal) {
+          els.loyaltyPromoModal.hidden = true;
+        }
+      });
+    }
+
+    if (els.clientPhone) {
+      let loyaltyDebounce = null;
+      els.clientPhone.addEventListener("input", () => {
+        clearTimeout(loyaltyDebounce);
+        const normalized = normalizeVePhone(els.clientPhone.value);
+        if (normalized.length === 11) {
+          loyaltyDebounce = setTimeout(() => {
+            fetchLoyaltyStatus(normalized);
+          }, 300);
+        } else {
+          state.loyalty = { cutsCount: 0, freeCutsEarned: 0, isFreeCut: false, loaded: false, phone: "" };
+          renderLoyaltyCard(false);
+          updateSummary();
+        }
+      });
+    }
+
     els.btnSendWhatsapp.addEventListener("click", (e) => {
       e.preventDefault();
       openWhatsApp(getWhatsappNumber(), buildBookingMessage());
@@ -1014,6 +1182,7 @@
       state.config = await loadConfig();
       applyThemeAndBusiness();
       renderBarbers();
+      initLoyaltyPromoModal();
     } catch (err) {
       console.error("Error inicializando ManuBarbershop:", err);
     }
