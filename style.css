@@ -1052,3 +1052,72 @@ body.theme-halloween .seasonal-decor {
 body.theme-aniversario .seasonal-decor {
   background: radial-gradient(circle at 50% 0%, rgba(234, 179, 8, 0.16), transparent 55%);
 }
+
+/* Adornos de temporada en el modal de promoción VIP */
+.loyalty-modal-card {
+  position: relative;
+  overflow: hidden;
+}
+
+body[class*="theme-"] .loyalty-modal-card::before,
+body[class*="theme-"] .loyalty-modal-card::after {
+  position: absolute;
+  top: 10px;
+  font-size: 1.35rem;
+  line-height: 1;
+  opacity: 0.85;
+  pointer-events: none;
+  z-index: 2;
+}
+
+body[class*="theme-"] .loyalty-modal-card::before {
+  left: 12px;
+}
+
+body[class*="theme-"] .loyalty-modal-card::after {
+  right: 12px;
+}
+
+body.theme-navidad .loyalty-modal-card { border-color: rgba(220, 38, 38, 0.55); box-shadow: 0 0 28px rgba(220, 38, 38, 0.22); }
+body.theme-navidad .loyalty-modal-card::before { content: "🎄"; }
+body.theme-navidad .loyalty-modal-card::after { content: "❄️"; }
+
+body.theme-findeaño .loyalty-modal-card { border-color: rgba(250, 204, 21, 0.55); box-shadow: 0 0 28px rgba(250, 204, 21, 0.22); }
+body.theme-findeaño .loyalty-modal-card::before { content: "🎆"; }
+body.theme-findeaño .loyalty-modal-card::after { content: "🥂"; }
+
+body.theme-reyes .loyalty-modal-card { border-color: rgba(168, 85, 247, 0.55); box-shadow: 0 0 28px rgba(168, 85, 247, 0.22); }
+body.theme-reyes .loyalty-modal-card::before { content: "👑"; }
+body.theme-reyes .loyalty-modal-card::after { content: "⭐"; }
+
+body.theme-sanvalentin .loyalty-modal-card { border-color: rgba(244, 63, 94, 0.55); box-shadow: 0 0 28px rgba(244, 63, 94, 0.22); }
+body.theme-sanvalentin .loyalty-modal-card::before { content: "💖"; }
+body.theme-sanvalentin .loyalty-modal-card::after { content: "🌹"; }
+
+body.theme-carnaval .loyalty-modal-card { border-color: rgba(236, 72, 153, 0.55); box-shadow: 0 0 28px rgba(236, 72, 153, 0.22); }
+body.theme-carnaval .loyalty-modal-card::before { content: "🎭"; }
+body.theme-carnaval .loyalty-modal-card::after { content: "🎉"; }
+
+body.theme-semanasanta .loyalty-modal-card { border-color: rgba(139, 92, 246, 0.55); box-shadow: 0 0 28px rgba(139, 92, 246, 0.2); }
+body.theme-semanasanta .loyalty-modal-card::before { content: "🕊️"; }
+body.theme-semanasanta .loyalty-modal-card::after { content: "🌿"; }
+
+body.theme-diadelasmadres .loyalty-modal-card { border-color: rgba(244, 114, 182, 0.55); box-shadow: 0 0 28px rgba(244, 114, 182, 0.22); }
+body.theme-diadelasmadres .loyalty-modal-card::before { content: "💐"; }
+body.theme-diadelasmadres .loyalty-modal-card::after { content: "🌸"; }
+
+body.theme-diadelpadre .loyalty-modal-card { border-color: rgba(59, 130, 246, 0.55); box-shadow: 0 0 28px rgba(59, 130, 246, 0.22); }
+body.theme-diadelpadre .loyalty-modal-card::before { content: "👔"; }
+body.theme-diadelpadre .loyalty-modal-card::after { content: "💈"; }
+
+body.theme-verano .loyalty-modal-card { border-color: rgba(245, 158, 11, 0.55); box-shadow: 0 0 28px rgba(245, 158, 11, 0.22); }
+body.theme-verano .loyalty-modal-card::before { content: "☀️"; }
+body.theme-verano .loyalty-modal-card::after { content: "🌴"; }
+
+body.theme-halloween .loyalty-modal-card { border-color: rgba(249, 115, 22, 0.55); box-shadow: 0 0 28px rgba(249, 115, 22, 0.24); }
+body.theme-halloween .loyalty-modal-card::before { content: "🎃"; }
+body.theme-halloween .loyalty-modal-card::after { content: "🦇"; }
+
+body.theme-aniversario .loyalty-modal-card { border-color: rgba(234, 179, 8, 0.55); box-shadow: 0 0 28px rgba(234, 179, 8, 0.24); }
+body.theme-aniversario .loyalty-modal-card::before { content: "💈"; }
+body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
