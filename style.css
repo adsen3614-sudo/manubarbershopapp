@@ -1121,3 +1121,55 @@ body.theme-halloween .loyalty-modal-card::after { content: "🦇"; }
 body.theme-aniversario .loyalty-modal-card { border-color: rgba(234, 179, 8, 0.55); box-shadow: 0 0 28px rgba(234, 179, 8, 0.24); }
 body.theme-aniversario .loyalty-modal-card::before { content: "💈"; }
 body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
+
+/* Controles de avisos rotativos en el modal inicial */
+.loyalty-modal-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 0 0 14px;
+}
+
+.loyalty-modal-nav-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(251, 146, 60, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  color: #fdba74;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.loyalty-modal-nav-btn:hover {
+  background: rgba(234, 88, 12, 0.25);
+  border-color: rgba(251, 146, 60, 0.75);
+}
+
+.loyalty-modal-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.loyalty-modal-dot {
+  width: 8px;
+  height: 8px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  transition: width 0.18s ease, background 0.18s ease;
+}
+
+.loyalty-modal-dot.is-active {
+  width: 20px;
+  background: linear-gradient(90deg, #ea580c, #f59e0b);
+}

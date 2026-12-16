@@ -118,6 +118,10 @@
     loyaltyModalBadge: document.getElementById("loyalty-modal-badge"),
     loyaltyModalTitle: document.getElementById("loyalty-modal-title"),
     loyaltyModalSubtitle: document.getElementById("loyalty-modal-subtitle"),
+    loyaltyModalNav: document.getElementById("loyalty-modal-nav"),
+    loyaltyModalPrev: document.getElementById("loyalty-modal-prev"),
+    loyaltyModalDots: document.getElementById("loyalty-modal-dots"),
+    loyaltyModalNext: document.getElementById("loyalty-modal-next"),
     loyaltyModalClose: document.getElementById("loyalty-modal-close"),
   };
 
@@ -976,18 +980,112 @@
     updateSummary();
   }
 
+  let loyaltyRotateTimer = null;
+
+  function stopLoyaltyNoticeRotation() {
+    if (loyaltyRotateTimer) {
+      clearInterval(loyaltyRotateTimer);
+      loyaltyRotateTimer = null;
+    }
+  }
+
   function initLoyaltyPromoModal() {
     if (!els.loyaltyPromoModal) return;
+    stopLoyaltyNoticeRotation();
+
     const promo = getLoyaltyPromoConfig();
+    const rawPromo = state.config?.loyaltyPromo || {};
     if (!promo.enabled || !promo.showPopupOnOpen) {
       els.loyaltyPromoModal.hidden = true;
       return;
     }
-    if (els.loyaltyModalBadge) els.loyaltyModalBadge.textContent = promo.popupBadge;
-    if (els.loyaltyModalTitle) els.loyaltyModalTitle.textContent = promo.popupTitle;
-    if (els.loyaltyModalSubtitle) els.loyaltyModalSubtitle.textContent = promo.popupSubtitle;
-    if (els.loyaltyModalClose) els.loyaltyModalClose.textContent = promo.popupButtonText;
+
+    const rawList = Array.isArray(rawPromo.notices)
+      ? rawPromo.notices
+      : Array.isArray(rawPromo.slides)
+      ? rawPromo.slides
+      : [];
+
+    const notices = rawList.length
+      ? rawList
+          .filter((item) => item && (item.title || item.subtitle || item.badge))
+          .map((item) => ({
+            badge: item.badge || promo.popupBadge,
+            title: item.title || promo.popupTitle,
+            subtitle: item.subtitle || promo.popupSubtitle,
+            buttonText: item.buttonText || promo.popupButtonText,
+          }))
+      : [
+          {
+            badge: promo.popupBadge,
+            title: promo.popupTitle,
+            subtitle: promo.popupSubtitle,
+            buttonText: promo.popupButtonText,
+          },
+        ];
+
+    if (!notices.length) {
+      els.loyaltyPromoModal.hidden = true;
+      return;
+    }
+
+    let currentIndex = 0;
+
+    const renderNotice = (idx) => {
+      currentIndex = (idx + notices.length) % notices.length;
+      const item = notices[currentIndex];
+      if (els.loyaltyModalBadge) els.loyaltyModalBadge.textContent = item.badge;
+      if (els.loyaltyModalTitle) els.loyaltyModalTitle.textContent = item.title;
+      if (els.loyaltyModalSubtitle) els.loyaltyModalSubtitle.textContent = item.subtitle;
+      if (els.loyaltyModalClose) els.loyaltyModalClose.textContent = item.buttonText;
+      if (els.loyaltyModalDots) {
+        els.loyaltyModalDots.querySelectorAll(".loyalty-modal-dot").forEach((dot, i) => {
+          dot.classList.toggle("is-active", i === currentIndex);
+          dot.setAttribute("aria-selected", i === currentIndex ? "true" : "false");
+        });
+      }
+    };
+
+    const allowSwitch = rawPromo.allowSwitchNotices !== false;
+    if (els.loyaltyModalNav) {
+      els.loyaltyModalNav.hidden = notices.length <= 1 || !allowSwitch;
+    }
+
+    if (els.loyaltyModalDots) {
+      els.loyaltyModalDots.innerHTML = "";
+      if (notices.length > 1 && allowSwitch) {
+        notices.forEach((_, i) => {
+          const dot = document.createElement("button");
+          dot.type = "button";
+          dot.className = "loyalty-modal-dot";
+          dot.setAttribute("role", "tab");
+          dot.setAttribute("aria-label", `Aviso ${i + 1}`);
+          dot.addEventListener("click", () => renderNotice(i));
+          els.loyaltyModalDots.appendChild(dot);
+        });
+      }
+    }
+
+    if (els.loyaltyModalPrev) {
+      els.loyaltyModalPrev.onclick = () => renderNotice(currentIndex - 1);
+    }
+    if (els.loyaltyModalNext) {
+      els.loyaltyModalNext.onclick = () => renderNotice(currentIndex + 1);
+    }
+
+    renderNotice(0);
     els.loyaltyPromoModal.hidden = false;
+
+    const rotateMs = Number(rawPromo.rotateIntervalMs) || 0;
+    if (notices.length > 1 && rotateMs >= 2000) {
+      loyaltyRotateTimer = setInterval(() => {
+        if (els.loyaltyPromoModal.hidden) {
+          stopLoyaltyNoticeRotation();
+          return;
+        }
+        renderNotice(currentIndex + 1);
+      }, rotateMs);
+    }
   }
 
   // --- Paso 3: Resumen y Datos del Cliente ---
