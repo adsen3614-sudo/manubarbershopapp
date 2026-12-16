@@ -56,12 +56,12 @@
   ],
   "schedule": {
     "days": [
-      { "day": "Lunes", "open": "09:00", "close": "19:00", "enabled": true },
-      { "day": "Martes", "open": "09:00", "close": "19:00", "enabled": true },
-      { "day": "Miércoles", "open": "09:00", "close": "19:00", "enabled": true },
-      { "day": "Jueves", "open": "09:00", "close": "19:00", "enabled": true },
-      { "day": "Viernes", "open": "09:00", "close": "20:00", "enabled": true },
-      { "day": "Sábado", "open": "09:00", "close": "20:00", "enabled": true },
+      { "day": "Lunes", "open": "09:00", "close": "21:00", "enabled": true },
+      { "day": "Martes", "open": "09:00", "close": "21:00", "enabled": true },
+      { "day": "Miércoles", "open": "09:00", "close": "21:00", "enabled": true },
+      { "day": "Jueves", "open": "09:00", "close": "21:00", "enabled": true },
+      { "day": "Viernes", "open": "09:00", "close": "21:00", "enabled": true },
+      { "day": "Sábado", "open": "09:00", "close": "21:00", "enabled": true },
       { "day": "Domingo", "open": "10:00", "close": "16:00", "enabled": false }
     ],
     "slotIntervalMinutes": 30
