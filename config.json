@@ -114,5 +114,12 @@
   "seasonalTheme": {
     "enabled": true,
     "theme": "navidad"
-  }
+  },
+  "liveStatus": {
+    "enabled": true,
+    "tone": "open",
+    "badgeText": "Turno tarde · Abierto",
+    "detailText": "Atendiendo de 3:30 PM a 8:30 PM (Lun a Dom)"
+  },
+  "completedWorks": []
 }

@@ -67,7 +67,11 @@
     selectedBarberName: document.getElementById("selected-barber-name"),
     barberSelector: document.getElementById("barber-selector"),
     btnStartBooking: document.getElementById("btn-start-booking"),
+    btnOpenWorks: document.getElementById("btn-open-works"),
     btnWhatsappHelp: document.getElementById("btn-whatsapp-help"),
+    liveStatusBar: document.getElementById("live-status-bar"),
+    liveStatusBadge: document.getElementById("live-status-badge"),
+    liveStatusDetail: document.getElementById("live-status-detail"),
 
     btnBack: document.getElementById("btn-back"),
     stepIndicatorText: document.getElementById("step-indicator-text"),
@@ -108,6 +112,8 @@
     pagoMovilDetails: document.getElementById("pago-movil-details"),
     btnCopyPagoMovil: document.getElementById("btn-copy-pago-movil"),
     btnCopyPagoMovilBs: document.getElementById("btn-copy-pago-movil-bs"),
+    reminderSummaryText: document.getElementById("reminder-summary-text"),
+    btnCopyReminder: document.getElementById("btn-copy-reminder"),
     btnSendWhatsapp: document.getElementById("btn-send-whatsapp"),
     btnNewBooking: document.getElementById("btn-new-booking"),
 
@@ -123,6 +129,15 @@
     loyaltyModalDots: document.getElementById("loyalty-modal-dots"),
     loyaltyModalNext: document.getElementById("loyalty-modal-next"),
     loyaltyModalClose: document.getElementById("loyalty-modal-close"),
+    worksModal: document.getElementById("works-modal"),
+    worksModalClose: document.getElementById("works-modal-close"),
+    worksGrid: document.getElementById("works-grid"),
+    worksEmpty: document.getElementById("works-empty"),
+    worksLightbox: document.getElementById("works-lightbox"),
+    worksLightboxClose: document.getElementById("works-lightbox-close"),
+    worksLightboxImg: document.getElementById("works-lightbox-img"),
+    worksLightboxTitle: document.getElementById("works-lightbox-title"),
+    worksLightboxNote: document.getElementById("works-lightbox-note"),
   };
 
   // --- Carga de configuración (GitHub -> Local -> localStorage) ---
@@ -373,9 +388,37 @@
     container.appendChild(frag);
   }
 
+  function applyLiveStatus() {
+    if (!els.liveStatusBar) return;
+    const status = state.config?.liveStatus;
+    if (!status || status.enabled === false) {
+      els.liveStatusBar.hidden = true;
+      return;
+    }
+
+    const tone = String(status.tone || status.variant || "open").trim().toLowerCase();
+    els.liveStatusBar.classList.remove("tone-open", "tone-break", "tone-closed");
+    if (tone === "break" || tone === "closed") {
+      els.liveStatusBar.classList.add(`tone-${tone}`);
+    } else {
+      els.liveStatusBar.classList.add("tone-open");
+    }
+
+    if (els.liveStatusBadge) {
+      els.liveStatusBadge.textContent = status.badgeText || "Abierto ahora";
+    }
+    if (els.liveStatusDetail) {
+      const detail = status.detailText || status.scheduleNote || "";
+      els.liveStatusDetail.textContent = detail;
+      els.liveStatusDetail.hidden = !detail;
+    }
+    els.liveStatusBar.hidden = false;
+  }
+
   // --- Renderizado de Tema y Negocio ---
   function applyThemeAndBusiness() {
     applySeasonalTheme();
+    applyLiveStatus();
     const { business = {}, theme = {} } = state.config;
 
     if (theme.gradientTop) {
@@ -1255,6 +1298,86 @@
         <div><strong>Monto exacto:</strong> ${escapeHtml(bsText)}</div>
       `;
     }
+
+    if (els.reminderSummaryText) {
+      els.reminderSummaryText.textContent =
+        `Cita: ${state.selectedDay?.day || ""} · ${slotsText} (${state.selectedService?.name || ""}${cuts > 1 ? ` x${cuts}` : ""}). Llega 5 min antes o avisa con anticipación si necesitas cambiarla.`;
+    }
+  }
+
+  function buildReminderText() {
+    const cuts = getCutsCount();
+    const blocksNeeded = getRequiredBlocksCount();
+    const requiredSlots =
+      state.selectedSlot ? getConsecutiveSlots(state.selectedSlot, blocksNeeded) : [];
+    const slotsText =
+      blocksNeeded > 1 ? requiredSlots.join(", ") : state.selectedSlot || "";
+    return [
+      "💈 Recordatorio de cita — ManuBarbershop",
+      `📅 Día y hora: ${state.selectedDay?.day || ""} · ${slotsText}`,
+      `✂️ Servicio: ${state.selectedService?.name || ""}${cuts > 1 ? ` (x${cuts} cortes)` : ""}`,
+      "⏰ Por favor llega 5 minutos antes. Si vas a llegar tarde o necesitas cancelar, avisa con anticipación.",
+    ].join("\n");
+  }
+
+  function renderCompletedWorks() {
+    if (!els.worksGrid || !els.worksEmpty) return;
+    const works = Array.isArray(state.config?.completedWorks) ? state.config.completedWorks : [];
+    const validWorks = works.filter((w) => w && w.image);
+    els.worksGrid.innerHTML = "";
+
+    if (!validWorks.length) {
+      els.worksEmpty.hidden = false;
+      return;
+    }
+
+    els.worksEmpty.hidden = true;
+    validWorks.forEach((work) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "work-card";
+
+      const img = document.createElement("img");
+      img.className = "work-card-img";
+      img.src = work.image;
+      img.alt = work.title || "Trabajo realizado";
+      img.loading = "lazy";
+      img.addEventListener("error", () => {
+        card.remove();
+        if (!els.worksGrid.children.length) {
+          els.worksEmpty.hidden = false;
+        }
+      });
+
+      const meta = document.createElement("div");
+      meta.className = "work-card-meta";
+      if (work.title) {
+        const title = document.createElement("span");
+        title.className = "work-card-title";
+        title.textContent = work.title;
+        meta.appendChild(title);
+      }
+      if (work.note) {
+        const note = document.createElement("span");
+        note.className = "work-card-note";
+        note.textContent = work.note;
+        meta.appendChild(note);
+      }
+
+      card.appendChild(img);
+      if (meta.children.length) card.appendChild(meta);
+
+      card.addEventListener("click", () => {
+        if (!els.worksLightbox || !els.worksLightboxImg) return;
+        els.worksLightboxImg.src = work.image;
+        els.worksLightboxImg.alt = work.title || "Trabajo realizado";
+        if (els.worksLightboxTitle) els.worksLightboxTitle.textContent = work.title || "Trabajo realizado";
+        if (els.worksLightboxNote) els.worksLightboxNote.textContent = work.note || "";
+        els.worksLightbox.hidden = false;
+      });
+
+      els.worksGrid.appendChild(card);
+    });
   }
 
   function escapeHtml(str) {
@@ -1451,6 +1574,38 @@
       e.preventDefault();
       openWhatsApp(getWhatsappNumber(), buildBookingMessage());
     });
+
+    if (els.btnCopyReminder) {
+      els.btnCopyReminder.addEventListener("click", async () => {
+        const ok = await copyTextWithFallback(buildReminderText());
+        if (ok) {
+          showCopyFeedback(els.btnCopyReminder, "Copiar recordatorio de cita");
+        }
+      });
+    }
+
+    if (els.btnOpenWorks && els.worksModal) {
+      els.btnOpenWorks.addEventListener("click", () => {
+        renderCompletedWorks();
+        els.worksModal.hidden = false;
+      });
+    }
+    if (els.worksModalClose && els.worksModal) {
+      els.worksModalClose.addEventListener("click", () => {
+        els.worksModal.hidden = true;
+      });
+      els.worksModal.addEventListener("click", (e) => {
+        if (e.target === els.worksModal) els.worksModal.hidden = true;
+      });
+    }
+    if (els.worksLightboxClose && els.worksLightbox) {
+      els.worksLightboxClose.addEventListener("click", () => {
+        els.worksLightbox.hidden = true;
+      });
+      els.worksLightbox.addEventListener("click", (e) => {
+        if (e.target === els.worksLightbox) els.worksLightbox.hidden = true;
+      });
+    }
 
     if (els.cutsQtyMinus && els.cutsQtyPlus) {
       els.cutsQtyMinus.addEventListener("click", () => {
