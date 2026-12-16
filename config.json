@@ -62,7 +62,7 @@
       { "day": "Jueves", "open": "09:00", "close": "21:00", "enabled": true },
       { "day": "Viernes", "open": "09:00", "close": "21:00", "enabled": true },
       { "day": "Sábado", "open": "09:00", "close": "21:00", "enabled": true },
-      { "day": "Domingo", "open": "10:00", "close": "16:00", "enabled": true }
+      { "day": "Domingo", "open": "09:00", "close": "21:00", "enabled": true }
     ],
     "slotIntervalMinutes": 30
   },

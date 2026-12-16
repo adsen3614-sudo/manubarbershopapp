@@ -24,9 +24,8 @@
     return Number(match[1]) * 60 + Number(match[2]);
   }
 
-  function isSlotBlockedBySchedule(slot, dayObj) {
+  function isSlotBlockedBySchedule(slot) {
     if (!SCHEDULE_BLOCK_CONFIG.blockMorning) return false;
-    if (dayObj && normalizeText(dayObj.day) === "domingo") return false;
     const slotMinutes = timeToMinutes(slot);
     const minMinutes = timeToMinutes(SCHEDULE_BLOCK_CONFIG.minAvailableTime);
     if (slotMinutes === null || minMinutes === null) return false;
@@ -774,7 +773,7 @@
         startMin !== null &&
         startMin + blocksNeeded * interval > closeMinutes;
       const hasOccupiedBlock = requiredSlots.some(
-        (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s, dayObj)
+        (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s)
       );
       const isOccupied = exceedsClose || hasOccupiedBlock;
       btn.textContent = isOccupied ? `${slot} (Ocupado)` : slot;
@@ -1174,7 +1173,7 @@
       const requiredSlots = getConsecutiveSlots(slot, blocksNeeded);
       const companion = els.companionName?.value.trim() || "";
 
-      if (requiredSlots.some((s) => isSlotBlockedBySchedule(s, state.selectedDay))) {
+      if (requiredSlots.some((s) => isSlotBlockedBySchedule(s))) {
         alert(
           `Ese horario no está disponible. Por favor elige un horario a partir de las ${SCHEDULE_BLOCK_CONFIG.minAvailableTime}.`
         );
