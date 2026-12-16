@@ -73,5 +73,11 @@
   },
   "bookings": {
     "endpointUrl": "https://script.google.com/macros/s/AKfycby6FmNOlSiM1OvZjpDZGM1_PNoj8Qg_Nn-nzWCDBNVYS3pU3SejTsaAMLbGBnrKgDjKWA/exec"
+  },
+  "pagoMovil": {
+    "bank": "0172",
+    "bankName": "Bancamiga",
+    "phone": "04245007489",
+    "id": "24141681"
   }
 }

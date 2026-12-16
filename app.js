@@ -91,6 +91,9 @@
     btnStep3Confirm: document.getElementById("btn-step-3-confirm"),
 
     confirmDetails: document.getElementById("confirm-details"),
+    pagoMovilDetails: document.getElementById("pago-movil-details"),
+    btnCopyPagoMovil: document.getElementById("btn-copy-pago-movil"),
+    btnCopyPagoMovilBs: document.getElementById("btn-copy-pago-movil-bs"),
     btnSendWhatsapp: document.getElementById("btn-send-whatsapp"),
     btnNewBooking: document.getElementById("btn-new-booking"),
   };
@@ -753,6 +756,61 @@
     return lines.join("\n");
   }
 
+  function getPagoMovilConfig() {
+    const pm = state.config?.pagoMovil || {};
+    return {
+      bank: pm.bank || "0172",
+      bankName: pm.bankName || "Bancamiga",
+      phone: pm.phone || "04245007489",
+      id: pm.id || "24141681",
+    };
+  }
+
+  async function copyTextWithFallback(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch (err) {
+        console.warn("navigator.clipboard.writeText falló, usando respaldo:", err);
+      }
+    }
+
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "-9999px";
+    textarea.style.left = "-9999px";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+
+    let copied = false;
+    try {
+      copied = document.execCommand("copy");
+    } catch (err) {
+      console.warn("Respaldo execCommand('copy') falló:", err);
+    } finally {
+      document.body.removeChild(textarea);
+    }
+    return copied;
+  }
+
+  function showCopyFeedback(button, defaultLabel) {
+    if (!button) return;
+    if (button._copyTimer) {
+      clearTimeout(button._copyTimer);
+    }
+    button.textContent = "¡Copiado!";
+    button.classList.add("is-copied");
+    button._copyTimer = setTimeout(() => {
+      button.textContent = defaultLabel;
+      button.classList.remove("is-copied");
+      button._copyTimer = null;
+    }, 2000);
+  }
+
   function renderConfirmation() {
     const name = els.clientName.value.trim();
     const phone = els.clientPhone.value.trim();
@@ -765,6 +823,17 @@
       <div><strong>Cliente:</strong> ${escapeHtml(name)} (${escapeHtml(phone)})</div>
       ${notes ? `<div><strong>Nota:</strong> ${escapeHtml(notes)}</div>` : ""}
     `;
+
+    if (els.pagoMovilDetails) {
+      const pm = getPagoMovilConfig();
+      const bsText = formatBs(state.selectedService?.price || 0) || "—";
+      els.pagoMovilDetails.innerHTML = `
+        <div><strong>Banco:</strong> ${escapeHtml(pm.bank)}${pm.bankName ? ` (${escapeHtml(pm.bankName)})` : ""}</div>
+        <div><strong>Teléfono:</strong> ${escapeHtml(pm.phone)}</div>
+        <div><strong>Cédula:</strong> ${escapeHtml(pm.id)}</div>
+        <div><strong>Monto exacto:</strong> ${escapeHtml(bsText)}</div>
+      `;
+    }
   }
 
   function escapeHtml(str) {
@@ -889,6 +958,38 @@
         els.btnStep3Confirm.disabled = false;
       }
     });
+
+    if (els.btnCopyPagoMovil) {
+      els.btnCopyPagoMovil.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const pm = getPagoMovilConfig();
+        const bsText = formatBs(state.selectedService?.price || 0);
+        const lines = [
+          `Banco: ${pm.bank}${pm.bankName ? ` (${pm.bankName})` : ""}`,
+          `Teléfono: ${pm.phone}`,
+          `Cédula: ${pm.id}`,
+          ...(bsText ? [`Monto: ${bsText}`] : []),
+        ];
+        const ok = await copyTextWithFallback(lines.join("\n"));
+        if (ok) {
+          showCopyFeedback(els.btnCopyPagoMovil, "Copiar datos Pago Móvil");
+        }
+      });
+    }
+
+    if (els.btnCopyPagoMovilBs) {
+      els.btnCopyPagoMovilBs.addEventListener("click", async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const bsText = formatBs(state.selectedService?.price || 0);
+        if (!bsText) return;
+        const ok = await copyTextWithFallback(bsText);
+        if (ok) {
+          showCopyFeedback(els.btnCopyPagoMovilBs, "Copiar monto en Bs.");
+        }
+      });
+    }
 
     els.btnSendWhatsapp.addEventListener("click", (e) => {
       e.preventDefault();

@@ -726,6 +726,42 @@ body {
   gap: 10px;
 }
 
+.pago-movil-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 18px;
+  margin-top: 12px;
+  text-align: left;
+}
+
+.pago-movil-title {
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.pago-movil-details {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.88rem;
+  color: var(--text-primary);
+}
+
+.pago-movil-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.pago-movil-copy-btn.is-copied {
+  border-color: var(--accent-strong);
+  color: #ffffff;
+  background: var(--accent-strong);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
