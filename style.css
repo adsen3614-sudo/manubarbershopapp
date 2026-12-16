@@ -981,3 +981,74 @@ body {
   font-weight: 700;
   color: #f8fafc;
 }
+
+/* Adornos por temporada (ligeros y sin bloquear clics) */
+.seasonal-decor {
+  position: fixed;
+  inset: 0;
+  pointer-events: none !important;
+  z-index: 1;
+  overflow: hidden;
+}
+
+.seasonal-particle {
+  position: absolute;
+  top: -10vh;
+  user-select: none;
+  pointer-events: none !important;
+  will-change: transform, opacity;
+  animation-name: seasonal-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes seasonal-fall {
+  0% {
+    transform: translate3d(0, -10vh, 0) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--p-opacity, 0.55);
+  }
+  88% {
+    opacity: var(--p-opacity, 0.55);
+  }
+  100% {
+    transform: translate3d(var(--p-drift, 18px), 112vh, 0) rotate(240deg);
+    opacity: 0;
+  }
+}
+
+body.theme-navidad .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(220, 38, 38, 0.14), transparent 55%);
+}
+body.theme-findeaño .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(250, 204, 21, 0.14), transparent 55%);
+}
+body.theme-reyes .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(168, 85, 247, 0.14), transparent 55%);
+}
+body.theme-sanvalentin .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(244, 63, 94, 0.14), transparent 55%);
+}
+body.theme-carnaval .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(236, 72, 153, 0.13), transparent 55%);
+}
+body.theme-semanasanta .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(139, 92, 246, 0.12), transparent 55%);
+}
+body.theme-diadelasmadres .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(244, 114, 182, 0.14), transparent 55%);
+}
+body.theme-diadelpadre .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(59, 130, 246, 0.14), transparent 55%);
+}
+body.theme-verano .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(245, 158, 11, 0.14), transparent 55%);
+}
+body.theme-halloween .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(249, 115, 22, 0.16), transparent 55%);
+}
+body.theme-aniversario .seasonal-decor {
+  background: radial-gradient(circle at 50% 0%, rgba(234, 179, 8, 0.16), transparent 55%);
+}

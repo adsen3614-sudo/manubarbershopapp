@@ -316,8 +316,62 @@
     }
   }
 
+  const SEASONAL_THEMES = {
+    navidad: ["❄", "✨", "🎄", "⭐"],
+    "findeaño": ["✨", "🎆", "🥂", "⭐"],
+    reyes: ["👑", "⭐", "✨", "🎁"],
+    sanvalentin: ["❤", "💖", "✨", "🌹"],
+    carnaval: ["🎭", "🎉", "✨", "🎊"],
+    semanasanta: ["🕊", "✨", "🌿", "⭐"],
+    diadelasmadres: ["💐", "🌸", "❤", "✨"],
+    diadelpadre: ["👔", "💈", "⭐", "✨"],
+    verano: ["☀", "🌴", "✨", "🌊"],
+    halloween: ["🎃", "🦇", "🕸", "✨"],
+    aniversario: ["💈", "🎉", "⭐", "✂"],
+  };
+
+  function applySeasonalTheme() {
+    const body = document.body;
+    const container = document.getElementById("seasonal-decor");
+    if (!body) return;
+
+    Array.from(body.classList).forEach((cls) => {
+      if (cls.startsWith("theme-")) body.classList.remove(cls);
+    });
+    if (container) container.innerHTML = "";
+
+    const cfg = state.config?.seasonalTheme;
+    if (!cfg || cfg.enabled === false) return;
+
+    const themeKey = String(cfg.theme || "").trim().toLowerCase();
+    if (!themeKey || themeKey === "none" || !Object.prototype.hasOwnProperty.call(SEASONAL_THEMES, themeKey)) {
+      return;
+    }
+
+    body.classList.add(`theme-${themeKey}`);
+    if (!container) return;
+
+    const symbols = SEASONAL_THEMES[themeKey];
+    const count = 14;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < count; i++) {
+      const span = document.createElement("span");
+      span.className = "seasonal-particle";
+      span.textContent = symbols[i % symbols.length];
+      span.style.left = `${(i * 7.2 + (i % 3) * 2) % 96}%`;
+      span.style.fontSize = `${13 + (i % 4) * 4}px`;
+      span.style.animationDuration = `${8 + (i % 5) * 2.2}s`;
+      span.style.animationDelay = `${-((i * 1.3) % 9)}s`;
+      span.style.setProperty("--p-opacity", String(0.35 + (i % 3) * 0.14));
+      span.style.setProperty("--p-drift", `${(i % 2 === 0 ? 1 : -1) * (12 + (i % 4) * 6)}px`);
+      frag.appendChild(span);
+    }
+    container.appendChild(frag);
+  }
+
   // --- Renderizado de Tema y Negocio ---
   function applyThemeAndBusiness() {
+    applySeasonalTheme();
     const { business = {}, theme = {} } = state.config;
 
     if (theme.gradientTop) {

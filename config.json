@@ -88,5 +88,9 @@
     "popupSubtitle": "Acumula 4 cortes y tu 5to corte te sale GRATIS.",
     "popupBadge": "PROMOCIÓN ACTIVA",
     "popupButtonText": "¡Quiero aprovecharla!"
+  },
+  "seasonalTheme": {
+    "enabled": true,
+    "theme": "navidad"
   }
 }
