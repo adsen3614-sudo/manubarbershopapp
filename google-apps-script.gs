@@ -349,11 +349,15 @@ function doPost(e) {
     const serviceId = String(body.serviceId || "").trim();
     const day = String(body.day || "").trim();
     const slot = normalizeSlot_(body.slot || "");
+    const rawSlots = Array.isArray(body.slots) && body.slots.length ? body.slots : (slot ? [slot] : []);
+    const slots = rawSlots
+      .map(function (s) { return normalizeSlot_(s); })
+      .filter(function (s) { return Boolean(s); });
     const clientName = String(body.clientName || "").trim();
     const clientPhone = String(body.clientPhone || "").trim();
     const createdAt = String(body.createdAt || new Date().toISOString()).trim();
 
-    if (!day || !slot) {
+    if (!day || slots.length === 0) {
       return jsonResponse_({ ok: false, message: "Faltan datos de día u hora." });
     }
 
@@ -364,7 +368,7 @@ function doPost(e) {
       return (
         normalizeText_(b.barberId || "manu") === normalizeText_(barberId) &&
         normalizeText_(b.day) === normalizeText_(day) &&
-        normalizeSlot_(b.slot) === slot
+        slots.indexOf(normalizeSlot_(b.slot)) !== -1
       );
     });
 
@@ -372,33 +376,37 @@ function doPost(e) {
       return jsonResponse_({
         ok: false,
         conflict: true,
-        message: "Ese horario ya fue reservado. Por favor elige otra hora disponible.",
+        message: "Uno o más bloques de ese horario ya fueron reservados. Por favor elige otra hora disponible.",
       });
     }
 
     const map = getHeaderMap_(sheet);
     const lastCol = Math.max(sheet.getLastColumn(), 7);
-    const newRow = new Array(lastCol).fill("");
-    const values = {
-      barberId: barberId,
-      serviceId: serviceId,
-      day: day,
-      slot: slot,
-      clientName: clientName,
-      clientPhone: clientPhone,
-      createdAt: createdAt,
-    };
 
-    Object.keys(values).forEach(function (key) {
-      const lowerKey = key.toLowerCase();
-      if (map[lowerKey] !== undefined) {
-        newRow[map[lowerKey]] = values[key];
-      }
+    slots.forEach(function (targetSlot) {
+      const newRow = new Array(lastCol).fill("");
+      const values = {
+        barberId: barberId,
+        serviceId: serviceId,
+        day: day,
+        slot: targetSlot,
+        clientName: clientName,
+        clientPhone: clientPhone,
+        createdAt: createdAt,
+      };
+
+      Object.keys(values).forEach(function (key) {
+        const lowerKey = key.toLowerCase();
+        if (map[lowerKey] !== undefined) {
+          newRow[map[lowerKey]] = values[key];
+        }
+      });
+
+      sheet.appendRow(newRow);
     });
 
-    sheet.appendRow(newRow);
     const loyalty = updateLoyaltyOnBooking_(clientPhone, clientName, body.requiredCuts);
-    return jsonResponse_({ ok: true, loyalty: loyalty });
+    return jsonResponse_({ ok: true, loyalty: loyalty, slotsBooked: slots });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });
   } finally {

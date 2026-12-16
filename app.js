@@ -36,6 +36,7 @@
     config: null,
     selectedBarber: null,
     selectedService: null,
+    cutsCount: 1,
     selectedDay: null,
     selectedSlot: null,
     currentStep: 1,
@@ -80,6 +81,10 @@
     },
 
     servicesList: document.getElementById("services-list"),
+    cutsQtyMinus: document.getElementById("cuts-qty-minus"),
+    cutsQtyValue: document.getElementById("cuts-qty-value"),
+    cutsQtyPlus: document.getElementById("cuts-qty-plus"),
+    cutsQtyHint: document.getElementById("cuts-qty-hint"),
     btnStep1Next: document.getElementById("btn-step-1-next"),
 
     daysGrid: document.getElementById("days-grid"),
@@ -94,6 +99,8 @@
     clientForm: document.getElementById("client-form"),
     clientName: document.getElementById("client-name"),
     clientPhone: document.getElementById("client-phone"),
+    companionNameGroup: document.getElementById("companion-name-group"),
+    companionName: document.getElementById("companion-name"),
     clientNotes: document.getElementById("client-notes"),
     btnStep3Confirm: document.getElementById("btn-step-3-confirm"),
 
@@ -587,14 +594,23 @@
   }
 
   async function registerBooking(booking) {
+    const slots = Array.isArray(booking.slots) && booking.slots.length
+      ? booking.slots.map(normalizeSlot)
+      : [normalizeSlot(booking.slot)];
+
     const normalizedBooking = {
       ...booking,
-      slot: normalizeSlot(booking.slot),
+      slot: slots[0],
+      slots,
+    };
+
+    const saveAllLocal = () => {
+      slots.forEach((s) => saveLocalBooking({ ...normalizedBooking, slot: s }));
     };
 
     const endpoint = state.config?.bookings?.endpointUrl?.trim();
     if (!endpoint) {
-      saveLocalBooking(normalizedBooking);
+      saveAllLocal();
       return { ok: true };
     }
 
@@ -623,11 +639,11 @@
         };
       }
 
-      saveLocalBooking(normalizedBooking);
+      saveAllLocal();
       return { ok: true };
     } catch (err) {
       console.warn("No se pudo registrar la reserva en el servidor remoto:", err);
-      saveLocalBooking(normalizedBooking);
+      saveAllLocal();
       return { ok: true };
     }
   }
@@ -660,6 +676,62 @@
     });
   }
 
+  function getCutsCount() {
+    return Math.max(1, Number(state.cutsCount) || 1);
+  }
+
+  function parseDurationMinutes(durationStr) {
+    const match = String(durationStr || "").match(/(\d+)/);
+    return match ? Number(match[1]) : 30;
+  }
+
+  function getSlotIntervalMinutes() {
+    return Number(state.config?.schedule?.slotIntervalMinutes) || 30;
+  }
+
+  function getTotalDurationMinutes() {
+    return parseDurationMinutes(state.selectedService?.duration) * getCutsCount();
+  }
+
+  function getRequiredBlocksCount() {
+    const cuts = getCutsCount();
+    if (cuts <= 1) return 1;
+    const interval = getSlotIntervalMinutes();
+    return Math.max(1, Math.ceil(getTotalDurationMinutes() / interval));
+  }
+
+  function getConsecutiveSlots(startSlot, blocksCount) {
+    const startMin = timeToMinutes(startSlot);
+    if (startMin === null) return [];
+    const interval = getSlotIntervalMinutes();
+    const result = [];
+    for (let i = 0; i < blocksCount; i++) {
+      const totalMin = startMin + i * interval;
+      const h = Math.floor(totalMin / 60);
+      const m = totalMin % 60;
+      result.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
+    }
+    return result;
+  }
+
+  function updateCutsQtyUI() {
+    const cuts = getCutsCount();
+    if (els.cutsQtyValue) els.cutsQtyValue.textContent = String(cuts);
+    if (els.cutsQtyMinus) els.cutsQtyMinus.disabled = cuts <= 1;
+    if (els.cutsQtyPlus) els.cutsQtyPlus.disabled = cuts >= 6;
+    if (els.cutsQtyHint) {
+      const blocks = getRequiredBlocksCount();
+      const totalMin = getTotalDurationMinutes();
+      els.cutsQtyHint.textContent =
+        cuts === 1
+          ? "1 persona · 1 bloque"
+          : `${cuts} personas · ${totalMin} min (${blocks} bloques de ${getSlotIntervalMinutes()} min)`;
+    }
+    if (els.companionNameGroup) {
+      els.companionNameGroup.hidden = cuts <= 1;
+    }
+  }
+
   let renderSlotsRequestId = 0;
 
   async function renderSlots(dayObj) {
@@ -669,8 +741,10 @@
       return;
     }
 
-    const interval = Number(state.config?.schedule?.slotIntervalMinutes) || 30;
+    const interval = getSlotIntervalMinutes();
     const slots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+    const closeMinutes = timeToMinutes(dayObj.close || "19:00");
+    const blocksNeeded = getRequiredBlocksCount();
     const barberId = state.selectedBarber?.id || "manu";
     const { occupiedSet, remoteError } = await fetchBookedSlots(barberId, dayObj.day);
 
@@ -692,8 +766,16 @@
       btn.type = "button";
       btn.className = "choice-pill";
       const normalizedSlot = normalizeSlot(slot);
-      const isOccupied =
-        occupiedSet.has(normalizedSlot) || isSlotBlockedBySchedule(normalizedSlot);
+      const startMin = timeToMinutes(normalizedSlot);
+      const requiredSlots = getConsecutiveSlots(normalizedSlot, blocksNeeded);
+      const exceedsClose =
+        closeMinutes !== null &&
+        startMin !== null &&
+        startMin + blocksNeeded * interval > closeMinutes;
+      const hasOccupiedBlock = requiredSlots.some(
+        (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s)
+      );
+      const isOccupied = exceedsClose || hasOccupiedBlock;
       btn.textContent = isOccupied ? `${slot} (Ocupado)` : slot;
       btn.disabled = isOccupied;
       if (isOccupied) {
@@ -762,8 +844,12 @@
   }
 
   function getEffectiveServicePrice() {
-    if (isLoyaltyFreeCutActive()) return 0;
-    return Number(state.selectedService?.price || 0);
+    const unitPrice = Number(state.selectedService?.price || 0);
+    const cuts = getCutsCount();
+    if (isLoyaltyFreeCutActive()) {
+      return Math.max(0, unitPrice * (cuts - 1));
+    }
+    return unitPrice * cuts;
   }
 
   function renderLoyaltyCard(loading = false) {
@@ -852,37 +938,72 @@
 
   // --- Paso 3: Resumen y Datos del Cliente ---
   function updateSummary() {
+    const cuts = getCutsCount();
+    const blocksNeeded = getRequiredBlocksCount();
+    const interval = getSlotIntervalMinutes();
+    const requiredSlots =
+      state.selectedSlot ? getConsecutiveSlots(state.selectedSlot, blocksNeeded) : [];
+
     els.summaryBarber.textContent = state.selectedBarber ? state.selectedBarber.name : "—";
-    els.summaryService.textContent = state.selectedService ? state.selectedService.name : "—";
-    els.summaryDuration.textContent = state.selectedService?.duration || "—";
+    if (!state.selectedService) {
+      els.summaryService.textContent = "—";
+      els.summaryDuration.textContent = "—";
+    } else if (cuts > 1) {
+      els.summaryService.textContent = `${state.selectedService.name} (x${cuts} cortes)`;
+      els.summaryDuration.textContent = `${getTotalDurationMinutes()} min (${blocksNeeded} bloques de ${interval} min)`;
+    } else {
+      els.summaryService.textContent = state.selectedService.name;
+      els.summaryDuration.textContent = state.selectedService.duration || "—";
+    }
+
     els.summaryDatetime.textContent =
       state.selectedDay && state.selectedSlot
-        ? `${state.selectedDay.day} · ${state.selectedSlot}`
+        ? blocksNeeded > 1
+          ? `${state.selectedDay.day} · ${requiredSlots.join(", ")}`
+          : `${state.selectedDay.day} · ${state.selectedSlot}`
         : "—";
+
     if (!state.selectedService) {
       els.summaryPrice.textContent = "—";
-    } else if (isLoyaltyFreeCutActive()) {
+    } else if (isLoyaltyFreeCutActive() && cuts === 1) {
       els.summaryPrice.textContent = "$0 USD (Bs. 0,00) · 5to corte GRATIS";
+    } else if (isLoyaltyFreeCutActive() && cuts > 1) {
+      els.summaryPrice.textContent = `${formatPrice(getEffectiveServicePrice())} (1 corte GRATIS por Tarjeta VIP)`;
     } else {
-      els.summaryPrice.textContent = formatPrice(state.selectedService.price);
+      els.summaryPrice.textContent = formatPrice(getEffectiveServicePrice());
     }
   }
 
   function buildBookingMessage() {
     const name = els.clientName.value.trim();
     const phone = els.clientPhone.value.trim();
+    const companion = els.companionName?.value.trim() || "";
     const notes = els.clientNotes.value.trim();
+    const cuts = getCutsCount();
+    const blocksNeeded = getRequiredBlocksCount();
+    const requiredSlots =
+      state.selectedSlot ? getConsecutiveSlots(state.selectedSlot, blocksNeeded) : [];
     const effectivePrice = getEffectiveServicePrice();
+    const durationText =
+      cuts > 1
+        ? `${getTotalDurationMinutes()} min (${blocksNeeded} bloques de ${getSlotIntervalMinutes()} min)`
+        : state.selectedService?.duration || "";
+    const slotsText =
+      blocksNeeded > 1 ? requiredSlots.join(", ") : state.selectedSlot || "";
 
     const lines = [
       "Hola ManuBarbershop, quiero confirmar mi cita:",
       `• Barbero: ${state.selectedBarber?.name || "Manu"}`,
-      `• Servicio: ${state.selectedService?.name || ""} (${formatPrice(effectivePrice)})`,
-      `• Duración: ${state.selectedService?.duration || ""}`,
-      `• Día y hora: ${state.selectedDay?.day || ""} a las ${state.selectedSlot || ""}`,
+      `• Servicio: ${state.selectedService?.name || ""}${cuts > 1 ? ` (x${cuts} cortes)` : ""} (${formatPrice(effectivePrice)})`,
+      `• Duración: ${durationText}`,
+      `• Día y hora: ${state.selectedDay?.day || ""} · ${slotsText}`,
       `• Cliente: ${name}`,
       `• Teléfono: ${phone}`,
     ];
+
+    if (cuts > 1 && companion) {
+      lines.push(`• Acompañante(s): ${companion}`);
+    }
 
     if (isLoyaltyFreeCutActive()) {
       lines.push("🎁 ¡Aplica 5to corte GRATIS (Tarjeta VIP)!");
@@ -953,14 +1074,22 @@
   function renderConfirmation() {
     const name = els.clientName.value.trim();
     const phone = els.clientPhone.value.trim();
+    const companion = els.companionName?.value.trim() || "";
     const notes = els.clientNotes.value.trim();
+    const cuts = getCutsCount();
+    const blocksNeeded = getRequiredBlocksCount();
+    const requiredSlots =
+      state.selectedSlot ? getConsecutiveSlots(state.selectedSlot, blocksNeeded) : [];
+    const slotsText =
+      blocksNeeded > 1 ? requiredSlots.join(", ") : state.selectedSlot || "";
 
     const effectivePrice = getEffectiveServicePrice();
     els.confirmDetails.innerHTML = `
       <div><strong>Barbero:</strong> ${escapeHtml(state.selectedBarber?.name || "")}</div>
-      <div><strong>Servicio:</strong> ${escapeHtml(state.selectedService?.name || "")} (${escapeHtml(formatPrice(effectivePrice))})${isLoyaltyFreeCutActive() ? " · <strong>5to corte GRATIS</strong>" : ""}</div>
-      <div><strong>Día y hora:</strong> ${escapeHtml(state.selectedDay?.day || "")} · ${escapeHtml(state.selectedSlot || "")}</div>
+      <div><strong>Servicio:</strong> ${escapeHtml(state.selectedService?.name || "")}${cuts > 1 ? ` (x${cuts} cortes)` : ""} (${escapeHtml(formatPrice(effectivePrice))})${isLoyaltyFreeCutActive() ? " · <strong>5to corte GRATIS</strong>" : ""}</div>
+      <div><strong>Día y hora:</strong> ${escapeHtml(state.selectedDay?.day || "")} · ${escapeHtml(slotsText)}</div>
       <div><strong>Cliente:</strong> ${escapeHtml(name)} (${escapeHtml(phone)})</div>
+      ${cuts > 1 && companion ? `<div><strong>Acompañante(s):</strong> ${escapeHtml(companion)}</div>` : ""}
       ${notes ? `<div><strong>Nota:</strong> ${escapeHtml(notes)}</div>` : ""}
     `;
 
@@ -1039,8 +1168,12 @@
       const barberId = state.selectedBarber?.id || "manu";
       const dayName = state.selectedDay?.day || "";
       const slot = normalizeSlot(state.selectedSlot || "");
+      const cuts = getCutsCount();
+      const blocksNeeded = getRequiredBlocksCount();
+      const requiredSlots = getConsecutiveSlots(slot, blocksNeeded);
+      const companion = els.companionName?.value.trim() || "";
 
-      if (isSlotBlockedBySchedule(slot)) {
+      if (requiredSlots.some((s) => isSlotBlockedBySchedule(s))) {
         alert(
           `Ese horario no está disponible. Por favor elige un horario a partir de las ${SCHEDULE_BLOCK_CONFIG.minAvailableTime}.`
         );
@@ -1064,8 +1197,8 @@
           return;
         }
 
-        if (occupiedSet.has(slot)) {
-          alert("Ese horario ya fue reservado. Por favor elige otra hora disponible.");
+        if (requiredSlots.some((s) => occupiedSet.has(s))) {
+          alert("Uno o más bloques de ese horario ya fueron reservados. Por favor elige otra hora disponible.");
           state.selectedSlot = null;
           els.btnStep2Next.disabled = true;
           await renderSlots(state.selectedDay);
@@ -1078,7 +1211,10 @@
           serviceId: state.selectedService?.id || "",
           day: dayName,
           slot,
-          clientName: name,
+          slots: requiredSlots,
+          cutsCount: cuts,
+          companionName: companion,
+          clientName: companion ? `${name} (+ ${companion})` : name,
           clientPhone: phone,
           createdAt: new Date().toISOString(),
         });
@@ -1104,7 +1240,7 @@
         e.preventDefault();
         e.stopPropagation();
         const pm = getPagoMovilConfig();
-        const bsText = formatBs(state.selectedService?.price || 0);
+        const bsText = formatBs(getEffectiveServicePrice());
         const lines = [
           `Banco: ${pm.bank}${pm.bankName ? ` (${pm.bankName})` : ""}`,
           `Teléfono: ${pm.phone}`,
@@ -1122,7 +1258,7 @@
       els.btnCopyPagoMovilBs.addEventListener("click", async (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const bsText = formatBs(state.selectedService?.price || 0);
+        const bsText = formatBs(getEffectiveServicePrice());
         if (!bsText) return;
         const ok = await copyTextWithFallback(bsText);
         if (ok) {
@@ -1164,11 +1300,34 @@
       openWhatsApp(getWhatsappNumber(), buildBookingMessage());
     });
 
+    if (els.cutsQtyMinus && els.cutsQtyPlus) {
+      els.cutsQtyMinus.addEventListener("click", () => {
+        if (state.cutsCount > 1) {
+          state.cutsCount -= 1;
+          state.selectedSlot = null;
+          els.btnStep2Next.disabled = true;
+          updateCutsQtyUI();
+          updateSummary();
+        }
+      });
+      els.cutsQtyPlus.addEventListener("click", () => {
+        if (state.cutsCount < 6) {
+          state.cutsCount += 1;
+          state.selectedSlot = null;
+          els.btnStep2Next.disabled = true;
+          updateCutsQtyUI();
+          updateSummary();
+        }
+      });
+    }
+
     els.btnNewBooking.addEventListener("click", () => {
       state.selectedService = null;
+      state.cutsCount = 1;
       state.selectedDay = null;
       state.selectedSlot = null;
       els.clientForm.reset();
+      updateCutsQtyUI();
       showScreen(els.screenHome);
     });
   }

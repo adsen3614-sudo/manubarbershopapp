@@ -95,6 +95,20 @@
           <!-- Cada tarjeta soporta precio, moneda editable, duración y vista previa de imagen/video -->
         </div>
 
+        <div class="card-panel cuts-qty-panel">
+          <div class="cuts-qty-row">
+            <div>
+              <h3 class="panel-label" style="margin-bottom: 2px;">Cantidad de cortes / personas</h3>
+              <p id="cuts-qty-hint" class="cuts-qty-hint">1 persona · bloques de 30 min</p>
+            </div>
+            <div class="cuts-qty-controls" role="group" aria-label="Cantidad de cortes">
+              <button id="cuts-qty-minus" type="button" class="qty-btn" aria-label="Disminuir cantidad" disabled>-</button>
+              <span id="cuts-qty-value" class="qty-value">1</span>
+              <button id="cuts-qty-plus" type="button" class="qty-btn" aria-label="Aumentar cantidad">+</button>
+            </div>
+          </div>
+        </div>
+
         <div class="step-footer">
           <button id="btn-step-1-next" type="button" class="btn btn-primary btn-arrow" disabled>
             <span>Continuar</span>
@@ -177,6 +191,10 @@
               <span id="loyalty-card-status" class="loyalty-card-status">Consultando...</span>
             </div>
             <div id="loyalty-stamps-grid" class="loyalty-stamps-grid"></div>
+          </div>
+          <div id="companion-name-group" class="form-group" hidden>
+            <label for="companion-name" class="form-label">Nombre(s) de acompañante / hijo (opcional)</label>
+            <input id="companion-name" name="companionName" type="text" class="form-input" placeholder="Ej. Mateo (hijo)" />
           </div>
           <div class="form-group">
             <label for="client-notes" class="form-label">Nota adicional (opcional)</label>
