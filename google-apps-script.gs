@@ -209,9 +209,9 @@ function getLoyaltySheet_() {
   let sheet = ss.getSheetByName("Fidelizacion");
   if (!sheet) {
     sheet = ss.insertSheet("Fidelizacion");
-    sheet.appendRow(["phone", "clientName", "cutsCount", "freeCutsEarned", "lastUpdated"]);
+    sheet.appendRow(["phone", "clientName", "cutsCount", "freeCutsEarned", "lastUpdated", "referralsCount"]);
   } else if (sheet.getLastRow() === 0) {
-    sheet.appendRow(["phone", "clientName", "cutsCount", "freeCutsEarned", "lastUpdated"]);
+    sheet.appendRow(["phone", "clientName", "cutsCount", "freeCutsEarned", "lastUpdated", "referralsCount"]);
   }
   return sheet;
 }
@@ -237,19 +237,21 @@ function getLoyaltyStatus_(phone, requiredCuts) {
   if (rowIndex === -1) {
     return { phone: normalized, cutsCount: 0, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false };
   }
-  const row = sheet.getRange(rowIndex, 1, 1, 5).getValues()[0];
+  const row = sheet.getRange(rowIndex, 1, 1, 6).getValues()[0];
   const cutsCount = Number(row[2]) || 0;
   const freeCutsEarned = Number(row[3]) || 0;
+  const referralsCount = Number(row[5]) || 0;
   return {
     phone: normalized,
     cutsCount: cutsCount,
     freeCutsEarned: freeCutsEarned,
+    referralsCount: referralsCount,
     requiredCuts: req,
     isFreeCut: cutsCount >= req,
   };
 }
 
-function updateLoyaltyOnBooking_(phone, clientName, requiredCuts) {
+function updateLoyaltyOnBooking_(phone, clientName, requiredCuts, referralName) {
   const req = Number(requiredCuts) > 0 ? Number(requiredCuts) : 4;
   const normalized = normalizePhone_(phone);
   if (!normalized) return null;
@@ -257,15 +259,18 @@ function updateLoyaltyOnBooking_(phone, clientName, requiredCuts) {
   const sheet = getLoyaltySheet_();
   const rowIndex = findLoyaltyRowIndex_(sheet, normalized);
   const now = new Date().toISOString();
+  const hasReferral = Boolean(String(referralName || "").trim());
+  const refDelta = hasReferral ? 1 : 0;
 
   if (rowIndex === -1) {
-    sheet.appendRow([normalized, clientName || "", 1, 0, now]);
-    return { phone: normalized, cutsCount: 1, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false };
+    sheet.appendRow([normalized, clientName || "", 1, 0, now, refDelta]);
+    return { phone: normalized, cutsCount: 1, freeCutsEarned: 0, referralsCount: refDelta, requiredCuts: req, isFreeCut: false };
   }
 
-  const row = sheet.getRange(rowIndex, 1, 1, 5).getValues()[0];
+  const row = sheet.getRange(rowIndex, 1, 1, 6).getValues()[0];
   const currentCuts = Number(row[2]) || 0;
   const currentFree = Number(row[3]) || 0;
+  const currentRefs = Number(row[5]) || 0;
   let nextCuts = currentCuts + 1;
   let nextFree = currentFree;
 
@@ -274,14 +279,16 @@ function updateLoyaltyOnBooking_(phone, clientName, requiredCuts) {
     nextFree = currentFree + 1;
   }
 
-  sheet.getRange(rowIndex, 1, 1, 5).setValues([
-    [normalized, clientName || row[1] || "", nextCuts, nextFree, now],
+  const nextRefs = currentRefs + refDelta;
+  sheet.getRange(rowIndex, 1, 1, 6).setValues([
+    [normalized, clientName || row[1] || "", nextCuts, nextFree, now, nextRefs],
   ]);
 
   return {
     phone: normalized,
     cutsCount: nextCuts,
     freeCutsEarned: nextFree,
+    referralsCount: nextRefs,
     requiredCuts: req,
     isFreeCut: nextCuts >= req,
   };
@@ -414,7 +421,7 @@ function doPost(e) {
       sheet.appendRow(newRow);
     });
 
-    const loyalty = updateLoyaltyOnBooking_(clientPhone, clientName, body.requiredCuts);
+    const loyalty = updateLoyaltyOnBooking_(clientPhone, clientName, body.requiredCuts, body.referralName);
     return jsonResponse_({ ok: true, loyalty: loyalty, slotsBooked: slots });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });

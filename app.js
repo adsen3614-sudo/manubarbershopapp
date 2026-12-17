@@ -1297,6 +1297,9 @@
 
     if (isLoyaltyFreeCutActive()) {
       lines.push("🎁 ¡Aplica 5to corte GRATIS (Tarjeta VIP)!");
+    } else if (getLoyaltyPromoConfig().enabled && state.loyalty?.loaded) {
+      const req = getLoyaltyPromoConfig().requiredCuts;
+      lines.push(`⭐ Tarjeta VIP: ${state.loyalty.cutsCount}/${req} cortes acumulados`);
     }
 
     const referralName = els.referralName?.value.trim() || "";
@@ -1594,6 +1597,7 @@
           slots: requiredSlots,
           cutsCount: cuts,
           companionName: companion,
+          referralName: isReferralActive() ? referralName : "",
           clientName: companion ? `${name} (+ ${companion})` : name,
           clientPhone: phone,
           createdAt: new Date().toISOString(),
