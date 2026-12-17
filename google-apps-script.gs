@@ -112,6 +112,21 @@ function getHeaderMap_(sheet) {
   return map;
 }
 
+function extractDateStr_(raw, timeZone) {
+  if (raw === "" || raw === null || raw === undefined) return "";
+  if (raw instanceof Date) {
+    return Utilities.formatDate(raw, timeZone, "yyyy-MM-dd");
+  }
+  const str = String(raw).trim();
+  const isoMatch = str.match(/(\d{4}-\d{2}-\d{2})/);
+  if (isoMatch) return isoMatch[1];
+  const parsed = new Date(str);
+  if (!isNaN(parsed.getTime())) {
+    return Utilities.formatDate(parsed, timeZone, "yyyy-MM-dd");
+  }
+  return "";
+}
+
 function cleanupOldBookings_(sheet) {
   const targetSheet = sheet || getBookingsSheet_();
   const lastRow = targetSheet.getLastRow();
@@ -119,31 +134,25 @@ function cleanupOldBookings_(sheet) {
   if (lastRow < 2 || lastCol === 0) return 0;
 
   const map = getHeaderMap_(targetSheet);
-  if (map.createdat === undefined) return 0;
-
-  const timeZone =
-    targetSheet.getParent().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  const timeZone = "America/Caracas";
   const todayStr = Utilities.formatDate(new Date(), timeZone, "yyyy-MM-dd");
-  const values = targetSheet.getRange(2, map.createdat + 1, lastRow - 1, 1).getValues();
+  const rows = targetSheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
 
   let deleted = 0;
-  for (let i = values.length - 1; i >= 0; i--) {
-    const raw = values[i][0];
-    if (raw === "" || raw === null || raw === undefined) continue;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    let rowDateStr = "";
 
-    let dateObj = null;
-    if (raw instanceof Date) {
-      dateObj = raw;
-    } else {
-      const parsed = new Date(String(raw).trim());
-      if (!isNaN(parsed.getTime())) {
-        dateObj = parsed;
-      }
+    // Prioriza la fecha agendada (columna "day") para no borrar citas futuras
+    if (map.day !== undefined) {
+      rowDateStr = extractDateStr_(row[map.day], timeZone);
+    }
+    // Respaldo para registros antiguos sin fecha en "day"
+    if (!rowDateStr && map.createdat !== undefined) {
+      rowDateStr = extractDateStr_(row[map.createdat], timeZone);
     }
 
-    if (!dateObj) continue;
-    const rowDateStr = Utilities.formatDate(dateObj, timeZone, "yyyy-MM-dd");
-    if (rowDateStr < todayStr) {
+    if (rowDateStr && rowDateStr < todayStr) {
       targetSheet.deleteRow(i + 2);
       deleted++;
     }

@@ -749,16 +749,80 @@
     }
   }
 
-  // --- Paso 2: Día y Hora ---
+  // --- Paso 2: Día y Hora (Fechas reales en America/Caracas) ---
+  function getCaracasNowInfo() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "America/Caracas",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(now);
+    const map = {};
+    parts.forEach((p) => {
+      if (p.type !== "literal") map[p.type] = p.value;
+    });
+    const hour = Number(map.hour) === 24 ? 0 : Number(map.hour);
+    const minute = Number(map.minute);
+    return {
+      dateStr: `${map.year}-${map.month}-${map.day}`,
+      minutes: hour * 60 + minute,
+    };
+  }
+
+  function buildUpcomingDates() {
+    const daysConfig = state.config?.schedule?.days || [];
+    const daysAhead = Math.min(30, Math.max(1, Number(state.config?.schedule?.bookingDaysAhead) || 14));
+    const { dateStr: todayStr } = getCaracasNowInfo();
+    const [y, m, d] = todayStr.split("-").map(Number);
+    const baseUtc = Date.UTC(y, m - 1, d, 12, 0, 0);
+
+    const weekdayNames = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
+    const weekdayShort = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"];
+    const monthShort = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+
+    const result = [];
+    for (let i = 0; i < daysAhead; i++) {
+      const dt = new Date(baseUtc + i * 86400000);
+      const yr = dt.getUTCFullYear();
+      const mo = dt.getUTCMonth();
+      const da = dt.getUTCDate();
+      const dow = dt.getUTCDay();
+      const dateStr = `${yr}-${String(mo + 1).padStart(2, "0")}-${String(da).padStart(2, "0")}`;
+      const dayName = weekdayNames[dow];
+      const cfg = daysConfig.find((item) => normalizeText(item.day) === normalizeText(dayName)) || {};
+      const shortLabel = i === 0
+        ? `Hoy · ${weekdayShort[dow]} ${da}`
+        : `${weekdayShort[dow]} ${da} ${monthShort[mo]}`;
+      const displayLabel = `${dayName} ${String(da).padStart(2, "0")}/${String(mo + 1).padStart(2, "0")}/${yr}`;
+
+      result.push({
+        day: dateStr,
+        dayName,
+        shortLabel,
+        displayLabel,
+        isToday: i === 0,
+        open: cfg.open || "09:00",
+        close: cfg.close || "20:30",
+        enabled: cfg.enabled !== false,
+      });
+    }
+    return result;
+  }
+
   function renderDays() {
-    const days = state.config?.schedule?.days || [];
+    const dates = buildUpcomingDates();
     els.daysGrid.innerHTML = "";
 
-    days.forEach((dayObj) => {
+    dates.forEach((dayObj) => {
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "choice-pill";
-      btn.textContent = dayObj.day;
+      btn.className = "choice-pill date-pill";
+      btn.textContent = dayObj.shortLabel;
+      btn.title = dayObj.displayLabel;
       btn.disabled = dayObj.enabled === false;
 
       if (state.selectedDay && state.selectedDay.day === dayObj.day) {
@@ -862,6 +926,8 @@
       els.slotsGrid.appendChild(warn);
     }
 
+    const nowCaracas = dayObj.isToday ? getCaracasNowInfo() : null;
+
     slots.forEach((slot) => {
       const btn = document.createElement("button");
       btn.type = "button";
@@ -873,11 +939,19 @@
         closeMinutes !== null &&
         startMin !== null &&
         startMin + blocksNeeded * interval > closeMinutes;
+      const isPastToday =
+        Boolean(nowCaracas) &&
+        startMin !== null &&
+        startMin <= nowCaracas.minutes;
       const hasOccupiedBlock = requiredSlots.some(
         (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s)
       );
-      const isOccupied = exceedsClose || hasOccupiedBlock;
-      btn.textContent = isOccupied ? `${slot} (Ocupado)` : slot;
+      const isOccupied = exceedsClose || isPastToday || hasOccupiedBlock;
+      btn.textContent = isPastToday
+        ? `${slot} (Pasada)`
+        : isOccupied
+        ? `${slot} (Ocupado)`
+        : slot;
       btn.disabled = isOccupied;
       if (isOccupied) {
         btn.classList.add("occupied");
