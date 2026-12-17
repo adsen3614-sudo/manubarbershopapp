@@ -124,10 +124,11 @@
   },
   "referrals": {
     "enabled": true,
+    "discountUsd": 1,
     "badge": "PROGRAMA DE REFERIDOS",
-    "title": "Recomienda a un amigo y gana beneficios",
-    "description": "Si un amigo agenda su primer corte y menciona tu nombre al reservar, ambos reciben un detalle especial en su próxima visita.",
-    "tip": "Dile que escriba tu nombre en las notas o al enviar su cita por WhatsApp.",
+    "title": "Recomienda a un amigo y obtén $1.00 de descuento",
+    "description": "Si vienes referido por un amigo o recomiendas a alguien nuevo, recibe $1.00 USD menos en tu corte o servicio.",
+    "tip": "Activa la opción de referido al reservar y escribe el nombre de quien te recomendó.",
     "shareMessage": "¡Te recomiendo ManuBarbershop! Agenda tu corte fácil desde aquí:"
   },
   "completedWorks": [

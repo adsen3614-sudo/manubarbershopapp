@@ -106,6 +106,7 @@
     companionNameGroup: document.getElementById("companion-name-group"),
     companionName: document.getElementById("companion-name"),
     referralEnabled: document.getElementById("referral-enabled"),
+    referralDiscountBadge: document.getElementById("referral-discount-badge"),
     referralNameGroup: document.getElementById("referral-name-group"),
     referralName: document.getElementById("referral-name"),
     clientNotes: document.getElementById("client-notes"),
@@ -422,6 +423,9 @@
   function applyThemeAndBusiness() {
     applySeasonalTheme();
     applyLiveStatus();
+    if (els.referralDiscountBadge) {
+      els.referralDiscountBadge.textContent = `-$${getReferralDiscountUsd().toFixed(2)} USD`;
+    }
     const { business = {}, theme = {} } = state.config;
 
     if (theme.gradientTop) {
@@ -1021,6 +1025,11 @@
     return getLoyaltyPromoConfig().enabled && Boolean(state.loyalty?.isFreeCut);
   }
 
+  function getReferralDiscountUsd() {
+    const raw = Number(state.config?.referrals?.discountUsd);
+    return Number.isFinite(raw) && raw >= 0 ? raw : 1;
+  }
+
   function isReferralActive() {
     return Boolean(els.referralEnabled?.checked);
   }
@@ -1032,7 +1041,7 @@
       ? Math.max(0, unitPrice * (cuts - 1))
       : unitPrice * cuts;
     if (isReferralActive()) {
-      total = Math.max(0, total - 1);
+      total = Math.max(0, total - getReferralDiscountUsd());
     }
     return total;
   }
@@ -1249,7 +1258,7 @@
     } else {
       const notes = [];
       if (isLoyaltyFreeCutActive() && cuts > 1) notes.push("1 corte GRATIS por Tarjeta VIP");
-      if (isReferralActive()) notes.push("-$1.00 por referido");
+      if (isReferralActive()) notes.push(`-$${getReferralDiscountUsd().toFixed(2)} por referido`);
       const suffix = notes.length ? ` (${notes.join(" · ")})` : "";
       els.summaryPrice.textContent = `${formatPrice(getEffectiveServicePrice())}${suffix}`;
     }
@@ -1292,7 +1301,9 @@
 
     const referralName = els.referralName?.value.trim() || "";
     if (isReferralActive()) {
-      lines.push(`🤝 Descuento referido: -$1.00 USD (Recomendado por: ${referralName})`);
+      lines.push(
+        `🤝 Descuento referido: -$${getReferralDiscountUsd().toFixed(2)} USD (Recomendado por: ${referralName})`
+      );
     }
 
     if (notes) {
@@ -1377,7 +1388,7 @@
       <div><strong>Día y hora:</strong> ${escapeHtml(state.selectedDay?.day || "")} · ${escapeHtml(slotsText)}</div>
       <div><strong>Cliente:</strong> ${escapeHtml(name)} (${escapeHtml(phone)})</div>
       ${cuts > 1 && companion ? `<div><strong>Acompañante(s):</strong> ${escapeHtml(companion)}</div>` : ""}
-      ${isReferralActive() ? `<div><strong>Referido (-$1.00 USD):</strong> ${escapeHtml(referralName)}</div>` : ""}
+      ${isReferralActive() ? `<div><strong>Referido (-$${getReferralDiscountUsd().toFixed(2)} USD):</strong> ${escapeHtml(referralName)}</div>` : ""}
       ${notes ? `<div><strong>Nota:</strong> ${escapeHtml(notes)}</div>` : ""}
     `;
 
