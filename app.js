@@ -1713,14 +1713,95 @@
     });
   }
 
+  function renderReferrals() {
+    const card = document.getElementById("referral-card");
+    if (!card) return;
+    const ref = state.config?.referrals;
+    if (!ref || ref.enabled === false) {
+      card.hidden = true;
+      return;
+    }
+    const badgeEl = document.getElementById("referral-badge");
+    const titleEl = document.getElementById("referral-title");
+    const descEl = document.getElementById("referral-description");
+    const tipEl = document.getElementById("referral-tip");
+
+    if (badgeEl && ref.badge) badgeEl.textContent = ref.badge;
+    if (titleEl && ref.title) titleEl.textContent = ref.title;
+    if (descEl) descEl.textContent = ref.description || "";
+    if (tipEl) {
+      if (ref.tip) {
+        tipEl.textContent = ref.tip;
+        tipEl.hidden = false;
+      } else {
+        tipEl.hidden = true;
+      }
+    }
+    card.hidden = false;
+  }
+
+  function bindShareAndInstallActions() {
+    const shareBtn = document.getElementById("btn-share-app");
+    const copyBtn = document.getElementById("btn-copy-app-link");
+
+    const getSharePayload = () => {
+      const url = window.location.href.split("#")[0];
+      const msg =
+        state.config?.referrals?.shareMessage ||
+        "¡Te recomiendo ManuBarbershop! Agenda tu corte fácil desde aquí:";
+      return { url, text: `${msg} ${url}`, msg };
+    };
+
+    if (copyBtn) {
+      copyBtn.addEventListener("click", async () => {
+        const { url } = getSharePayload();
+        try {
+          await navigator.clipboard.writeText(url);
+          const prev = copyBtn.textContent;
+          copyBtn.textContent = "¡Enlace copiado!";
+          setTimeout(() => {
+            copyBtn.textContent = prev;
+          }, 2000);
+        } catch (_) {
+          window.prompt("Copia el enlace de ManuBarbershop:", url);
+        }
+      });
+    }
+
+    if (shareBtn) {
+      shareBtn.addEventListener("click", async () => {
+        const { url, text, msg } = getSharePayload();
+        if (navigator.share) {
+          try {
+            await navigator.share({
+              title: state.config?.business?.name || "ManuBarbershop",
+              text: msg,
+              url,
+            });
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
+        }
+        try {
+          await navigator.clipboard.writeText(url);
+        } catch (_) {}
+        const waUrl = `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(waUrl, "_blank", "noopener,noreferrer");
+      });
+    }
+  }
+
   // --- Inicialización ---
   async function init() {
     loadBcvRateFromCache();
     bindEvents();
+    bindShareAndInstallActions();
 
     try {
       state.config = await loadConfig();
       applyThemeAndBusiness();
+      renderReferrals();
       renderBarbers();
       initLoyaltyPromoModal();
     } catch (err) {

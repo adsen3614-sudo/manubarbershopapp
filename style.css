@@ -1404,3 +1404,105 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   font-size: 0.78rem;
   color: #94a3b8;
 }
+
+/* Referidos y Compartir / Guardar en inicio */
+.community-section {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.referral-card {
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: linear-gradient(145deg, rgba(245, 158, 11, 0.08), rgba(15, 23, 42, 0.92));
+}
+
+.referral-header {
+  margin-bottom: 6px;
+}
+
+.referral-badge {
+  display: inline-block;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.referral-title {
+  margin: 0 0 6px;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.referral-description {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.45;
+  color: #cbd5e1;
+}
+
+.referral-tip {
+  margin: 8px 0 0;
+  font-size: 0.8rem;
+  color: #fbbf24;
+}
+
+.share-install-title {
+  margin: 0 0 4px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: #f8fafc;
+}
+
+.share-install-subtitle {
+  margin: 0 0 12px;
+  font-size: 0.84rem;
+  color: #94a3b8;
+}
+
+.share-install-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.share-btn {
+  flex: 1 1 140px;
+}
+
+.install-guide {
+  margin-top: 12px;
+  border-top: 1px solid rgba(148, 163, 184, 0.16);
+  padding-top: 10px;
+}
+
+.install-guide-summary {
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #fbbf24;
+  list-style: none;
+}
+
+.install-guide-summary::-webkit-details-marker {
+  display: none;
+}
+
+.install-guide-list {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+.install-guide-list li + li {
+  margin-top: 4px;
+}

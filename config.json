@@ -122,6 +122,14 @@
     "badgeText": "Turno tarde · Abierto",
     "detailText": "Atendiendo de 3:30 PM a 8:30 PM (Lun a Dom)"
   },
+  "referrals": {
+    "enabled": true,
+    "badge": "PROGRAMA DE REFERIDOS",
+    "title": "Recomienda a un amigo y gana beneficios",
+    "description": "Si un amigo agenda su primer corte y menciona tu nombre al reservar, ambos reciben un detalle especial en su próxima visita.",
+    "tip": "Dile que escriba tu nombre en las notas o al enviar su cita por WhatsApp.",
+    "shareMessage": "¡Te recomiendo ManuBarbershop! Agenda tu corte fácil desde aquí:"
+  },
   "completedWorks": [
     { "image": "assets/works/trabajo-01.jpeg", "title": "Corte & Estilo #01", "note": "ManuBarbershop" },
     { "image": "assets/works/trabajo-02.jpeg", "title": "Corte & Estilo #02", "note": "ManuBarbershop" },
