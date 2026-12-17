@@ -121,5 +121,29 @@
     "badgeText": "Turno tarde · Abierto",
     "detailText": "Atendiendo de 3:30 PM a 8:30 PM (Lun a Dom)"
   },
-  "completedWorks": []
+  "completedWorks": [
+    { "image": "assets/works/trabajo-01.jpeg", "title": "Corte & Estilo #01", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-02.jpeg", "title": "Corte & Estilo #02", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-03.jpeg", "title": "Corte & Estilo #03", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-04.jpeg", "title": "Corte & Estilo #04", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-05.jpeg", "title": "Corte & Estilo #05", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-06.jpeg", "title": "Corte & Estilo #06", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-07.jpeg", "title": "Corte & Estilo #07", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-08.jpeg", "title": "Corte & Estilo #08", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-09.jpeg", "title": "Corte & Estilo #09", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-10.jpeg", "title": "Corte & Estilo #10", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-11.jpeg", "title": "Corte & Estilo #11", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-12.jpeg", "title": "Corte & Estilo #12", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-13.jpeg", "title": "Corte & Estilo #13", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-14.jpeg", "title": "Corte & Estilo #14", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-15.jpeg", "title": "Corte & Estilo #15", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-16.jpeg", "title": "Corte & Estilo #16", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-17.jpeg", "title": "Corte & Estilo #17", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-18.jpeg", "title": "Corte & Estilo #18", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-19.jpeg", "title": "Corte & Estilo #19", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-20.jpeg", "title": "Corte & Estilo #20", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-21.jpeg", "title": "Corte & Estilo #21", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-22.jpeg", "title": "Corte & Estilo #22", "note": "ManuBarbershop" },
+    { "image": "assets/works/trabajo-23.jpeg", "title": "Corte & Estilo #23", "note": "ManuBarbershop" }
+  ]
 }
