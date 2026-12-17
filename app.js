@@ -105,6 +105,9 @@
     clientPhone: document.getElementById("client-phone"),
     companionNameGroup: document.getElementById("companion-name-group"),
     companionName: document.getElementById("companion-name"),
+    referralEnabled: document.getElementById("referral-enabled"),
+    referralNameGroup: document.getElementById("referral-name-group"),
+    referralName: document.getElementById("referral-name"),
     clientNotes: document.getElementById("client-notes"),
     btnStep3Confirm: document.getElementById("btn-step-3-confirm"),
 
@@ -1018,13 +1021,20 @@
     return getLoyaltyPromoConfig().enabled && Boolean(state.loyalty?.isFreeCut);
   }
 
+  function isReferralActive() {
+    return Boolean(els.referralEnabled?.checked);
+  }
+
   function getEffectiveServicePrice() {
     const unitPrice = Number(state.selectedService?.price || 0);
     const cuts = getCutsCount();
-    if (isLoyaltyFreeCutActive()) {
-      return Math.max(0, unitPrice * (cuts - 1));
+    let total = isLoyaltyFreeCutActive()
+      ? Math.max(0, unitPrice * (cuts - 1))
+      : unitPrice * cuts;
+    if (isReferralActive()) {
+      total = Math.max(0, total - 1);
     }
-    return unitPrice * cuts;
+    return total;
   }
 
   function renderLoyaltyCard(loading = false) {
@@ -1236,10 +1246,12 @@
       els.summaryPrice.textContent = "—";
     } else if (isLoyaltyFreeCutActive() && cuts === 1) {
       els.summaryPrice.textContent = "$0 USD (Bs. 0,00) · 5to corte GRATIS";
-    } else if (isLoyaltyFreeCutActive() && cuts > 1) {
-      els.summaryPrice.textContent = `${formatPrice(getEffectiveServicePrice())} (1 corte GRATIS por Tarjeta VIP)`;
     } else {
-      els.summaryPrice.textContent = formatPrice(getEffectiveServicePrice());
+      const notes = [];
+      if (isLoyaltyFreeCutActive() && cuts > 1) notes.push("1 corte GRATIS por Tarjeta VIP");
+      if (isReferralActive()) notes.push("-$1.00 por referido");
+      const suffix = notes.length ? ` (${notes.join(" · ")})` : "";
+      els.summaryPrice.textContent = `${formatPrice(getEffectiveServicePrice())}${suffix}`;
     }
   }
 
@@ -1276,6 +1288,11 @@
 
     if (isLoyaltyFreeCutActive()) {
       lines.push("🎁 ¡Aplica 5to corte GRATIS (Tarjeta VIP)!");
+    }
+
+    const referralName = els.referralName?.value.trim() || "";
+    if (isReferralActive()) {
+      lines.push(`🤝 Descuento referido: -$1.00 USD (Recomendado por: ${referralName})`);
     }
 
     if (notes) {
@@ -1352,6 +1369,7 @@
     const slotsText =
       blocksNeeded > 1 ? requiredSlots.join(", ") : state.selectedSlot || "";
 
+    const referralName = els.referralName?.value.trim() || "";
     const effectivePrice = getEffectiveServicePrice();
     els.confirmDetails.innerHTML = `
       <div><strong>Barbero:</strong> ${escapeHtml(state.selectedBarber?.name || "")}</div>
@@ -1359,6 +1377,7 @@
       <div><strong>Día y hora:</strong> ${escapeHtml(state.selectedDay?.day || "")} · ${escapeHtml(slotsText)}</div>
       <div><strong>Cliente:</strong> ${escapeHtml(name)} (${escapeHtml(phone)})</div>
       ${cuts > 1 && companion ? `<div><strong>Acompañante(s):</strong> ${escapeHtml(companion)}</div>` : ""}
+      ${isReferralActive() ? `<div><strong>Referido (-$1.00 USD):</strong> ${escapeHtml(referralName)}</div>` : ""}
       ${notes ? `<div><strong>Nota:</strong> ${escapeHtml(notes)}</div>` : ""}
     `;
 
@@ -1508,8 +1527,9 @@
     els.btnStep3Confirm.addEventListener("click", async () => {
       const name = els.clientName.value.trim();
       const phone = els.clientPhone.value.trim();
+      const referralName = els.referralName?.value.trim() || "";
 
-      if (!name || !phone) {
+      if (!name || !phone || (isReferralActive() && !referralName)) {
         els.clientForm.reportValidity();
         return;
       }
@@ -1702,12 +1722,26 @@
       });
     }
 
+    if (els.referralEnabled) {
+      els.referralEnabled.addEventListener("change", () => {
+        const active = els.referralEnabled.checked;
+        if (els.referralNameGroup) els.referralNameGroup.hidden = !active;
+        if (els.referralName) {
+          els.referralName.required = active;
+          if (!active) els.referralName.value = "";
+        }
+        updateSummary();
+      });
+    }
+
     els.btnNewBooking.addEventListener("click", () => {
       state.selectedService = null;
       state.cutsCount = 1;
       state.selectedDay = null;
       state.selectedSlot = null;
       els.clientForm.reset();
+      if (els.referralNameGroup) els.referralNameGroup.hidden = true;
+      if (els.referralName) els.referralName.required = false;
       updateCutsQtyUI();
       showScreen(els.screenHome);
     });
