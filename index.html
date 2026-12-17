@@ -204,6 +204,20 @@
               <span id="loyalty-card-status" class="loyalty-card-status">Consultando...</span>
             </div>
             <div id="loyalty-stamps-grid" class="loyalty-stamps-grid"></div>
+            <div id="loyalty-wheel-box" class="loyalty-wheel-box" hidden>
+              <p class="loyalty-wheel-heading">🎉 ¡Completaste 4 cortes! Gira la ruleta VIP:</p>
+              <div class="loyalty-wheel-stage">
+                <div class="loyalty-wheel-pointer" aria-hidden="true">▼</div>
+                <canvas id="loyalty-wheel-canvas" width="240" height="240"></canvas>
+              </div>
+              <button id="btn-spin-wheel" type="button" class="btn btn-primary loyalty-wheel-btn">
+                ¡Girar ruleta!
+              </button>
+              <div id="loyalty-wheel-result" class="loyalty-wheel-result" hidden></div>
+              <button id="btn-wheel-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
+                Reclamar corte gratis por WhatsApp
+              </button>
+            </div>
           </div>
           <div id="companion-name-group" class="form-group" hidden>
             <label for="companion-name" class="form-label">Nombre(s) de acompañante / hijo (opcional)</label>

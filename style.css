@@ -1548,3 +1548,68 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   margin-top: 10px;
   margin-bottom: 0;
 }
+
+/* Ruleta VIP de fidelización */
+.loyalty-wheel-box {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(251, 146, 60, 0.25);
+  text-align: center;
+}
+
+.loyalty-wheel-heading {
+  margin: 0 0 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #fdba74;
+}
+
+.loyalty-wheel-stage {
+  position: relative;
+  width: 240px;
+  height: 240px;
+  margin: 0 auto 12px;
+}
+
+.loyalty-wheel-pointer {
+  position: absolute;
+  top: -10px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  font-size: 1.25rem;
+  color: #f59e0b;
+  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+}
+
+#loyalty-wheel-canvas {
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 3px solid rgba(245, 158, 11, 0.7);
+  box-shadow: 0 0 24px rgba(234, 88, 12, 0.28);
+  transition: transform 4.2s cubic-bezier(0.17, 0.67, 0.16, 0.99);
+}
+
+.loyalty-wheel-btn {
+  width: 100%;
+  max-width: 240px;
+}
+
+.loyalty-wheel-result {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.86rem;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(251, 146, 60, 0.35);
+  color: #f8fafc;
+}
+
+.loyalty-wheel-wa-btn {
+  margin-top: 8px;
+  width: 100%;
+  max-width: 260px;
+}

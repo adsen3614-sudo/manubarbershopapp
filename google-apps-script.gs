@@ -356,11 +356,64 @@ function doGet(e) {
   }
 }
 
+function redeemLoyaltyWheel_(phone, outcome, requiredCuts) {
+  const req = Number(requiredCuts) > 0 ? Number(requiredCuts) : 4;
+  const normalized = normalizePhone_(phone);
+  if (!normalized) {
+    return { ok: false, message: "Teléfono inválido." };
+  }
+
+  const sheet = getLoyaltySheet_();
+  const rowIndex = findLoyaltyRowIndex_(sheet, normalized);
+  if (rowIndex === -1) {
+    return { ok: false, message: "No tienes cortes acumulados para girar la ruleta." };
+  }
+
+  const row = sheet.getRange(rowIndex, 1, 1, 6).getValues()[0];
+  const currentCuts = Number(row[2]) || 0;
+  const currentFree = Number(row[3]) || 0;
+  const currentRefs = Number(row[5]) || 0;
+
+  if (currentCuts < req) {
+    return { ok: false, message: "Necesitas 4 cortes acumulados para girar la ruleta." };
+  }
+
+  let nextCuts = 0;
+  let nextFree = currentFree;
+  if (outcome === "free") {
+    nextCuts = 0;
+    nextFree = currentFree + 1;
+  } else if (outcome === "plus3") {
+    nextCuts = Math.min(3, req);
+  } else {
+    nextCuts = 0;
+  }
+
+  const now = new Date().toISOString();
+  sheet.getRange(rowIndex, 1, 1, 6).setValues([
+    [normalized, row[1] || "", nextCuts, nextFree, now, currentRefs],
+  ]);
+
+  return {
+    ok: true,
+    phone: normalized,
+    cutsCount: nextCuts,
+    freeCutsEarned: nextFree,
+    referralsCount: currentRefs,
+    requiredCuts: req,
+    isFreeCut: nextCuts >= req,
+  };
+}
+
 function doPost(e) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || "{}");
+    if (normalizeText_(body.action) === "spinwheel") {
+      const wheelRes = redeemLoyaltyWheel_(body.phone, body.outcome, body.requiredCuts);
+      return jsonResponse_(wheelRes);
+    }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();
     const day = String(body.day || "").trim();

@@ -86,16 +86,21 @@
     "showPopupOnOpen": true,
     "requiredCuts": 4,
     "popupTitle": "¡Tarjeta VIP ManuBarbershop!",
-    "popupSubtitle": "Acumula 4 cortes y tu 5to corte te sale GRATIS.",
+    "popupSubtitle": "Acumula 4 cortes y desbloquea la ruleta VIP: Corte gratis, +3 cortes o Sigue intentando.",
     "popupBadge": "PROMOCIÓN ACTIVA",
     "popupButtonText": "¡Quiero aprovecharla!",
     "rotateIntervalMs": 6000,
     "allowSwitchNotices": true,
+    "wheelOptions": [
+      { "id": "lose", "label": "No te ganaste el corte" },
+      { "id": "free", "label": "Corte gratis" },
+      { "id": "plus3", "label": "Suma 3 cortes para el gratis" }
+    ],
     "notices": [
       {
         "badge": "PROMOCIÓN ACTIVA",
         "title": "¡Tarjeta VIP ManuBarbershop!",
-        "subtitle": "Acumula 4 cortes y tu 5to corte te sale GRATIS.",
+        "subtitle": "Acumula 4 cortes y gira la ruleta VIP para ganar un Corte gratis o +3 cortes.",
         "buttonText": "¡Quiero aprovecharla!"
       },
       {

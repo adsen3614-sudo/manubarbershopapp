@@ -46,6 +46,8 @@
       cutsCount: 0,
       freeCutsEarned: 0,
       isFreeCut: false,
+      wonFreeCut: false,
+      wheelSpun: false,
       loaded: false,
       phone: "",
     },
@@ -124,6 +126,11 @@
     loyaltyCardBox: document.getElementById("loyalty-card-box"),
     loyaltyCardStatus: document.getElementById("loyalty-card-status"),
     loyaltyStampsGrid: document.getElementById("loyalty-stamps-grid"),
+    loyaltyWheelBox: document.getElementById("loyalty-wheel-box"),
+    loyaltyWheelCanvas: document.getElementById("loyalty-wheel-canvas"),
+    btnSpinWheel: document.getElementById("btn-spin-wheel"),
+    loyaltyWheelResult: document.getElementById("loyalty-wheel-result"),
+    btnWheelWhatsapp: document.getElementById("btn-wheel-whatsapp"),
     loyaltyPromoModal: document.getElementById("loyalty-promo-modal"),
     loyaltyModalBadge: document.getElementById("loyalty-modal-badge"),
     loyaltyModalTitle: document.getElementById("loyalty-modal-title"),
@@ -1022,7 +1029,133 @@
   }
 
   function isLoyaltyFreeCutActive() {
-    return getLoyaltyPromoConfig().enabled && Boolean(state.loyalty?.isFreeCut);
+    return getLoyaltyPromoConfig().enabled && Boolean(state.loyalty?.wonFreeCut);
+  }
+
+  function getWheelSlices() {
+    const opts = Array.isArray(state.config?.loyaltyPromo?.wheelOptions)
+      ? state.config.loyaltyPromo.wheelOptions
+      : [
+          { id: "lose", label: "No te ganaste el corte" },
+          { id: "free", label: "Corte gratis" },
+          { id: "plus3", label: "Suma 3 cortes para el gratis" },
+        ];
+    const base = opts.slice(0, 3);
+    while (base.length < 3) {
+      base.push({ id: "lose", label: "No te ganaste el corte" });
+    }
+    return [base[0], base[1], base[2], base[0], base[1], base[2]];
+  }
+
+  function drawLoyaltyWheel() {
+    const canvas = els.loyaltyWheelCanvas;
+    if (!canvas || !canvas.getContext) return;
+    const ctx = canvas.getContext("2d");
+    const slices = getWheelSlices();
+    const count = slices.length;
+    const arc = (Math.PI * 2) / count;
+    const cx = canvas.width / 2;
+    const cy = canvas.height / 2;
+    const radius = cx - 4;
+    const colors = ["#111827", "#ea580c", "#b45309"];
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    slices.forEach((slice, i) => {
+      const start = i * arc - Math.PI / 2;
+      const end = start + arc;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, radius, start, end);
+      ctx.closePath();
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(start + arc / 2);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 10px Inter, sans-serif";
+      const shortLabel =
+        slice.id === "free"
+          ? "Corte gratis"
+          : slice.id === "plus3"
+          ? "+3 cortes"
+          : "Sigue intentando";
+      ctx.fillText(shortLabel, radius - 12, 4);
+      ctx.restore();
+    });
+  }
+
+  let wheelRotationDeg = 0;
+
+  async function spinLoyaltyWheel() {
+    if (state.loyalty?.wheelSpun || !state.loyalty?.isFreeCut) return;
+    const slices = getWheelSlices();
+    const targetIndex = Math.floor(Math.random() * slices.length);
+    const chosen = slices[targetIndex];
+
+    state.loyalty.wheelSpun = true;
+    if (els.btnSpinWheel) els.btnSpinWheel.disabled = true;
+
+    const sliceDeg = 360 / slices.length;
+    const targetAngle = 360 - (targetIndex * sliceDeg + sliceDeg / 2);
+    wheelRotationDeg += 360 * 5 + ((targetAngle - (wheelRotationDeg % 360) + 360) % 360);
+    if (els.loyaltyWheelCanvas) {
+      els.loyaltyWheelCanvas.style.transform = `rotate(${wheelRotationDeg}deg)`;
+    }
+
+    const endpointUrl = state.config?.bookings?.endpointUrl;
+    const promo = getLoyaltyPromoConfig();
+    if (endpointUrl && state.loyalty?.phone) {
+      try {
+        await fetch(endpointUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "spinWheel",
+            phone: state.loyalty.phone,
+            outcome: chosen.id,
+            requiredCuts: promo.requiredCuts,
+          }),
+          redirect: "follow",
+        });
+      } catch (err) {
+        console.warn("[Ruleta VIP] No se pudo sincronizar el giro:", err);
+      }
+    }
+
+    setTimeout(() => {
+      if (chosen.id === "free") {
+        state.loyalty.wonFreeCut = true;
+        state.loyalty.cutsCount = 0;
+        state.loyalty.isFreeCut = false;
+        if (els.loyaltyWheelResult) {
+          els.loyaltyWheelResult.textContent = "🎉 ¡Felicidades! Ganaste un Corte gratis en ManuBarbershop.";
+          els.loyaltyWheelResult.hidden = false;
+        }
+        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = false;
+      } else if (chosen.id === "plus3") {
+        state.loyalty.cutsCount = Math.min(3, promo.requiredCuts);
+        state.loyalty.isFreeCut = false;
+        if (els.loyaltyWheelResult) {
+          els.loyaltyWheelResult.textContent = "⭐ ¡Genial! Sumaste 3 cortes para tu próximo premio.";
+          els.loyaltyWheelResult.hidden = false;
+        }
+      } else {
+        state.loyalty.cutsCount = 0;
+        state.loyalty.isFreeCut = false;
+        if (els.loyaltyWheelResult) {
+          els.loyaltyWheelResult.textContent = "Sigue intentando en tu próxima visita. ¡Tu ciclo se reinició!";
+          els.loyaltyWheelResult.hidden = false;
+        }
+      }
+      renderLoyaltyCard(false);
+      updateSummary();
+    }, 4300);
   }
 
   function getReferralDiscountUsd() {
@@ -1063,8 +1196,10 @@
 
     if (loading) {
       els.loyaltyCardStatus.textContent = "Consultando...";
+    } else if (state.loyalty?.wonFreeCut) {
+      els.loyaltyCardStatus.textContent = "🎉 ¡Corte gratis ganado!";
     } else if (isFree) {
-      els.loyaltyCardStatus.textContent = "¡5to corte GRATIS!";
+      els.loyaltyCardStatus.textContent = "¡Ruleta VIP desbloqueada!";
     } else {
       els.loyaltyCardStatus.textContent = `${cuts} de ${req} cortes`;
     }
@@ -1077,9 +1212,18 @@
       );
     }
     stamps.push(
-      `<div class="loyalty-stamp is-free ${isFree ? "is-free-ready" : ""}">GRATIS</div>`
+      `<div class="loyalty-stamp is-free ${isFree || state.loyalty?.wonFreeCut ? "is-free-ready" : ""}">RULETA</div>`
     );
     els.loyaltyStampsGrid.innerHTML = stamps.join("");
+
+    if (els.loyaltyWheelBox) {
+      const showWheel = !loading && (isFree || state.loyalty?.wheelSpun);
+      els.loyaltyWheelBox.hidden = !showWheel;
+      if (showWheel) {
+        drawLoyaltyWheel();
+        if (els.btnSpinWheel) els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun);
+      }
+    }
   }
 
   async function fetchLoyaltyStatus(phone) {
@@ -1105,6 +1249,8 @@
           cutsCount: Number(data.cutsCount) || 0,
           freeCutsEarned: Number(data.freeCutsEarned) || 0,
           isFreeCut: Boolean(data.isFreeCut),
+          wonFreeCut: false,
+          wheelSpun: false,
           loaded: true,
           phone: normalized,
         };
@@ -1676,6 +1822,26 @@
           renderLoyaltyCard(false);
           updateSummary();
         }
+      });
+    }
+
+    if (els.btnSpinWheel) {
+      els.btnSpinWheel.addEventListener("click", () => {
+        spinLoyaltyWheel();
+      });
+    }
+
+    if (els.btnWheelWhatsapp) {
+      els.btnWheelWhatsapp.addEventListener("click", (e) => {
+        e.preventDefault();
+        const name = els.clientName?.value.trim() || "Cliente";
+        const phone = els.clientPhone?.value.trim() || state.loyalty?.phone || "";
+        const msg = [
+          "🎉 ¡Hola ManuBarbershop! Acabo de girar la Ruleta VIP y me gané un CORTE GRATIS.",
+          `• Nombre: ${name}`,
+          ...(phone ? [`• Teléfono: ${phone}`] : []),
+        ].join("\n");
+        openWhatsApp(getWhatsappNumber(), msg);
       });
     }
 
