@@ -333,24 +333,32 @@ function getAppRatingsSummary_() {
   const sheet = getAppRatingsSheet_();
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) {
-    return { ok: true, goldCount: 0, redCount: 0, goldAvg: 0, total: 0 };
+    return { ok: true, goldTotal: 0, redTotal: 0, goldCount: 0, redCount: 0, total: 0 };
   }
   const rows = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
   let goldCount = 0;
-  let goldSum = 0;
+  let goldTotal = 0;
   let redCount = 0;
+  let redTotal = 0;
   rows.forEach(function (r) {
     const t = normalizeText_(r[1]);
     const s = Math.max(1, Math.min(5, Number(r[2]) || 5));
     if (t === "red") {
       redCount++;
+      redTotal += 1;
     } else {
       goldCount++;
-      goldSum += s;
+      goldTotal += s;
     }
   });
-  const goldAvg = goldCount > 0 ? Number((goldSum / goldCount).toFixed(1)) : 0;
-  return { ok: true, goldCount: goldCount, redCount: redCount, goldAvg: goldAvg, total: goldCount + redCount };
+  return {
+    ok: true,
+    goldTotal: goldTotal,
+    redTotal: redTotal,
+    goldCount: goldCount,
+    redCount: redCount,
+    total: goldCount + redCount,
+  };
 }
 
 function addAppRating_(type, stars, comment) {

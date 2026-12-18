@@ -1580,9 +1580,9 @@
   function loadAppRatingSummaryLocal() {
     try {
       const raw = localStorage.getItem(APP_RATING_STORAGE_KEY);
-      return raw ? JSON.parse(raw) : { goldAvg: 5.0, goldCount: 1, redCount: 0 };
+      return raw ? JSON.parse(raw) : { goldTotal: 0, redTotal: 0 };
     } catch {
-      return { goldAvg: 5.0, goldCount: 1, redCount: 0 };
+      return { goldTotal: 0, redTotal: 0 };
     }
   }
 
@@ -1590,11 +1590,10 @@
     const goldEl = document.getElementById("app-rating-gold-val");
     const redEl = document.getElementById("app-rating-red-val");
     if (goldEl) {
-      const avg = Number(summary?.goldAvg);
-      goldEl.textContent = Number.isFinite(avg) && avg > 0 ? avg.toFixed(1) : "5.0";
+      goldEl.textContent = String(Number(summary?.goldTotal) || 0);
     }
     if (redEl) {
-      redEl.textContent = String(Number(summary?.redCount) || 0);
+      redEl.textContent = String(Number(summary?.redTotal) || 0);
     }
   }
 
@@ -1607,9 +1606,8 @@
       const data = await res.json();
       if (data && data.ok) {
         const summary = {
-          goldAvg: Number(data.goldAvg) || 5.0,
-          goldCount: Number(data.goldCount) || 0,
-          redCount: Number(data.redCount) || 0,
+          goldTotal: Number(data.goldTotal) || 0,
+          redTotal: Number(data.redTotal) || 0,
         };
         localStorage.setItem(APP_RATING_STORAGE_KEY, JSON.stringify(summary));
         updateAppRatingBadge(summary);
@@ -1738,9 +1736,8 @@
             const data = await res.json();
             if (data && data.ok) {
               updatedSummary = {
-                goldAvg: Number(data.goldAvg) || 5.0,
-                goldCount: Number(data.goldCount) || 0,
-                redCount: Number(data.redCount) || 0,
+                goldTotal: Number(data.goldTotal) || 0,
+                redTotal: Number(data.redTotal) || 0,
               };
             }
           } catch (err) {
@@ -1751,11 +1748,9 @@
         if (!updatedSummary) {
           const cur = loadAppRatingSummaryLocal();
           if (selectedType === "red") {
-            updatedSummary = { ...cur, redCount: (cur.redCount || 0) + 1 };
+            updatedSummary = { ...cur, redTotal: (cur.redTotal || 0) + 1 };
           } else {
-            const nextCount = (cur.goldCount || 0) + 1;
-            const nextAvg = ((cur.goldAvg || 5) * (cur.goldCount || 0) + selectedStars) / nextCount;
-            updatedSummary = { ...cur, goldCount: nextCount, goldAvg: Number(nextAvg.toFixed(1)) };
+            updatedSummary = { ...cur, goldTotal: (cur.goldTotal || 0) + selectedStars };
           }
         }
 
