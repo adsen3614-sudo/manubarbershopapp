@@ -1613,3 +1613,144 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   width: 100%;
   max-width: 260px;
 }
+
+/* Badge fijo de calificación general de la app */
+.app-rating-badge {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  z-index: 40;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(251, 146, 60, 0.45);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+
+.app-rating-gold {
+  color: #fbbf24;
+}
+
+.app-rating-red {
+  color: #f87171;
+}
+
+/* Modal de calificación de la app */
+.app-rating-modal {
+  position: relative;
+}
+
+.rating-type-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0;
+}
+
+.rating-gold-stars {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.star-pick {
+  background: transparent;
+  border: none;
+  font-size: 1.75rem;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.22);
+  cursor: pointer;
+  padding: 2px;
+  transition: transform 0.12s ease, color 0.12s ease;
+}
+
+.star-pick.is-selected {
+  color: #fbbf24;
+  text-shadow: 0 0 10px rgba(251, 191, 36, 0.45);
+}
+
+.rating-red-btn {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 113, 113, 0.4);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.rating-red-btn.is-selected {
+  background: rgba(239, 68, 68, 0.3);
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.rating-comment-input {
+  margin-bottom: 12px;
+}
+
+/* Barra de estrellas en cada foto de la galería */
+.work-card-wrap {
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.work-card-wrap .work-card {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.work-rating-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(2, 6, 23, 0.55);
+}
+
+.work-rate-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  color: #f8fafc;
+}
+
+.work-rate-btn.is-gold {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.work-rate-btn.is-red {
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.work-rate-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}

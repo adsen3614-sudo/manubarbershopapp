@@ -1573,6 +1573,224 @@
     ].join("\n");
   }
 
+  const APP_RATING_STORAGE_KEY = "manubarbershop_app_rating_v1";
+  const PHOTO_VOTES_STORAGE_KEY = "manubarbershop_photo_votes_v1";
+  const PHOTO_COUNTS_STORAGE_KEY = "manubarbershop_photo_counts_v1";
+
+  function loadAppRatingSummaryLocal() {
+    try {
+      const raw = localStorage.getItem(APP_RATING_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : { goldAvg: 5.0, goldCount: 1, redCount: 0 };
+    } catch {
+      return { goldAvg: 5.0, goldCount: 1, redCount: 0 };
+    }
+  }
+
+  function updateAppRatingBadge(summary) {
+    const goldEl = document.getElementById("app-rating-gold-val");
+    const redEl = document.getElementById("app-rating-red-val");
+    if (goldEl) {
+      const avg = Number(summary?.goldAvg);
+      goldEl.textContent = Number.isFinite(avg) && avg > 0 ? avg.toFixed(1) : "5.0";
+    }
+    if (redEl) {
+      redEl.textContent = String(Number(summary?.redCount) || 0);
+    }
+  }
+
+  async function fetchAppRatingSummary() {
+    updateAppRatingBadge(loadAppRatingSummaryLocal());
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) return;
+    try {
+      const res = await fetch(`${endpoint}?action=appRatings&t=${Date.now()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data && data.ok) {
+        const summary = {
+          goldAvg: Number(data.goldAvg) || 5.0,
+          goldCount: Number(data.goldCount) || 0,
+          redCount: Number(data.redCount) || 0,
+        };
+        localStorage.setItem(APP_RATING_STORAGE_KEY, JSON.stringify(summary));
+        updateAppRatingBadge(summary);
+      }
+    } catch (err) {
+      console.warn("[Calificaciones] Usando resumen local:", err);
+    }
+  }
+
+  function getLocalPhotoVotes() {
+    try {
+      const raw = localStorage.getItem(PHOTO_VOTES_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getLocalPhotoCounts() {
+    try {
+      const raw = localStorage.getItem(PHOTO_COUNTS_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  let remotePhotoCounts = getLocalPhotoCounts();
+
+  async function fetchPhotoRatings() {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) return;
+    try {
+      const res = await fetch(`${endpoint}?action=photoRatings&t=${Date.now()}`, { cache: "no-store" });
+      const data = await res.json();
+      if (data && data.ok && data.photos) {
+        remotePhotoCounts = data.photos;
+        localStorage.setItem(PHOTO_COUNTS_STORAGE_KEY, JSON.stringify(remotePhotoCounts));
+      }
+    } catch (err) {
+      console.warn("[FotosLikes] Usando conteo local:", err);
+    }
+  }
+
+  function initAppRatingModule() {
+    const badge = document.getElementById("app-rating-badge");
+    const modal = document.getElementById("app-rating-modal");
+    const closeBtn = document.getElementById("app-rating-close");
+    const starsWrap = document.getElementById("rating-gold-stars");
+    const redBtn = document.getElementById("rating-red-btn");
+    const commentEl = document.getElementById("app-rating-comment");
+    const submitBtn = document.getElementById("btn-submit-app-rating");
+    const feedbackEl = document.getElementById("app-rating-feedback");
+    const waBtn = document.getElementById("btn-app-rating-whatsapp");
+    if (!badge || !modal) return;
+
+    let selectedType = "gold";
+    let selectedStars = 5;
+    let lastSubmitted = null;
+
+    const syncPickerUI = () => {
+      if (starsWrap) {
+        starsWrap.querySelectorAll(".star-pick").forEach((btn) => {
+          const val = Number(btn.dataset.stars) || 0;
+          btn.classList.toggle("is-selected", selectedType === "gold" && val <= selectedStars);
+        });
+      }
+      if (redBtn) {
+        redBtn.classList.toggle("is-selected", selectedType === "red");
+      }
+    };
+
+    badge.addEventListener("click", () => {
+      if (feedbackEl) feedbackEl.hidden = true;
+      if (waBtn) waBtn.hidden = true;
+      modal.hidden = false;
+      syncPickerUI();
+    });
+
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        modal.hidden = true;
+      });
+    }
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
+
+    if (starsWrap) {
+      starsWrap.querySelectorAll(".star-pick").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectedType = "gold";
+          selectedStars = Number(btn.dataset.stars) || 5;
+          syncPickerUI();
+        });
+      });
+    }
+
+    if (redBtn) {
+      redBtn.addEventListener("click", () => {
+        selectedType = "red";
+        syncPickerUI();
+      });
+    }
+
+    if (submitBtn) {
+      submitBtn.addEventListener("click", async () => {
+        const comment = commentEl?.value.trim() || "";
+        submitBtn.disabled = true;
+        const endpoint = state.config?.bookings?.endpointUrl?.trim();
+        let updatedSummary = null;
+
+        if (endpoint) {
+          try {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({
+                action: "rateApp",
+                type: selectedType,
+                stars: selectedType === "gold" ? selectedStars : 1,
+                comment,
+              }),
+              redirect: "follow",
+            });
+            const data = await res.json();
+            if (data && data.ok) {
+              updatedSummary = {
+                goldAvg: Number(data.goldAvg) || 5.0,
+                goldCount: Number(data.goldCount) || 0,
+                redCount: Number(data.redCount) || 0,
+              };
+            }
+          } catch (err) {
+            console.warn("[Calificaciones] Error enviando al servidor:", err);
+          }
+        }
+
+        if (!updatedSummary) {
+          const cur = loadAppRatingSummaryLocal();
+          if (selectedType === "red") {
+            updatedSummary = { ...cur, redCount: (cur.redCount || 0) + 1 };
+          } else {
+            const nextCount = (cur.goldCount || 0) + 1;
+            const nextAvg = ((cur.goldAvg || 5) * (cur.goldCount || 0) + selectedStars) / nextCount;
+            updatedSummary = { ...cur, goldCount: nextCount, goldAvg: Number(nextAvg.toFixed(1)) };
+          }
+        }
+
+        localStorage.setItem(APP_RATING_STORAGE_KEY, JSON.stringify(updatedSummary));
+        updateAppRatingBadge(updatedSummary);
+        lastSubmitted = { type: selectedType, stars: selectedStars, comment };
+
+        if (feedbackEl) {
+          feedbackEl.textContent =
+            selectedType === "red"
+              ? "Gracias por tu sinceridad. Tu calificación fue registrada."
+              : `¡Gracias! Registramos tus ${selectedStars} estrellas doradas.`;
+          feedbackEl.hidden = false;
+        }
+        if (waBtn) waBtn.hidden = false;
+        submitBtn.disabled = false;
+      });
+    }
+
+    if (waBtn) {
+      waBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (!lastSubmitted) return;
+        const lines = [
+          "⭐ Calificación de ManuBarbershop App:",
+          lastSubmitted.type === "red"
+            ? "• Calificación: 🔴 Estrella roja (No me gustó)"
+            : `• Calificación: ${"⭐".repeat(lastSubmitted.stars)} (${lastSubmitted.stars}/5 estrellas doradas)`,
+          ...(lastSubmitted.comment ? [`• Comentario: ${lastSubmitted.comment}`] : []),
+        ];
+        openWhatsApp(getWhatsappNumber(), lines.join("\n"));
+      });
+    }
+  }
+
   function renderCompletedWorks() {
     if (!els.worksGrid || !els.worksEmpty) return;
     const works = Array.isArray(state.config?.completedWorks) ? state.config.completedWorks : [];
@@ -1629,7 +1847,83 @@
         els.worksLightbox.hidden = false;
       });
 
-      els.worksGrid.appendChild(card);
+      const photoKey = work.image;
+      const counts = remotePhotoCounts[photoKey] || { gold: 0, red: 0 };
+      const localVotes = getLocalPhotoVotes();
+      const alreadyVoted = Boolean(localVotes[photoKey]);
+
+      const wrap = document.createElement("div");
+      wrap.className = "work-card-wrap";
+
+      const bar = document.createElement("div");
+      bar.className = "work-rating-bar";
+
+      const goldBtn = document.createElement("button");
+      goldBtn.type = "button";
+      goldBtn.className = "work-rate-btn is-gold";
+      goldBtn.disabled = alreadyVoted;
+      goldBtn.innerHTML = `⭐ <span>${counts.gold || 0}</span>`;
+
+      const redBtn = document.createElement("button");
+      redBtn.type = "button";
+      redBtn.className = "work-rate-btn is-red";
+      redBtn.disabled = alreadyVoted;
+      redBtn.innerHTML = `🔴 <span>${counts.red || 0}</span>`;
+
+      const handlePhotoVote = async (voteType) => {
+        const votes = getLocalPhotoVotes();
+        if (votes[photoKey]) return;
+        votes[photoKey] = voteType;
+        localStorage.setItem(PHOTO_VOTES_STORAGE_KEY, JSON.stringify(votes));
+        goldBtn.disabled = true;
+        redBtn.disabled = true;
+
+        const cur = remotePhotoCounts[photoKey] || { gold: 0, red: 0 };
+        const optimistic = {
+          gold: cur.gold + (voteType === "gold" ? 1 : 0),
+          red: cur.red + (voteType === "red" ? 1 : 0),
+        };
+        remotePhotoCounts[photoKey] = optimistic;
+        localStorage.setItem(PHOTO_COUNTS_STORAGE_KEY, JSON.stringify(remotePhotoCounts));
+        goldBtn.querySelector("span").textContent = String(optimistic.gold);
+        redBtn.querySelector("span").textContent = String(optimistic.red);
+
+        const endpoint = state.config?.bookings?.endpointUrl?.trim();
+        if (endpoint) {
+          try {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "ratePhoto", photoKey, type: voteType }),
+              redirect: "follow",
+            });
+            const data = await res.json();
+            if (data && data.ok) {
+              remotePhotoCounts[photoKey] = { gold: Number(data.gold) || 0, red: Number(data.red) || 0 };
+              localStorage.setItem(PHOTO_COUNTS_STORAGE_KEY, JSON.stringify(remotePhotoCounts));
+              goldBtn.querySelector("span").textContent = String(remotePhotoCounts[photoKey].gold);
+              redBtn.querySelector("span").textContent = String(remotePhotoCounts[photoKey].red);
+            }
+          } catch (err) {
+            console.warn("[FotosLikes] Error enviando voto:", err);
+          }
+        }
+      };
+
+      goldBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        handlePhotoVote("gold");
+      });
+      redBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        handlePhotoVote("red");
+      });
+
+      bar.appendChild(goldBtn);
+      bar.appendChild(redBtn);
+      wrap.appendChild(card);
+      wrap.appendChild(bar);
+      els.worksGrid.appendChild(wrap);
     });
   }
 
@@ -1860,9 +2154,11 @@
     }
 
     if (els.btnOpenWorks && els.worksModal) {
-      els.btnOpenWorks.addEventListener("click", () => {
+      els.btnOpenWorks.addEventListener("click", async () => {
         renderCompletedWorks();
         els.worksModal.hidden = false;
+        await fetchPhotoRatings();
+        renderCompletedWorks();
       });
     }
     if (els.worksModalClose && els.worksModal) {
@@ -2010,6 +2306,8 @@
   // --- Inicialización ---
   async function init() {
     loadBcvRateFromCache();
+    initAppRatingModule();
+    fetchAppRatingSummary();
     bindEvents();
     bindShareAndInstallActions();
 

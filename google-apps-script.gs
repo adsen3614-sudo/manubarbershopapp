@@ -317,12 +317,117 @@ function addManualLoyaltyStamps(phone, delta, clientName) {
   return { phone: normalized, cutsCount: nextCuts, freeCutsEarned: Number(row[3]) || 0 };
 }
 
+function getAppRatingsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("Calificaciones");
+  if (!sheet) {
+    sheet = ss.insertSheet("Calificaciones");
+    sheet.appendRow(["timestamp", "type", "stars", "comment"]);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["timestamp", "type", "stars", "comment"]);
+  }
+  return sheet;
+}
+
+function getAppRatingsSummary_() {
+  const sheet = getAppRatingsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    return { ok: true, goldCount: 0, redCount: 0, goldAvg: 0, total: 0 };
+  }
+  const rows = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  let goldCount = 0;
+  let goldSum = 0;
+  let redCount = 0;
+  rows.forEach(function (r) {
+    const t = normalizeText_(r[1]);
+    const s = Math.max(1, Math.min(5, Number(r[2]) || 5));
+    if (t === "red") {
+      redCount++;
+    } else {
+      goldCount++;
+      goldSum += s;
+    }
+  });
+  const goldAvg = goldCount > 0 ? Number((goldSum / goldCount).toFixed(1)) : 0;
+  return { ok: true, goldCount: goldCount, redCount: redCount, goldAvg: goldAvg, total: goldCount + redCount };
+}
+
+function addAppRating_(type, stars, comment) {
+  const sheet = getAppRatingsSheet_();
+  const cleanType = normalizeText_(type) === "red" ? "red" : "gold";
+  const cleanStars = Math.max(1, Math.min(5, Number(stars) || 5));
+  const cleanComment = String(comment || "").trim().slice(0, 240);
+  sheet.appendRow([new Date().toISOString(), cleanType, cleanStars, cleanComment]);
+  return getAppRatingsSummary_();
+}
+
+function getPhotoRatingsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName("FotosLikes");
+  if (!sheet) {
+    sheet = ss.insertSheet("FotosLikes");
+    sheet.appendRow(["photoKey", "goldCount", "redCount", "lastUpdated"]);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["photoKey", "goldCount", "redCount", "lastUpdated"]);
+  }
+  return sheet;
+}
+
+function getPhotoRatings_() {
+  const sheet = getPhotoRatingsSheet_();
+  const lastRow = sheet.getLastRow();
+  const photos = {};
+  if (lastRow < 2) return { ok: true, photos: photos };
+  const rows = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  rows.forEach(function (r) {
+    const key = String(r[0] || "").trim();
+    if (key) {
+      photos[key] = { gold: Number(r[1]) || 0, red: Number(r[2]) || 0 };
+    }
+  });
+  return { ok: true, photos: photos };
+}
+
+function votePhotoRating_(photoKey, type) {
+  const key = String(photoKey || "").trim();
+  if (!key) return { ok: false, message: "Foto inválida." };
+  const cleanType = normalizeText_(type) === "red" ? "red" : "gold";
+  const sheet = getPhotoRatingsSheet_();
+  const data = sheet.getDataRange().getValues();
+  const now = new Date().toISOString();
+  let rowIndex = -1;
+  for (let i = 1; i < data.length; i++) {
+    if (String(data[i][0] || "").trim() === key) {
+      rowIndex = i + 1;
+      break;
+    }
+  }
+  if (rowIndex === -1) {
+    const gold = cleanType === "gold" ? 1 : 0;
+    const red = cleanType === "red" ? 1 : 0;
+    sheet.appendRow([key, gold, red, now]);
+    return { ok: true, photoKey: key, gold: gold, red: red };
+  }
+  const row = sheet.getRange(rowIndex, 1, 1, 4).getValues()[0];
+  const nextGold = (Number(row[1]) || 0) + (cleanType === "gold" ? 1 : 0);
+  const nextRed = (Number(row[2]) || 0) + (cleanType === "red" ? 1 : 0);
+  sheet.getRange(rowIndex, 1, 1, 4).setValues([[key, nextGold, nextRed, now]]);
+  return { ok: true, photoKey: key, gold: nextGold, red: nextRed };
+}
+
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
     if (normalizeText_(params.action) === "loyalty") {
       const status = getLoyaltyStatus_(params.phone, params.requiredCuts);
       return jsonResponse_(Object.assign({ ok: true }, status));
+    }
+    if (normalizeText_(params.action) === "appratings") {
+      return jsonResponse_(getAppRatingsSummary_());
+    }
+    if (normalizeText_(params.action) === "photoratings") {
+      return jsonResponse_(getPhotoRatings_());
     }
 
     const barberId = normalizeText_(params.barberId);
@@ -413,6 +518,12 @@ function doPost(e) {
     if (normalizeText_(body.action) === "spinwheel") {
       const wheelRes = redeemLoyaltyWheel_(body.phone, body.outcome, body.requiredCuts);
       return jsonResponse_(wheelRes);
+    }
+    if (normalizeText_(body.action) === "rateapp") {
+      return jsonResponse_(addAppRating_(body.type, body.stars, body.comment));
+    }
+    if (normalizeText_(body.action) === "ratephoto") {
+      return jsonResponse_(votePhotoRating_(body.photoKey, body.type));
     }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();

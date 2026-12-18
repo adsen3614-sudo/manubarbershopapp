@@ -18,6 +18,10 @@
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
+  <button id="app-rating-badge" type="button" class="app-rating-badge" aria-label="Calificar la app">
+    <span class="app-rating-gold">⭐ <strong id="app-rating-gold-val">5.0</strong></span>
+    <span class="app-rating-red">🔴 <strong id="app-rating-red-val">0</strong></span>
+  </button>
   <div class="app-shell">
     <!-- Pantalla 0: Intro -->
     <section id="screen-intro" class="screen screen-intro active" aria-label="Bienvenida">
@@ -379,6 +383,38 @@
         <strong id="works-lightbox-title"></strong>
         <span id="works-lightbox-note"></span>
       </div>
+    </div>
+  </div>
+  <!-- Modal Calificar la app -->
+  <div id="app-rating-modal" class="loyalty-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="app-rating-modal-title" hidden>
+    <div class="loyalty-modal app-rating-modal">
+      <button id="app-rating-close" type="button" class="btn-icon works-close-btn works-lightbox-close" aria-label="Cerrar calificación">✕</button>
+      <span class="loyalty-modal-badge">TU OPINIÓN CUENTA</span>
+      <h2 id="app-rating-modal-title" class="loyalty-modal-title">Califica ManuBarbershop</h2>
+      <p class="loyalty-modal-subtitle">Elige estrellas doradas si te gustó, o estrella roja si algo no te gustó.</p>
+
+      <div class="rating-type-row">
+        <div id="rating-gold-stars" class="rating-gold-stars" role="group" aria-label="Estrellas doradas">
+          <button type="button" class="star-pick is-selected" data-stars="1" aria-label="1 estrella">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="2" aria-label="2 estrellas">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="3" aria-label="3 estrellas">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="4" aria-label="4 estrellas">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="5" aria-label="5 estrellas">★</button>
+        </div>
+        <button id="rating-red-btn" type="button" class="rating-red-btn">
+          🔴 No me gustó
+        </button>
+      </div>
+
+      <textarea id="app-rating-comment" rows="2" class="form-input rating-comment-input" maxlength="240" placeholder="Comentario opcional (ej. Excelente atención)..."></textarea>
+
+      <button id="btn-submit-app-rating" type="button" class="btn btn-primary loyalty-modal-btn">
+        Enviar calificación
+      </button>
+      <div id="app-rating-feedback" class="loyalty-wheel-result" hidden></div>
+      <button id="btn-app-rating-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
+        Enviar calificación por WhatsApp
+      </button>
     </div>
   </div>
 </body>
