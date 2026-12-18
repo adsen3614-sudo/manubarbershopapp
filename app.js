@@ -407,7 +407,13 @@
       return;
     }
 
-    const tone = String(status.tone || status.variant || "open").trim().toLowerCase();
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const isAfterClose = nowMinutes > 20 * 60 + 30;
+
+    const tone = isAfterClose
+      ? "closed"
+      : String(status.tone || status.variant || "open").trim().toLowerCase();
     els.liveStatusBar.classList.remove("tone-open", "tone-break", "tone-closed");
     if (tone === "break" || tone === "closed") {
       els.liveStatusBar.classList.add(`tone-${tone}`);
@@ -416,7 +422,9 @@
     }
 
     if (els.liveStatusBadge) {
-      els.liveStatusBadge.textContent = status.badgeText || "Abierto ahora";
+      els.liveStatusBadge.textContent = isAfterClose
+        ? "Cerrado"
+        : status.badgeText || "Abierto ahora";
     }
     if (els.liveStatusDetail) {
       const detail = status.detailText || status.scheduleNote || "";
