@@ -1766,7 +1766,11 @@
           feedbackEl.hidden = false;
         }
         if (waBtn) waBtn.hidden = false;
+        if (commentEl) commentEl.value = "";
         submitBtn.disabled = false;
+        setTimeout(() => {
+          modal.hidden = true;
+        }, 1600);
       });
     }
 
