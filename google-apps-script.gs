@@ -175,10 +175,12 @@ function readBookings_(sheet) {
 
   return rows
     .map(function (row) {
+      const rawDay = map.day !== undefined ? row[map.day] : "";
+      const parsedDay = extractDateStr_(rawDay, timeZone);
       return {
         barberId: map.barberid !== undefined ? String(row[map.barberid]).trim() : "",
         serviceId: map.serviceid !== undefined ? String(row[map.serviceid]).trim() : "",
-        day: map.day !== undefined ? String(row[map.day]).trim() : "",
+        day: parsedDay || String(rawDay || "").trim(),
         slot: map.slot !== undefined ? normalizeSlot_(row[map.slot], timeZone) : "",
         clientName: map.clientname !== undefined ? String(row[map.clientname]).trim() : "",
         clientPhone: map.clientphone !== undefined ? String(row[map.clientPhone] !== undefined ? row[map.clientPhone] : row[map.clientphone]).trim() : "",
