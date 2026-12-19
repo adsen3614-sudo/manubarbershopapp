@@ -409,22 +409,24 @@
 
     const now = new Date();
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    const isAfterClose = nowMinutes > 20 * 60 + 30;
+    const isClosed = nowMinutes > 20 * 60 + 30 || nowMinutes < 6 * 60;
+    const isAfternoon = nowMinutes >= 15 * 60 + 30 && nowMinutes <= 20 * 60 + 30;
+    const isMorningOpen = nowMinutes >= 6 * 60 && nowMinutes <= 12 * 60;
 
-    const tone = isAfterClose
-      ? "closed"
-      : String(status.tone || status.variant || "open").trim().toLowerCase();
+    const tone = isClosed ? "closed" : "open";
     els.liveStatusBar.classList.remove("tone-open", "tone-break", "tone-closed");
-    if (tone === "break" || tone === "closed") {
-      els.liveStatusBar.classList.add(`tone-${tone}`);
-    } else {
-      els.liveStatusBar.classList.add("tone-open");
-    }
+    els.liveStatusBar.classList.add(`tone-${tone}`);
 
     if (els.liveStatusBadge) {
-      els.liveStatusBadge.textContent = isAfterClose
-        ? "Cerrado"
-        : status.badgeText || "Abierto ahora";
+      if (isClosed) {
+        els.liveStatusBadge.textContent = "Cerrado";
+      } else if (isAfternoon) {
+        els.liveStatusBadge.textContent = "Turno tarde · Abierto";
+      } else if (isMorningOpen) {
+        els.liveStatusBadge.textContent = "Abierto";
+      } else {
+        els.liveStatusBadge.textContent = status.badgeText || "Abierto";
+      }
     }
     if (els.liveStatusDetail) {
       const detail = status.detailText || status.scheduleNote || "";
