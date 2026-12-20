@@ -82,9 +82,14 @@
           <span class="arrow" aria-hidden="true">-&gt;</span>
         </button>
 
-        <button id="btn-open-works" type="button" class="btn btn-secondary">
-          Trabajos realizados
-        </button>
+        <div class="home-gallery-actions">
+          <button id="btn-open-works" type="button" class="btn btn-secondary">
+            Trabajos realizados
+          </button>
+          <button id="btn-open-cut-styles" type="button" class="btn btn-secondary">
+            Tipos de cortes
+          </button>
+        </div>
 
         <a id="btn-whatsapp-help" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
           Ayuda por WhatsApp
@@ -370,9 +375,13 @@
       <div class="works-modal-header">
         <div>
           <h2 id="works-modal-title" class="works-modal-title">Trabajos realizados</h2>
-          <p class="works-modal-subtitle">Cortes, fades y acabados recientes en ManuBarbershop.</p>
+          <p id="works-modal-subtitle" class="works-modal-subtitle">Cortes, fades y acabados recientes en ManuBarbershop.</p>
         </div>
         <button id="works-modal-close" type="button" class="btn-icon works-close-btn" aria-label="Cerrar galería">✕</button>
+      </div>
+      <div class="works-tabs" role="tablist" aria-label="Secciones de galería">
+        <button id="works-tab-works" type="button" class="works-tab-btn is-active" role="tab" aria-selected="true">Trabajos realizados</button>
+        <button id="works-tab-styles" type="button" class="works-tab-btn" role="tab" aria-selected="false">Tipos de cortes</button>
       </div>
       <div id="works-grid" class="works-grid"></div>
       <p id="works-empty" class="works-empty" hidden>
@@ -389,6 +398,10 @@
       <div class="works-lightbox-caption">
         <strong id="works-lightbox-title"></strong>
         <span id="works-lightbox-note"></span>
+        <div class="works-lightbox-actions">
+          <button id="works-lightbox-order" type="button" class="btn btn-primary works-lightbox-btn">Quiero este corte</button>
+          <button id="works-lightbox-book" type="button" class="btn btn-secondary works-lightbox-btn">Agendar con este corte</button>
+        </div>
       </div>
     </div>
   </div>

@@ -160,5 +160,6 @@
     { "image": "assets/works/trabajo-21.jpeg", "title": "Corte & Estilo #21", "note": "ManuBarbershop" },
     { "image": "assets/works/trabajo-22.jpeg", "title": "Corte & Estilo #22", "note": "ManuBarbershop" },
     { "image": "assets/works/trabajo-23.jpeg", "title": "Corte & Estilo #23", "note": "ManuBarbershop" }
-  ]
+  ],
+  "cutStyles": []
 }

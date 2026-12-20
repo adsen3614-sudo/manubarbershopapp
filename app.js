@@ -141,7 +141,12 @@
     loyaltyModalNext: document.getElementById("loyalty-modal-next"),
     loyaltyModalClose: document.getElementById("loyalty-modal-close"),
     worksModal: document.getElementById("works-modal"),
+    worksModalTitle: document.getElementById("works-modal-title"),
+    worksModalSubtitle: document.getElementById("works-modal-subtitle"),
     worksModalClose: document.getElementById("works-modal-close"),
+    worksTabWorks: document.getElementById("works-tab-works"),
+    worksTabStyles: document.getElementById("works-tab-styles"),
+    btnOpenCutStyles: document.getElementById("btn-open-cut-styles"),
     worksGrid: document.getElementById("works-grid"),
     worksEmpty: document.getElementById("works-empty"),
     worksLightbox: document.getElementById("works-lightbox"),
@@ -149,6 +154,8 @@
     worksLightboxImg: document.getElementById("works-lightbox-img"),
     worksLightboxTitle: document.getElementById("works-lightbox-title"),
     worksLightboxNote: document.getElementById("works-lightbox-note"),
+    worksLightboxOrder: document.getElementById("works-lightbox-order"),
+    worksLightboxBook: document.getElementById("works-lightbox-book"),
   };
 
   // --- Carga de configuración (GitHub -> Local -> localStorage) ---
@@ -1800,13 +1807,78 @@
     }
   }
 
-  function renderCompletedWorks() {
+  let currentGallerySection = "completedWorks";
+  let currentLightboxItem = null;
+
+  function getGallerySectionLabel(section) {
+    return section === "cutStyles" ? "Tipos de cortes" : "Trabajos realizados";
+  }
+
+  function buildCutWhatsappMessage(item, section) {
+    const sectionLabel = getGallerySectionLabel(section);
+    const cutName = item?.title || item?.id || "Corte de referencia";
+    const fileRef = item?.image ? `${window.location.origin}/${String(item.image).replace(/^\/+/, "")}` : "";
+    const lines = [
+      `Hola ManuBarbershop, quiero este corte:`,
+      `• Estilo: ${cutName}`,
+      `• Sección: ${sectionLabel}`,
+    ];
+    if (fileRef) {
+      lines.push(`• Foto: ${fileRef}`);
+    }
+    return lines.join("\n");
+  }
+
+  function openCutOrderWhatsApp(item, section) {
+    if (!item) return;
+    openWhatsApp(getWhatsappNumber(), buildCutWhatsappMessage(item, section));
+  }
+
+  function bookWithCutStyle(item, section) {
+    if (!item) return;
+    const sectionLabel = getGallerySectionLabel(section);
+    const cutName = item?.title || item?.id || "Corte de referencia";
+    if (els.clientNotes) {
+      const prefix = `Estilo deseado (${sectionLabel}): ${cutName}`;
+      const existing = els.clientNotes.value.trim();
+      els.clientNotes.value = existing && !existing.includes(cutName) ? `${prefix} | ${existing}` : prefix;
+    }
+    if (els.worksLightbox) els.worksLightbox.hidden = true;
+    if (els.worksModal) els.worksModal.hidden = true;
+    if (els.btnStartBooking) els.btnStartBooking.click();
+  }
+
+  function renderGallery(section = currentGallerySection) {
     if (!els.worksGrid || !els.worksEmpty) return;
-    const works = Array.isArray(state.config?.completedWorks) ? state.config.completedWorks : [];
+    currentGallerySection = section === "cutStyles" ? "cutStyles" : "completedWorks";
+    const isStyles = currentGallerySection === "cutStyles";
+
+    if (els.worksModalTitle) {
+      els.worksModalTitle.textContent = isStyles ? "Tipos de cortes" : "Trabajos realizados";
+    }
+    if (els.worksModalSubtitle) {
+      els.worksModalSubtitle.textContent = isStyles
+        ? "Estilos de referencia para elegir tu próximo corte en ManuBarbershop."
+        : "Cortes, fades y acabados recientes en ManuBarbershop.";
+    }
+    if (els.worksTabWorks) {
+      els.worksTabWorks.classList.toggle("is-active", !isStyles);
+      els.worksTabWorks.setAttribute("aria-selected", String(!isStyles));
+    }
+    if (els.worksTabStyles) {
+      els.worksTabStyles.classList.toggle("is-active", isStyles);
+      els.worksTabStyles.setAttribute("aria-selected", String(isStyles));
+    }
+
+    const rawList = isStyles ? state.config?.cutStyles : state.config?.completedWorks;
+    const works = Array.isArray(rawList) ? rawList : [];
     const validWorks = works.filter((w) => w && w.image);
     els.worksGrid.innerHTML = "";
 
     if (!validWorks.length) {
+      els.worksEmpty.textContent = isStyles
+        ? "Aún no hay estilos de referencia cargados en Tipos de cortes."
+        : "Aún no hay fotos cargadas en la galería. Pronto subiremos nuevos trabajos.";
       els.worksEmpty.hidden = false;
       return;
     }
@@ -1820,10 +1892,10 @@
       const img = document.createElement("img");
       img.className = "work-card-img";
       img.src = work.image;
-      img.alt = work.title || "Trabajo realizado";
+      img.alt = work.title || getGallerySectionLabel(currentGallerySection);
       img.loading = "lazy";
       img.addEventListener("error", () => {
-        card.remove();
+        wrap.remove();
         if (!els.worksGrid.children.length) {
           els.worksEmpty.hidden = false;
         }
@@ -1849,9 +1921,12 @@
 
       card.addEventListener("click", () => {
         if (!els.worksLightbox || !els.worksLightboxImg) return;
+        currentLightboxItem = { item: work, section: currentGallerySection };
         els.worksLightboxImg.src = work.image;
-        els.worksLightboxImg.alt = work.title || "Trabajo realizado";
-        if (els.worksLightboxTitle) els.worksLightboxTitle.textContent = work.title || "Trabajo realizado";
+        els.worksLightboxImg.alt = work.title || getGallerySectionLabel(currentGallerySection);
+        if (els.worksLightboxTitle) {
+          els.worksLightboxTitle.textContent = work.title || getGallerySectionLabel(currentGallerySection);
+        }
         if (els.worksLightboxNote) els.worksLightboxNote.textContent = work.note || "";
         els.worksLightbox.hidden = false;
       });
@@ -1928,12 +2003,41 @@
         handlePhotoVote("red");
       });
 
+      const actions = document.createElement("div");
+      actions.className = "work-card-actions";
+
+      const orderBtn = document.createElement("button");
+      orderBtn.type = "button";
+      orderBtn.className = "work-action-btn";
+      orderBtn.textContent = "Quiero este corte";
+      orderBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openCutOrderWhatsApp(work, currentGallerySection);
+      });
+
+      const bookBtn = document.createElement("button");
+      bookBtn.type = "button";
+      bookBtn.className = "work-action-btn is-secondary";
+      bookBtn.textContent = "Agendar con este corte";
+      bookBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        bookWithCutStyle(work, currentGallerySection);
+      });
+
+      actions.appendChild(orderBtn);
+      actions.appendChild(bookBtn);
+
       bar.appendChild(goldBtn);
       bar.appendChild(redBtn);
       wrap.appendChild(card);
       wrap.appendChild(bar);
+      wrap.appendChild(actions);
       els.worksGrid.appendChild(wrap);
     });
+  }
+
+  function renderCompletedWorks() {
+    renderGallery("completedWorks");
   }
 
   function escapeHtml(str) {
@@ -2162,13 +2266,25 @@
       });
     }
 
+    const openGalleryModal = async (section) => {
+      if (!els.worksModal) return;
+      renderGallery(section);
+      els.worksModal.hidden = false;
+      await fetchPhotoRatings();
+      renderGallery(currentGallerySection);
+    };
+
     if (els.btnOpenWorks && els.worksModal) {
-      els.btnOpenWorks.addEventListener("click", async () => {
-        renderCompletedWorks();
-        els.worksModal.hidden = false;
-        await fetchPhotoRatings();
-        renderCompletedWorks();
-      });
+      els.btnOpenWorks.addEventListener("click", () => openGalleryModal("completedWorks"));
+    }
+    if (els.btnOpenCutStyles && els.worksModal) {
+      els.btnOpenCutStyles.addEventListener("click", () => openGalleryModal("cutStyles"));
+    }
+    if (els.worksTabWorks) {
+      els.worksTabWorks.addEventListener("click", () => renderGallery("completedWorks"));
+    }
+    if (els.worksTabStyles) {
+      els.worksTabStyles.addEventListener("click", () => renderGallery("cutStyles"));
     }
     if (els.worksModalClose && els.worksModal) {
       els.worksModalClose.addEventListener("click", () => {
@@ -2184,6 +2300,20 @@
       });
       els.worksLightbox.addEventListener("click", (e) => {
         if (e.target === els.worksLightbox) els.worksLightbox.hidden = true;
+      });
+    }
+    if (els.worksLightboxOrder) {
+      els.worksLightboxOrder.addEventListener("click", () => {
+        if (currentLightboxItem) {
+          openCutOrderWhatsApp(currentLightboxItem.item, currentLightboxItem.section);
+        }
+      });
+    }
+    if (els.worksLightboxBook) {
+      els.worksLightboxBook.addEventListener("click", () => {
+        if (currentLightboxItem) {
+          bookWithCutStyle(currentLightboxItem.item, currentLightboxItem.section);
+        }
       });
     }
 

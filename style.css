@@ -1405,6 +1405,93 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   color: #94a3b8;
 }
 
+.home-gallery-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  width: 100%;
+}
+
+.home-gallery-actions .btn {
+  padding-left: 10px;
+  padding-right: 10px;
+  font-size: 0.88rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.works-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.works-tab-btn {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.works-tab-btn.is-active {
+  background: rgba(251, 146, 60, 0.16);
+  border-color: rgba(251, 146, 60, 0.65);
+  color: #fff7ed;
+}
+
+.work-card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.work-action-btn {
+  width: 100%;
+  padding: 7px 8px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(251, 146, 60, 0.55);
+  background: rgba(251, 146, 60, 0.18);
+  color: #fff7ed;
+  transition: background 0.15s ease, transform 0.12s ease;
+}
+
+.work-action-btn:hover {
+  background: rgba(251, 146, 60, 0.3);
+}
+
+.work-action-btn.is-secondary {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+}
+
+.work-action-btn.is-secondary:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.works-lightbox-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.works-lightbox-btn {
+  padding: 10px 12px;
+  font-size: 0.84rem;
+}
+
 /* Referidos y Compartir / Guardar en inicio */
 .community-section {
   display: flex;
