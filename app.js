@@ -156,6 +156,8 @@
     worksLightboxNote: document.getElementById("works-lightbox-note"),
     worksLightboxOrder: document.getElementById("works-lightbox-order"),
     worksLightboxBook: document.getElementById("works-lightbox-book"),
+    worksLightboxShare: document.getElementById("works-lightbox-share"),
+    btnShareCutPhoto: document.getElementById("btn-share-cut-photo"),
   };
 
   // --- Carga de configuración (GitHub -> Local -> localStorage) ---
@@ -1476,6 +1478,12 @@
       lines.push(`• Nota: ${notes}`);
     }
 
+    // Nota: wa.me solo admite texto (?text=...) y no permite adjuntar archivos binarios desde el navegador.
+    // Por eso incluimos la URL pública absoluta para que WhatsApp genere la vista previa de la foto.
+    if (selectedCutStyle?.publicUrl) {
+      lines.push(`• Foto de referencia (${getGallerySectionLabel(selectedCutStyle.section)}): ${selectedCutStyle.publicUrl}`);
+    }
+
     return lines.join("\n");
   }
 
@@ -1809,6 +1817,48 @@
 
   let currentGallerySection = "completedWorks";
   let currentLightboxItem = null;
+  let selectedCutStyle = null;
+
+  function getPublicAssetUrl(relativePath) {
+    const clean = String(relativePath || "").replace(/^\/+/, "");
+    if (!clean) return "";
+    if (/^https?:\/\//i.test(clean)) return clean;
+    const origin = window.location.origin;
+    const base =
+      !origin || origin === "null" || /localhost|127\.0\.0\.1/i.test(origin)
+        ? "https://manubarbershopapp.vercel.app"
+        : origin;
+    return `${base}/${clean}`;
+  }
+
+  function supportsFileShare() {
+    return typeof navigator !== "undefined" && typeof navigator.share === "function" && typeof navigator.canShare === "function";
+  }
+
+  async function shareCutPhoto(imageUrl, text, fallbackItem, fallbackSection) {
+    if (!supportsFileShare() || !imageUrl) {
+      if (fallbackItem) openCutOrderWhatsApp(fallbackItem, fallbackSection);
+      return;
+    }
+    try {
+      const response = await fetch(imageUrl);
+      const blob = await response.blob();
+      const ext = (blob.type && blob.type.split("/")[1]) || "jpeg";
+      const file = new File([blob], `corte-manubarbershop.${ext}`, { type: blob.type || "image/jpeg" });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], text });
+        return;
+      }
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      console.warn("[Share] No se pudo compartir archivo, usando wa.me:", err);
+    }
+    if (fallbackItem) {
+      openCutOrderWhatsApp(fallbackItem, fallbackSection);
+    } else {
+      openWhatsApp(getWhatsappNumber(), text);
+    }
+  }
 
   function getGallerySectionLabel(section) {
     return section === "cutStyles" ? "Tipos de cortes" : "Trabajos realizados";
@@ -1817,7 +1867,8 @@
   function buildCutWhatsappMessage(item, section) {
     const sectionLabel = getGallerySectionLabel(section);
     const cutName = item?.title || item?.id || "Corte de referencia";
-    const fileRef = item?.image ? `${window.location.origin}/${String(item.image).replace(/^\/+/, "")}` : "";
+    // wa.me no permite adjuntar binarios automáticamente desde navegador; enviamos URL pública para vista previa.
+    const fileRef = getPublicAssetUrl(item?.image);
     const lines = [
       `Hola ManuBarbershop, quiero este corte:`,
       `• Estilo: ${cutName}`,
@@ -1838,6 +1889,15 @@
     if (!item) return;
     const sectionLabel = getGallerySectionLabel(section);
     const cutName = item?.title || item?.id || "Corte de referencia";
+    selectedCutStyle = {
+      title: cutName,
+      section,
+      image: item.image,
+      publicUrl: getPublicAssetUrl(item.image),
+    };
+    if (els.btnShareCutPhoto) {
+      els.btnShareCutPhoto.hidden = !(supportsFileShare() && selectedCutStyle.publicUrl);
+    }
     if (els.clientNotes) {
       const prefix = `Estilo deseado (${sectionLabel}): ${cutName}`;
       const existing = els.clientNotes.value.trim();
@@ -1928,6 +1988,7 @@
           els.worksLightboxTitle.textContent = work.title || getGallerySectionLabel(currentGallerySection);
         }
         if (els.worksLightboxNote) els.worksLightboxNote.textContent = work.note || "";
+        if (els.worksLightboxShare) els.worksLightboxShare.hidden = !supportsFileShare();
         els.worksLightbox.hidden = false;
       });
 
@@ -2313,6 +2374,21 @@
       els.worksLightboxBook.addEventListener("click", () => {
         if (currentLightboxItem) {
           bookWithCutStyle(currentLightboxItem.item, currentLightboxItem.section);
+        }
+      });
+    }
+    if (els.worksLightboxShare) {
+      els.worksLightboxShare.addEventListener("click", () => {
+        if (currentLightboxItem) {
+          const msg = buildCutWhatsappMessage(currentLightboxItem.item, currentLightboxItem.section);
+          shareCutPhoto(currentLightboxItem.item.image, msg, currentLightboxItem.item, currentLightboxItem.section);
+        }
+      });
+    }
+    if (els.btnShareCutPhoto) {
+      els.btnShareCutPhoto.addEventListener("click", () => {
+        if (selectedCutStyle?.image) {
+          shareCutPhoto(selectedCutStyle.image, buildWhatsappMessage());
         }
       });
     }
