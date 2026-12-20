@@ -1819,15 +1819,13 @@
   let currentLightboxItem = null;
   let selectedCutStyle = null;
 
+  const PUBLIC_ASSET_BASE_URL = "https://manubarbershopapp.vercel.app";
+
   function getPublicAssetUrl(relativePath) {
-    const clean = String(relativePath || "").replace(/^\/+/, "");
+    const clean = String(relativePath || "").trim().replace(/^\/+/, "");
     if (!clean) return "";
     if (/^https?:\/\//i.test(clean)) return clean;
-    const origin = window.location.origin;
-    const base =
-      !origin || origin === "null" || /localhost|127\.0\.0\.1/i.test(origin)
-        ? "https://manubarbershopapp.vercel.app"
-        : origin;
+    const base = PUBLIC_ASSET_BASE_URL.replace(/\/+$/, "");
     return `${base}/${clean}`;
   }
 
