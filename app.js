@@ -117,7 +117,7 @@
     confirmDetails: document.getElementById("confirm-details"),
     pagoMovilDetails: document.getElementById("pago-movil-details"),
     btnCopyPagoMovil: document.getElementById("btn-copy-pago-movil"),
-    btnCopyPagoMovilBs: document.getElementById("btn-copy-pago-movil-bs"),
+    btnPagoMovilWhatsapp: document.getElementById("btn-pago-movil-whatsapp"),
     reminderSummaryText: document.getElementById("reminder-summary-text"),
     btnCopyReminder: document.getElementById("btn-copy-reminder"),
     btnSendWhatsapp: document.getElementById("btn-send-whatsapp"),
@@ -1497,6 +1497,79 @@
     };
   }
 
+  function getPagoMovilEffectiveUsd() {
+    if (state.selectedService) {
+      return getEffectiveServicePrice();
+    }
+    return Number(state.config?.services?.[0]?.price || 5);
+  }
+
+  function getPagoMovilExactBsNumeric(usdAmount) {
+    const rate = getEffectiveBcvRate();
+    const numericUsd = Number(usdAmount);
+    if (!rate || !Number.isFinite(numericUsd)) return "";
+    return (numericUsd * rate).toFixed(2);
+  }
+
+  function getPagoMovilCleanId(rawId) {
+    return String(rawId || "").replace(/[^0-9A-Za-z]/g, "");
+  }
+
+  function renderPagoMovilDetails() {
+    if (!els.pagoMovilDetails) return;
+    const pm = getPagoMovilConfig();
+    const usdAmount = getPagoMovilEffectiveUsd();
+    const bsText = formatBs(usdAmount) || "—";
+    const exactBsCopy = getPagoMovilExactBsNumeric(usdAmount);
+    const cleanId = getPagoMovilCleanId(pm.id);
+    const bankDisplay = `${pm.bank}${pm.bankName ? ` (${pm.bankName})` : ""}`;
+
+    const rows = [
+      { label: "Banco", value: bankDisplay, copyValue: pm.bank },
+      { label: "Cédula / RIF", value: cleanId, copyValue: cleanId },
+      { label: "Teléfono", value: pm.phone, copyValue: pm.phone },
+      { label: "Monto exacto (BCV)", value: bsText, copyValue: exactBsCopy || bsText },
+    ];
+
+    els.pagoMovilDetails.innerHTML = rows
+      .map(
+        (row) => `
+        <div class="pago-movil-row">
+          <div class="pago-movil-row-info">
+            <span class="pago-movil-row-label">${escapeHtml(row.label)}</span>
+            <span class="pago-movil-row-value">${escapeHtml(row.value)}</span>
+          </div>
+          <button
+            type="button"
+            class="btn btn-secondary pago-movil-row-copy-btn"
+            data-copy-value="${escapeHtml(row.copyValue)}"
+          >Copiar</button>
+        </div>`
+      )
+      .join("");
+  }
+
+  function buildPagoMovilWhatsappMessage() {
+    const name = els.clientName?.value.trim() || "";
+    const serviceName = state.selectedService?.name || "";
+    const cuts = getCutsCount();
+    const usdAmount = getPagoMovilEffectiveUsd();
+    const bsText = formatBs(usdAmount) || "—";
+    const rate = getEffectiveBcvRate();
+
+    const lines = ["Hola ManuBarbershop, ya realicé el Pago Móvil:"];
+    if (name) lines.push(`Cliente: ${name}`);
+    if (serviceName) {
+      lines.push(`Servicio: ${serviceName}${cuts > 1 ? ` (x${cuts} cortes)` : ""}`);
+    }
+    lines.push(
+      `Monto: $${usdAmount.toFixed(2)} USD / ${bsText}${rate ? ` (Tasa BCV: ${rate.toFixed(2)} Bs./USD)` : ""}`
+    );
+    lines.push("Referencia: ");
+    lines.push("Adjunto capture del Pago Móvil.");
+    return lines.join("\n");
+  }
+
   async function copyTextWithFallback(text) {
     if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
       try {
@@ -1566,16 +1639,7 @@
       ${notes ? `<div><strong>Nota:</strong> ${escapeHtml(notes)}</div>` : ""}
     `;
 
-    if (els.pagoMovilDetails) {
-      const pm = getPagoMovilConfig();
-      const bsText = formatBs(effectivePrice) || "—";
-      els.pagoMovilDetails.innerHTML = `
-        <div><strong>Banco:</strong> ${escapeHtml(pm.bank)}${pm.bankName ? ` (${escapeHtml(pm.bankName)})` : ""}</div>
-        <div><strong>Teléfono:</strong> ${escapeHtml(pm.phone)}</div>
-        <div><strong>Cédula:</strong> ${escapeHtml(pm.id)}</div>
-        <div><strong>Monto exacto:</strong> ${escapeHtml(bsText)}</div>
-      `;
-    }
+    renderPagoMovilDetails();
 
     if (els.reminderSummaryText) {
       els.reminderSummaryText.textContent =
@@ -2231,35 +2295,48 @@
       }
     });
 
+    if (els.pagoMovilDetails) {
+      els.pagoMovilDetails.addEventListener("click", async (e) => {
+        const btn = e.target.closest(".pago-movil-row-copy-btn");
+        if (!btn) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const value = btn.getAttribute("data-copy-value") || "";
+        if (!value) return;
+        const ok = await copyTextWithFallback(value);
+        if (ok) {
+          showCopyFeedback(btn, "Copiar");
+        }
+      });
+    }
+
     if (els.btnCopyPagoMovil) {
       els.btnCopyPagoMovil.addEventListener("click", async (e) => {
         e.preventDefault();
         e.stopPropagation();
         const pm = getPagoMovilConfig();
-        const bsText = formatBs(getEffectiveServicePrice());
+        const cleanId = getPagoMovilCleanId(pm.id);
+        const bsText = formatBs(getPagoMovilEffectiveUsd());
         const lines = [
           `Banco: ${pm.bank}${pm.bankName ? ` (${pm.bankName})` : ""}`,
+          `Cédula/RIF: ${cleanId}`,
           `Teléfono: ${pm.phone}`,
-          `Cédula: ${pm.id}`,
           ...(bsText ? [`Monto: ${bsText}`] : []),
         ];
         const ok = await copyTextWithFallback(lines.join("\n"));
         if (ok) {
-          showCopyFeedback(els.btnCopyPagoMovil, "Copiar datos Pago Móvil");
+          showCopyFeedback(els.btnCopyPagoMovil, "Copiar todo");
         }
       });
     }
 
-    if (els.btnCopyPagoMovilBs) {
-      els.btnCopyPagoMovilBs.addEventListener("click", async (e) => {
+    if (els.btnPagoMovilWhatsapp) {
+      els.btnPagoMovilWhatsapp.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const bsText = formatBs(getEffectiveServicePrice());
-        if (!bsText) return;
-        const ok = await copyTextWithFallback(bsText);
-        if (ok) {
-          showCopyFeedback(els.btnCopyPagoMovilBs, "Copiar monto en Bs.");
-        }
+        const msg = buildPagoMovilWhatsappMessage();
+        const url = `https://wa.me/${getWhatsappNumber()}?text=${encodeURIComponent(msg)}`;
+        window.open(url, "_blank", "noopener,noreferrer");
       });
     }
 

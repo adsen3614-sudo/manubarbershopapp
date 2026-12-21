@@ -735,18 +735,75 @@ body {
   text-align: left;
 }
 
+.pago-movil-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .pago-movil-title {
   font-size: 1rem;
   font-weight: 700;
   color: var(--text-primary);
 }
 
+.pago-movil-badge {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(234, 88, 12, 0.16);
+  color: var(--accent);
+  border: 1px solid rgba(234, 88, 12, 0.35);
+}
+
 .pago-movil-details {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
   color: var(--text-primary);
+}
+
+.pago-movil-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.pago-movil-row-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 1px;
+}
+
+.pago-movil-row-label {
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+}
+
+.pago-movil-row-value {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  word-break: break-word;
+}
+
+.pago-movil-row-copy-btn {
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.76rem;
+  border-radius: 8px;
 }
 
 .pago-movil-actions {
@@ -756,10 +813,23 @@ body {
   margin-top: 4px;
 }
 
-.pago-movil-copy-btn.is-copied {
-  border-color: var(--accent-strong);
+.pago-movil-copy-btn.is-copied,
+.pago-movil-row-copy-btn.is-copied {
+  border-color: #16a34a;
   color: #ffffff;
-  background: var(--accent-strong);
+  background: #16a34a;
+}
+
+.pago-movil-paid-btn {
+  width: 100%;
+  background: #16a34a;
+  border-color: #16a34a;
+  color: #ffffff;
+}
+
+.pago-movil-paid-btn:hover {
+  background: #15803d;
+  border-color: #15803d;
 }
 
 /* Modal promocional VIP */
