@@ -68,6 +68,9 @@
     selectedBarberFallback: document.getElementById("selected-barber-fallback"),
     selectedBarberName: document.getElementById("selected-barber-name"),
     barberSelector: document.getElementById("barber-selector"),
+    btnSocialTiktok: document.getElementById("btn-social-tiktok"),
+    btnSocialInstagram: document.getElementById("btn-social-instagram"),
+    btnSocialFacebook: document.getElementById("btn-social-facebook"),
     btnStartBooking: document.getElementById("btn-start-booking"),
     btnOpenWorks: document.getElementById("btn-open-works"),
     btnWhatsappHelp: document.getElementById("btn-whatsapp-help"),
@@ -311,6 +314,34 @@
     }
     const fallback = Number(state.config?.business?.currency?.bcvRateFallback);
     return Number.isFinite(fallback) && fallback > 0 ? fallback : null;
+  }
+
+  function initSocialLinks() {
+    const social = state.config?.social || {};
+    if (els.btnSocialTiktok && social.tiktok) {
+      els.btnSocialTiktok.href = social.tiktok;
+    }
+    if (els.btnSocialInstagram && social.instagram) {
+      els.btnSocialInstagram.href = social.instagram;
+    }
+    if (els.btnSocialFacebook) {
+      const fbUrl = String(social.facebook || "").trim();
+      if (fbUrl) {
+        els.btnSocialFacebook.href = fbUrl;
+        els.btnSocialFacebook.classList.remove("is-disabled");
+        els.btnSocialFacebook.removeAttribute("aria-disabled");
+      } else {
+        els.btnSocialFacebook.href = "#";
+        els.btnSocialFacebook.classList.add("is-disabled");
+        els.btnSocialFacebook.setAttribute("aria-disabled", "true");
+        els.btnSocialFacebook.addEventListener("click", (e) => {
+          if (!String(state.config?.social?.facebook || "").trim()) {
+            e.preventDefault();
+            alert("Enlace de Facebook disponible próximamente.");
+          }
+        });
+      }
+    }
   }
 
   function formatBs(amountUsd) {
@@ -2791,6 +2822,7 @@
     try {
       state.config = await loadConfig();
       applyThemeAndBusiness();
+      initSocialLinks();
       renderReferrals();
       renderBarbers();
       initLoyaltyPromoModal();

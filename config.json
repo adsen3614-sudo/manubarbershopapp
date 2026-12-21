@@ -11,6 +11,11 @@
                                       "rateUpdatedAt":  "2026-12-15T00:00:00Z"
                                   }
                  },
+    "social":  {
+                   "tiktok":  "https://www.tiktok.com/@manumendoza39",
+                   "instagram":  "https://www.instagram.com/manuel298690/",
+                   "facebook":  ""
+               },
     "theme":  {
                   "gradientTop":  "#ea580c",
                   "gradientBottom":  "#070b14",

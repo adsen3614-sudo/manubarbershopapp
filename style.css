@@ -946,6 +946,60 @@ body {
 }
 
 /* Modal promocional VIP */
+.home-social-row {
+  box-sizing: border-box;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+}
+
+.home-social-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  text-decoration: none;
+  text-align: center;
+  transition: border-color var(--transition), background var(--transition), transform var(--transition);
+}
+
+.home-social-btn:hover:not(.is-disabled) {
+  border-color: rgba(234, 88, 12, 0.55);
+  background: rgba(234, 88, 12, 0.1);
+  transform: translateY(-1px);
+}
+
+.home-social-btn.is-disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.home-social-net {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.home-social-handle {
+  max-width: 100%;
+  font-size: 0.66rem;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .btn.loyalty-wheel-wa-btn[hidden],
 .loyalty-wheel-wa-btn[hidden] {
   display: none;
