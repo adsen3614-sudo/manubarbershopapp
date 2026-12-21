@@ -1493,7 +1493,10 @@
       lines.push(`• Foto de referencia (${getGallerySectionLabel(selectedCutStyle.section)}): ${selectedCutStyle.publicUrl}`);
     }
 
-    if (paymentState.status === "paid") {
+    const hasCapture = Boolean(
+      paymentState.captureFile || paymentState.captureCompressed || paymentState.captureUrl
+    );
+    if (hasCapture) {
       const usdAmount = getPagoMovilEffectiveUsd();
       const bsText = formatBs(usdAmount) || "—";
       const rate = getEffectiveBcvRate();
@@ -1507,11 +1510,11 @@
       }
       if (paymentState.captureUrl) {
         lines.push(`• Capture: ${paymentState.captureUrl}`);
-      } else if (paymentState.captureFile) {
+      } else {
         lines.push("• Capture: Adjunto en este chat.");
       }
     } else {
-      lines.push("• Estado de pago: No he pagado");
+      lines.push("• Estado de pago: No ha pagado");
     }
 
     return lines.join("\n");
@@ -1580,7 +1583,6 @@
   }
 
   const paymentState = {
-    status: "unpaid",
     reference: "",
     captureFile: null,
     captureCompressed: null,
@@ -2446,19 +2448,6 @@
       });
     }
 
-    const statusRadios = document.querySelectorAll('input[name="pago-status"]');
-    statusRadios.forEach((radio) => {
-      radio.addEventListener("change", () => {
-        paymentState.status = radio.value === "paid" ? "paid" : "unpaid";
-        statusRadios.forEach((r) => {
-          r.closest(".pago-movil-status-option")?.classList.toggle("is-active", r.checked);
-        });
-        if (els.pagoMovilPaidFields) {
-          els.pagoMovilPaidFields.hidden = paymentState.status !== "paid";
-        }
-      });
-    });
-
     if (els.pagoMovilRef) {
       els.pagoMovilRef.addEventListener("input", () => {
         paymentState.reference = els.pagoMovilRef.value.trim();
@@ -2555,11 +2544,7 @@
 
     els.btnSendWhatsapp.addEventListener("click", async (e) => {
       e.preventDefault();
-      if (
-        paymentState.status === "paid" &&
-        paymentState.captureCompressed &&
-        !paymentState.captureUrl
-      ) {
+      if (paymentState.captureCompressed && !paymentState.captureUrl) {
         const labelSpan = els.btnSendWhatsapp.querySelector("span");
         const prevText = labelSpan ? labelSpan.textContent : "";
         els.btnSendWhatsapp.disabled = true;
