@@ -1169,6 +1169,7 @@
       } else if (chosen.id === "plus3") {
         state.loyalty.cutsCount = Math.min(3, promo.requiredCuts);
         state.loyalty.isFreeCut = false;
+        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
         if (els.loyaltyWheelResult) {
           els.loyaltyWheelResult.textContent = "⭐ ¡Genial! Sumaste 3 cortes para tu próximo premio.";
           els.loyaltyWheelResult.hidden = false;
@@ -1176,6 +1177,7 @@
       } else {
         state.loyalty.cutsCount = 0;
         state.loyalty.isFreeCut = false;
+        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
         if (els.loyaltyWheelResult) {
           els.loyaltyWheelResult.textContent = "Sigue intentando en tu próxima visita. ¡Tu ciclo se reinició!";
           els.loyaltyWheelResult.hidden = false;
@@ -1247,6 +1249,9 @@
     if (els.loyaltyWheelBox) {
       const showWheel = !loading && (isFree || state.loyalty?.wheelSpun);
       els.loyaltyWheelBox.hidden = !showWheel;
+      if (els.btnWheelWhatsapp) {
+        els.btnWheelWhatsapp.hidden = !Boolean(state.loyalty?.wonFreeCut);
+      }
       if (showWheel) {
         drawLoyaltyWheel();
         if (els.btnSpinWheel) els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun);
