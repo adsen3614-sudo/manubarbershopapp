@@ -117,7 +117,16 @@
     confirmDetails: document.getElementById("confirm-details"),
     pagoMovilDetails: document.getElementById("pago-movil-details"),
     btnCopyPagoMovil: document.getElementById("btn-copy-pago-movil"),
-    btnPagoMovilWhatsapp: document.getElementById("btn-pago-movil-whatsapp"),
+    pagoMovilPaidFields: document.getElementById("pago-movil-paid-fields"),
+    pagoMovilRef: document.getElementById("pago-movil-ref"),
+    pagoMovilCaptureInput: document.getElementById("pago-movil-capture-input"),
+    btnPagoMovilCapture: document.getElementById("btn-pago-movil-capture"),
+    pagoMovilCapturePreview: document.getElementById("pago-movil-capture-preview"),
+    pagoMovilCaptureThumb: document.getElementById("pago-movil-capture-thumb"),
+    pagoMovilCaptureName: document.getElementById("pago-movil-capture-name"),
+    btnPagoMovilCaptureRemove: document.getElementById("btn-pago-movil-capture-remove"),
+    pagoMovilNativeShareWrap: document.getElementById("pago-movil-native-share-wrap"),
+    pagoMovilShareNative: document.getElementById("pago-movil-share-native"),
     reminderSummaryText: document.getElementById("reminder-summary-text"),
     btnCopyReminder: document.getElementById("btn-copy-reminder"),
     btnSendWhatsapp: document.getElementById("btn-send-whatsapp"),
@@ -1484,6 +1493,27 @@
       lines.push(`• Foto de referencia (${getGallerySectionLabel(selectedCutStyle.section)}): ${selectedCutStyle.publicUrl}`);
     }
 
+    if (paymentState.status === "paid") {
+      const usdAmount = getPagoMovilEffectiveUsd();
+      const bsText = formatBs(usdAmount) || "—";
+      const rate = getEffectiveBcvRate();
+      const ref = (els.pagoMovilRef?.value || paymentState.reference || "").trim();
+      lines.push("• Estado de pago: Ya pagué");
+      lines.push(
+        `• Monto pagado: $${usdAmount.toFixed(2)} USD / ${bsText}${rate ? ` (Tasa BCV: ${rate.toFixed(2)} Bs./USD)` : ""}`
+      );
+      if (ref) {
+        lines.push(`• Referencia: ${ref}`);
+      }
+      if (paymentState.captureUrl) {
+        lines.push(`• Capture: ${paymentState.captureUrl}`);
+      } else if (paymentState.captureFile) {
+        lines.push("• Capture: Adjunto en este chat.");
+      }
+    } else {
+      lines.push("• Estado de pago: No he pagado");
+    }
+
     return lines.join("\n");
   }
 
@@ -1547,6 +1577,92 @@
         </div>`
       )
       .join("");
+  }
+
+  const paymentState = {
+    status: "unpaid",
+    reference: "",
+    captureFile: null,
+    captureCompressed: null,
+    captureUrl: "",
+  };
+
+  function compressCaptureImage(file, maxDim = 1024, quality = 0.75) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error("No se pudo leer la imagen."));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error("Formato de imagen inválido."));
+        img.onload = () => {
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width >= height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
+          const base64 = dataUrl.split(",")[1] || "";
+          resolve({
+            dataUrl,
+            base64,
+            mimeType: "image/jpeg",
+            fileName: (file.name || "capture").replace(/\.[^.]+$/, "") + ".jpg",
+          });
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  /*
+   * Código de referencia para Google Apps Script (doPost) para guardar el capture en Google Drive:
+   *
+   * if (data.action === "uploadCapture" && data.base64) {
+   *   var folderName = "ManuBarbershop_Captures";
+   *   var folders = DriveApp.getFoldersByName(folderName);
+   *   var folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+   *   var bytes = Utilities.base64Decode(data.base64);
+   *   var blob = Utilities.newBlob(bytes, data.mimeType || "image/jpeg", data.fileName || "capture.jpg");
+   *   var file = folder.createFile(blob);
+   *   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+   *   return ContentService.createTextOutput(JSON.stringify({ ok: true, url: file.getUrl() }))
+   *     .setMimeType(ContentService.MimeType.JSON);
+   * }
+   */
+  async function uploadCaptureToGas(compressed) {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint || !compressed?.base64) return "";
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "uploadCapture",
+          fileName: compressed.fileName,
+          mimeType: compressed.mimeType,
+          base64: compressed.base64,
+          clientName: els.clientName?.value.trim() || "",
+          clientPhone: els.clientPhone?.value.trim() || "",
+        }),
+      });
+      if (!res.ok) return "";
+      const data = await res.json();
+      return data?.ok && data?.url ? String(data.url) : "";
+    } catch (err) {
+      console.warn("No se pudo subir el capture a Google Apps Script:", err);
+      return "";
+    }
   }
 
   function buildPagoMovilWhatsappMessage() {
@@ -2330,13 +2446,62 @@
       });
     }
 
-    if (els.btnPagoMovilWhatsapp) {
-      els.btnPagoMovilWhatsapp.addEventListener("click", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const msg = buildPagoMovilWhatsappMessage();
-        const url = `https://wa.me/${getWhatsappNumber()}?text=${encodeURIComponent(msg)}`;
-        window.open(url, "_blank", "noopener,noreferrer");
+    const statusRadios = document.querySelectorAll('input[name="pago-status"]');
+    statusRadios.forEach((radio) => {
+      radio.addEventListener("change", () => {
+        paymentState.status = radio.value === "paid" ? "paid" : "unpaid";
+        statusRadios.forEach((r) => {
+          r.closest(".pago-movil-status-option")?.classList.toggle("is-active", r.checked);
+        });
+        if (els.pagoMovilPaidFields) {
+          els.pagoMovilPaidFields.hidden = paymentState.status !== "paid";
+        }
+      });
+    });
+
+    if (els.pagoMovilRef) {
+      els.pagoMovilRef.addEventListener("input", () => {
+        paymentState.reference = els.pagoMovilRef.value.trim();
+      });
+    }
+
+    if (els.btnPagoMovilCapture && els.pagoMovilCaptureInput) {
+      els.btnPagoMovilCapture.addEventListener("click", () => {
+        els.pagoMovilCaptureInput.click();
+      });
+      els.pagoMovilCaptureInput.addEventListener("change", async () => {
+        const file = els.pagoMovilCaptureInput.files?.[0];
+        if (!file) return;
+        try {
+          const compressed = await compressCaptureImage(file, 1024, 0.75);
+          paymentState.captureFile = file;
+          paymentState.captureCompressed = compressed;
+          paymentState.captureUrl = "";
+          if (els.pagoMovilCaptureThumb) els.pagoMovilCaptureThumb.src = compressed.dataUrl;
+          if (els.pagoMovilCaptureName) els.pagoMovilCaptureName.textContent = compressed.fileName;
+          if (els.pagoMovilCapturePreview) els.pagoMovilCapturePreview.hidden = false;
+          if (els.pagoMovilNativeShareWrap) {
+            const canNativeShare =
+              typeof navigator.canShare === "function" &&
+              navigator.canShare({ files: [file] });
+            els.pagoMovilNativeShareWrap.hidden = !canNativeShare;
+          }
+        } catch (err) {
+          console.warn("Error al procesar capture:", err);
+        }
+      });
+    }
+
+    if (els.btnPagoMovilCaptureRemove) {
+      els.btnPagoMovilCaptureRemove.addEventListener("click", () => {
+        paymentState.captureFile = null;
+        paymentState.captureCompressed = null;
+        paymentState.captureUrl = "";
+        if (els.pagoMovilCaptureInput) els.pagoMovilCaptureInput.value = "";
+        if (els.pagoMovilCaptureThumb) els.pagoMovilCaptureThumb.src = "";
+        if (els.pagoMovilCapturePreview) els.pagoMovilCapturePreview.hidden = true;
+        if (els.pagoMovilNativeShareWrap) els.pagoMovilNativeShareWrap.hidden = true;
+        if (els.pagoMovilShareNative) els.pagoMovilShareNative.checked = false;
       });
     }
 
@@ -2388,9 +2553,41 @@
       });
     }
 
-    els.btnSendWhatsapp.addEventListener("click", (e) => {
+    els.btnSendWhatsapp.addEventListener("click", async (e) => {
       e.preventDefault();
-      openWhatsApp(getWhatsappNumber(), buildBookingMessage());
+      if (
+        paymentState.status === "paid" &&
+        paymentState.captureCompressed &&
+        !paymentState.captureUrl
+      ) {
+        const labelSpan = els.btnSendWhatsapp.querySelector("span");
+        const prevText = labelSpan ? labelSpan.textContent : "";
+        els.btnSendWhatsapp.disabled = true;
+        if (labelSpan) labelSpan.textContent = "Subiendo capture...";
+        try {
+          paymentState.captureUrl = await uploadCaptureToGas(paymentState.captureCompressed);
+        } finally {
+          els.btnSendWhatsapp.disabled = false;
+          if (labelSpan) labelSpan.textContent = prevText;
+        }
+      }
+
+      const msg = buildBookingMessage();
+      if (
+        els.pagoMovilShareNative?.checked &&
+        paymentState.captureFile &&
+        typeof navigator.share === "function" &&
+        navigator.canShare?.({ files: [paymentState.captureFile] })
+      ) {
+        try {
+          await navigator.share({ text: msg, files: [paymentState.captureFile] });
+          return;
+        } catch (err) {
+          console.warn("navigator.share falló o fue cancelado, usando wa.me:", err);
+        }
+      }
+
+      openWhatsApp(getWhatsappNumber(), msg);
     });
 
     if (els.btnCopyReminder) {

@@ -288,9 +288,45 @@
             <button id="btn-copy-pago-movil" type="button" class="btn btn-secondary pago-movil-copy-btn">
               Copiar todo
             </button>
-            <button id="btn-pago-movil-whatsapp" type="button" class="btn btn-primary pago-movil-paid-btn">
-              Ya pagué (Enviar capture)
-            </button>
+          </div>
+          <div class="pago-movil-status-box">
+            <span class="pago-movil-status-label">Estado del pago</span>
+            <div class="pago-movil-status-toggle" role="radiogroup" aria-label="Estado del pago">
+              <label class="pago-movil-status-option is-active">
+                <input type="radio" name="pago-status" value="unpaid" checked />
+                <span>No he pagado</span>
+              </label>
+              <label class="pago-movil-status-option">
+                <input type="radio" name="pago-status" value="paid" />
+                <span>Ya pagué</span>
+              </label>
+            </div>
+            <div id="pago-movil-paid-fields" class="pago-movil-paid-fields" hidden>
+              <input
+                id="pago-movil-ref"
+                type="text"
+                class="form-input pago-movil-ref-input"
+                placeholder="Referencia (opcional)"
+                maxlength="40"
+              />
+              <div class="pago-movil-capture-row">
+                <input id="pago-movil-capture-input" type="file" accept="image/*" hidden />
+                <button id="btn-pago-movil-capture" type="button" class="btn btn-secondary pago-movil-capture-btn">
+                  Adjuntar capture
+                </button>
+              </div>
+              <div id="pago-movil-capture-preview" class="pago-movil-capture-preview" hidden>
+                <img id="pago-movil-capture-thumb" src="" alt="Vista previa del capture" class="pago-movil-capture-thumb" />
+                <span id="pago-movil-capture-name" class="pago-movil-capture-name"></span>
+                <button id="btn-pago-movil-capture-remove" type="button" class="btn btn-secondary pago-movil-row-copy-btn">
+                  Quitar
+                </button>
+              </div>
+              <label id="pago-movil-native-share-wrap" class="pago-movil-native-share-opt" hidden>
+                <input id="pago-movil-share-native" type="checkbox" />
+                <span>Compartir imagen con app nativa (si tu móvil lo permite)</span>
+              </label>
+            </div>
           </div>
         </div>
 
