@@ -727,12 +727,16 @@ body {
 }
 
 .pago-movil-card {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 16px 18px;
+  padding: 16px 14px;
   margin-top: 12px;
   text-align: left;
+  overflow: hidden;
 }
 
 .pago-movil-header {
@@ -769,41 +773,50 @@ body {
 }
 
 .pago-movil-row {
+  box-sizing: border-box;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 10px;
+  padding: 8px 10px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .pago-movil-row-info {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  min-width: 0;
-  gap: 1px;
+  gap: 2px;
 }
 
 .pago-movil-row-label {
   font-size: 0.72rem;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .pago-movil-row-value {
   font-size: 0.88rem;
   font-weight: 600;
   color: var(--text-primary);
-  word-break: break-word;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.pago-movil-row-copy-btn {
+.btn.pago-movil-row-copy-btn {
+  width: auto;
+  flex: 0 0 auto;
   flex-shrink: 0;
-  min-height: 30px;
-  padding: 4px 10px;
-  font-size: 0.76rem;
+  min-height: 32px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
   border-radius: 8px;
+  white-space: nowrap;
 }
 
 .pago-movil-actions {
