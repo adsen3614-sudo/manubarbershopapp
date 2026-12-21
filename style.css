@@ -946,6 +946,11 @@ body {
 }
 
 /* Modal promocional VIP */
+.btn.loyalty-wheel-wa-btn[hidden],
+.loyalty-wheel-wa-btn[hidden] {
+  display: none;
+}
+
 .loyalty-modal-backdrop[hidden] {
   display: none;
 }
