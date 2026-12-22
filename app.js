@@ -2989,6 +2989,17 @@
 
       const controls = document.createElement("div");
       controls.className = "ad-controls";
+
+      let soundBtn = null;
+      if (ad.type === "video") {
+        soundBtn = document.createElement("button");
+        soundBtn.type = "button";
+        soundBtn.className = "ad-sound-btn";
+        soundBtn.setAttribute("aria-label", "Activar o desactivar sonido");
+        soundBtn.textContent = "🔇";
+        controls.appendChild(soundBtn);
+      }
+
       const timerEl = document.createElement("span");
       timerEl.className = "ad-timer";
       timerEl.textContent = `${ad.durationSeconds}s`;
@@ -3083,6 +3094,15 @@
       }, 1000);
 
       if (ad.type === "video" && mediaEl) {
+        if (soundBtn) {
+          soundBtn.addEventListener("click", () => {
+            mediaEl.muted = !mediaEl.muted;
+            soundBtn.textContent = mediaEl.muted ? "🔇" : "🔊";
+            if (!mediaEl.muted) {
+              mediaEl.play().catch(() => {});
+            }
+          });
+        }
         mediaEl.addEventListener("ended", () => {
           progressFill.style.width = "100%";
           timerEl.textContent = "0s";

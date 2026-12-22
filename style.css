@@ -2184,7 +2184,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   position: relative;
   width: 100%;
   max-width: 440px;
-  max-height: 90dvh;
+  max-height: 84dvh;
   margin: auto;
   display: flex;
   flex-direction: column;
@@ -2264,6 +2264,21 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   font-variant-numeric: tabular-nums;
 }
 
+.ad-sound-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  font-size: 0.85rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
 .ad-close-btn {
   width: 30px;
   height: 30px;
@@ -2303,7 +2318,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   display: block;
   width: 100%;
   height: auto;
-  max-height: 58dvh;
+  max-height: 48dvh;
   object-fit: contain;
 }
 
