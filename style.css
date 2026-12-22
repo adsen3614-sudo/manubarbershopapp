@@ -2158,29 +2158,42 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   }
 }
 
-/* Publicidad remota estilo HolyTime */
+/* Publicidad remota estilo HolyTime (Fullscreen) */
 .ad-banner-slot[hidden] {
   display: none !important;
 }
 
 .ad-banner-slot {
-  width: 100%;
-  margin-top: 14px;
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px;
+  background: rgba(4, 7, 15, 0.96);
+  backdrop-filter: blur(10px);
 }
 
 .ad-card {
   position: relative;
-  border-radius: 14px;
+  width: 100%;
+  max-width: 440px;
+  max-height: 92dvh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
   overflow: hidden;
-  background: rgba(15, 23, 42, 0.92);
-  border: 1px solid rgba(250, 204, 21, 0.24);
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+  background: #0b1120;
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
 }
 
 .ad-progress-track {
   width: 100%;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.12);
+  height: 4px;
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.14);
   overflow: hidden;
 }
 
@@ -2196,32 +2209,33 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 10px 12px;
+  flex-shrink: 0;
 }
 
 .ad-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   min-width: 0;
 }
 
 .ad-badge {
   flex-shrink: 0;
-  font-size: 0.64rem;
-  font-weight: 700;
+  font-size: 0.66rem;
+  font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: #111827;
   background: #facc15;
-  padding: 2px 6px;
+  padding: 3px 8px;
   border-radius: 999px;
 }
 
 .ad-business {
-  font-size: 0.76rem;
+  font-size: 0.82rem;
   font-weight: 600;
-  color: var(--text-primary);
+  color: #f8fafc;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2230,25 +2244,26 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
 .ad-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-shrink: 0;
 }
 
 .ad-timer {
-  font-size: 0.7rem;
-  font-weight: 600;
+  font-size: 0.78rem;
+  font-weight: 700;
   color: #facc15;
   font-variant-numeric: tabular-nums;
 }
 
 .ad-close-btn {
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--text-primary);
-  font-size: 0.75rem;
+  border: 1px solid rgba(250, 204, 21, 0.7);
+  background: #facc15;
+  color: #111827;
+  font-size: 0.95rem;
+  font-weight: 800;
   line-height: 1;
   display: inline-flex;
   align-items: center;
@@ -2256,43 +2271,52 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   cursor: pointer;
 }
 
-.ad-close-btn:disabled,
-.ad-close-btn[hidden] {
+.ad-close-btn:disabled {
   opacity: 0.35;
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.2);
+  color: #94a3b8;
   cursor: not-allowed;
 }
 
 .ad-media-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  max-height: 180px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   overflow: hidden;
-  background: #070b14;
+  background: #020617;
 }
 
 .ad-media {
   display: block;
   width: 100%;
-  max-height: 180px;
-  object-fit: cover;
+  height: 100%;
+  max-height: 68dvh;
+  object-fit: contain;
 }
 
 .ad-footer {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  padding: 8px 10px;
+  padding: 10px 12px;
+  flex-shrink: 0;
 }
 
 .ad-cta {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 12px;
-  border-radius: 8px;
-  background: rgba(250, 204, 21, 0.16);
-  border: 1px solid rgba(250, 204, 21, 0.45);
+  width: 100%;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(250, 204, 21, 0.18);
+  border: 1px solid rgba(250, 204, 21, 0.55);
   color: #fde047;
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 700;
   text-decoration: none;
 }

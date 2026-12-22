@@ -2997,7 +2997,6 @@
       closeBtn.textContent = "✕";
       if (ad.skipDelaySeconds > 0) {
         closeBtn.disabled = true;
-        closeBtn.hidden = true;
       }
 
       controls.appendChild(timerEl);
@@ -3045,6 +3044,7 @@
       card.appendChild(footer);
       slot.appendChild(card);
       slot.hidden = false;
+      document.body.style.overflow = "hidden";
 
       let elapsed = 0;
       let impressionSent = false;
@@ -3095,6 +3095,7 @@
         clearInterval(intervalId);
         slot.hidden = true;
         slot.innerHTML = "";
+        document.body.style.overflow = "";
       });
     } catch (err) {
       console.warn("Error en sistema de publicidad:", err);
