@@ -2931,7 +2931,10 @@
         })
         .sort((a, b) => Number(a.priority ?? 999) - Number(b.priority ?? 999));
 
-      const ad = eligible[0];
+      const ad =
+        eligible.length > 0
+          ? eligible[Math.floor(Math.random() * eligible.length)]
+          : null;
       if (!ad) {
         slot.hidden = true;
         return;
