@@ -3039,23 +3039,9 @@
       }
       mediaWrap.appendChild(mediaEl);
 
-      const footer = document.createElement("div");
-      footer.className = "ad-footer";
-      const ctaLink = document.createElement("a");
-      ctaLink.className = "ad-cta";
-      ctaLink.href = safeUrl;
-      ctaLink.target = "_blank";
-      ctaLink.rel = "noopener noreferrer";
-      ctaLink.textContent = safeCta;
-      ctaLink.addEventListener("click", () => {
-        sendAdEventToSheets("ad_click", ad);
-      });
-      footer.appendChild(ctaLink);
-
       card.appendChild(progressTrack);
       card.appendChild(header);
       card.appendChild(mediaWrap);
-      card.appendChild(footer);
       slot.appendChild(card);
       slot.hidden = false;
       document.body.style.overflow = "hidden";
