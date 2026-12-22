@@ -2176,6 +2176,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   justify-content: center;
   padding: 16px;
   margin: 0;
+  overflow-y: auto;
   background: rgba(4, 7, 15, 0.96);
   backdrop-filter: blur(10px);
 }
