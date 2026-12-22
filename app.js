@@ -2877,14 +2877,14 @@
   }
 
   async function initRemoteAds() {
-    const slot = document.getElementById("ad-banner-slot");
+    const slot = document.getElementById("promo-overlay-slot");
     if (!slot) return;
     if (slot.parentElement !== document.body) {
       document.body.appendChild(slot);
     }
 
     try {
-      const res = await fetch(`ads.json?t=${Date.now()}`, { cache: "no-store" });
+      const res = await fetch(`promos.json?t=${Date.now()}`, { cache: "no-store" });
       if (!res.ok) {
         slot.hidden = true;
         return;
@@ -2965,48 +2965,48 @@
 
       slot.innerHTML = "";
       const card = document.createElement("div");
-      card.className = "ad-card";
+      card.className = "promo-card";
 
       const progressTrack = document.createElement("div");
-      progressTrack.className = "ad-progress-track";
+      progressTrack.className = "promo-progress-track";
       const progressFill = document.createElement("div");
-      progressFill.className = "ad-progress-fill";
+      progressFill.className = "promo-progress-fill";
       progressTrack.appendChild(progressFill);
 
       const header = document.createElement("div");
-      header.className = "ad-header";
+      header.className = "promo-header";
 
       const meta = document.createElement("div");
-      meta.className = "ad-meta";
+      meta.className = "promo-meta";
       const badge = document.createElement("span");
-      badge.className = "ad-badge";
+      badge.className = "promo-badge";
       badge.textContent = "Publicidad pagada";
       const biz = document.createElement("span");
-      biz.className = "ad-business";
+      biz.className = "promo-business";
       biz.textContent = safeBusiness;
       meta.appendChild(badge);
       meta.appendChild(biz);
 
       const controls = document.createElement("div");
-      controls.className = "ad-controls";
+      controls.className = "promo-controls";
 
       let soundBtn = null;
       if (ad.type === "video") {
         soundBtn = document.createElement("button");
         soundBtn.type = "button";
-        soundBtn.className = "ad-sound-btn";
+        soundBtn.className = "promo-sound-btn";
         soundBtn.setAttribute("aria-label", "Activar o desactivar sonido");
         soundBtn.textContent = "🔇";
         controls.appendChild(soundBtn);
       }
 
       const timerEl = document.createElement("span");
-      timerEl.className = "ad-timer";
+      timerEl.className = "promo-timer";
       timerEl.textContent = `${ad.durationSeconds}s`;
 
       const closeBtn = document.createElement("button");
       closeBtn.type = "button";
-      closeBtn.className = "ad-close-btn";
+      closeBtn.className = "promo-close-btn";
       closeBtn.setAttribute("aria-label", "Cerrar publicidad");
       closeBtn.textContent = "✕";
       if (ad.skipDelaySeconds > 0) {
@@ -3019,11 +3019,11 @@
       header.appendChild(controls);
 
       const mediaWrap = document.createElement("div");
-      mediaWrap.className = "ad-media-wrap";
+      mediaWrap.className = "promo-media-wrap";
       let mediaEl;
       if (ad.type === "video") {
         mediaEl = document.createElement("video");
-        mediaEl.className = "ad-media";
+        mediaEl.className = "promo-media";
         mediaEl.src = mediaSrc;
         if (posterSrc) mediaEl.poster = posterSrc;
         mediaEl.autoplay = true;
@@ -3032,7 +3032,7 @@
         mediaEl.controls = false;
       } else {
         mediaEl = document.createElement("img");
-        mediaEl.className = "ad-media";
+        mediaEl.className = "promo-media";
         mediaEl.src = mediaSrc;
         mediaEl.alt = safeBusiness;
         mediaEl.loading = "lazy";

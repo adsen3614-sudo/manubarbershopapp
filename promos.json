@@ -1,0 +1,29 @@
+{
+  "defaults": {
+    "intervalUnit": "hours",
+    "intervalValue": 4,
+    "durationSeconds": 10,
+    "skipDelaySeconds": 5,
+    "placement": "home-bottom"
+  },
+  "ads": [
+    {
+      "id": "promo-prueba-01",
+      "active": true,
+      "priority": 1,
+      "startDate": "2026-01-01T00:00:00Z",
+      "endDate": "2027-12-31T23:59:59Z",
+      "type": "video",
+      "mediaUrl": "promo-prueba-01.mp4",
+      "posterUrl": "",
+      "business": "ManuBarbershop Promo",
+      "ctaText": "Ver promoción",
+      "url": "https://manubarbershopapp.vercel.app/",
+      "placement": "home-bottom",
+      "intervalUnit": "minutes",
+      "intervalValue": 1,
+      "durationSeconds": 15,
+      "skipDelaySeconds": 5
+    }
+  ]
+}

@@ -2158,12 +2158,12 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   }
 }
 
-/* Publicidad remota estilo HolyTime (Fullscreen) */
-.ad-banner-slot[hidden] {
+/* Promoción remota estilo HolyTime (Fullscreen) */
+.promo-overlay-slot[hidden] {
   display: none !important;
 }
 
-.ad-banner-slot {
+.promo-overlay-slot {
   position: fixed;
   top: 0;
   left: 0;
@@ -2181,7 +2181,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   backdrop-filter: blur(10px);
 }
 
-.ad-card {
+.promo-card {
   position: relative;
   width: 100%;
   max-width: 440px;
@@ -2194,7 +2194,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
 }
 
-.ad-progress-track {
+.promo-progress-track {
   width: 100%;
   height: 4px;
   flex-shrink: 0;
@@ -2202,14 +2202,14 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   overflow: hidden;
 }
 
-.ad-progress-fill {
+.promo-progress-fill {
   width: 0%;
   height: 100%;
   background: #facc15;
   transition: width 0.25s linear;
 }
 
-.ad-header {
+.promo-header {
   position: relative;
   z-index: 2;
   display: flex;
@@ -2221,14 +2221,14 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   flex-shrink: 0;
 }
 
-.ad-meta {
+.promo-meta {
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
 }
 
-.ad-badge {
+.promo-badge {
   flex-shrink: 0;
   font-size: 0.66rem;
   font-weight: 800;
@@ -2240,7 +2240,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   border-radius: 999px;
 }
 
-.ad-business {
+.promo-business {
   font-size: 0.82rem;
   font-weight: 600;
   color: #f8fafc;
@@ -2249,21 +2249,21 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   text-overflow: ellipsis;
 }
 
-.ad-controls {
+.promo-controls {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
 }
 
-.ad-timer {
+.promo-timer {
   font-size: 0.78rem;
   font-weight: 700;
   color: #facc15;
   font-variant-numeric: tabular-nums;
 }
 
-.ad-sound-btn {
+.promo-sound-btn {
   width: 30px;
   height: 30px;
   border-radius: 999px;
@@ -2278,7 +2278,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   cursor: pointer;
 }
 
-.ad-close-btn {
+.promo-close-btn {
   width: 30px;
   height: 30px;
   border-radius: 999px;
@@ -2294,7 +2294,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   cursor: pointer;
 }
 
-.ad-close-btn:disabled {
+.promo-close-btn:disabled {
   opacity: 0.35;
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(255, 255, 255, 0.2);
@@ -2302,7 +2302,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   cursor: not-allowed;
 }
 
-.ad-media-wrap {
+.promo-media-wrap {
   width: 100%;
   max-height: 48vh;
   display: flex;
@@ -2312,7 +2312,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   background: #020617;
 }
 
-.ad-media {
+.promo-media {
   display: block;
   width: 100%;
   height: auto;
