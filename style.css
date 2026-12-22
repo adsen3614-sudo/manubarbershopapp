@@ -2165,12 +2165,17 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
 
 .ad-banner-slot {
   position: fixed;
-  inset: 0;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100dvh;
+  box-sizing: border-box;
   z-index: 9999;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px;
+  padding: 16px;
+  margin: 0;
   background: rgba(4, 7, 15, 0.96);
   backdrop-filter: blur(10px);
 }
@@ -2179,7 +2184,8 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   position: relative;
   width: 100%;
   max-width: 440px;
-  max-height: 92dvh;
+  max-height: 90dvh;
+  margin: auto;
   display: flex;
   flex-direction: column;
   border-radius: 16px;

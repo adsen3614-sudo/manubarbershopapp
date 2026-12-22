@@ -2977,7 +2977,7 @@
       meta.className = "ad-meta";
       const badge = document.createElement("span");
       badge.className = "ad-badge";
-      badge.textContent = "Pauta";
+      badge.textContent = "Publicidad pagada";
       const biz = document.createElement("span");
       biz.className = "ad-business";
       biz.textContent = safeBusiness;
