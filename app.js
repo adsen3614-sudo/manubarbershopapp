@@ -2879,6 +2879,9 @@
   async function initRemoteAds() {
     const slot = document.getElementById("ad-banner-slot");
     if (!slot) return;
+    if (slot.parentElement !== document.body) {
+      document.body.appendChild(slot);
+    }
 
     try {
       const res = await fetch(`ads.json?t=${Date.now()}`, { cache: "no-store" });
