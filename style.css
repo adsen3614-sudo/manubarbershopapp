@@ -958,15 +958,14 @@ body {
 .home-social-btn {
   flex: 1 1 0;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 8px 6px;
+  gap: 6px;
+  padding: 9px 8px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(245, 158, 11, 0.22);
   color: var(--text-primary);
   text-decoration: none;
   text-align: center;
@@ -974,30 +973,30 @@ body {
 }
 
 .home-social-btn:hover:not(.is-disabled) {
-  border-color: rgba(234, 88, 12, 0.55);
-  background: rgba(234, 88, 12, 0.1);
+  border-color: rgba(251, 191, 36, 0.6);
+  background: rgba(245, 158, 11, 0.12);
   transform: translateY(-1px);
 }
 
 .home-social-btn.is-disabled {
-  opacity: 0.5;
+  opacity: 0.48;
   cursor: default;
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.home-social-icon {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #fbbf24;
 }
 
 .home-social-net {
-  font-size: 0.72rem;
-  font-weight: 700;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   color: var(--text-primary);
   white-space: nowrap;
-}
-
-.home-social-handle {
-  max-width: 100%;
-  font-size: 0.66rem;
-  color: var(--text-secondary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .btn.loyalty-wheel-wa-btn[hidden],
@@ -2157,4 +2156,143 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
     padding: 6px 10px;
     font-size: 0.75rem;
   }
+}
+
+/* Publicidad remota estilo HolyTime */
+.ad-banner-slot[hidden] {
+  display: none !important;
+}
+
+.ad-banner-slot {
+  width: 100%;
+  margin-top: 14px;
+}
+
+.ad-card {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: rgba(15, 23, 42, 0.92);
+  border: 1px solid rgba(250, 204, 21, 0.24);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+}
+
+.ad-progress-track {
+  width: 100%;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.ad-progress-fill {
+  width: 0%;
+  height: 100%;
+  background: #facc15;
+  transition: width 0.25s linear;
+}
+
+.ad-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.ad-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ad-badge {
+  flex-shrink: 0;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #111827;
+  background: #facc15;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+
+.ad-business {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ad-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.ad-timer {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #facc15;
+  font-variant-numeric: tabular-nums;
+}
+
+.ad-close-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 0.75rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.ad-close-btn:disabled,
+.ad-close-btn[hidden] {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.ad-media-wrap {
+  width: 100%;
+  max-height: 180px;
+  overflow: hidden;
+  background: #070b14;
+}
+
+.ad-media {
+  display: block;
+  width: 100%;
+  max-height: 180px;
+  object-fit: cover;
+}
+
+.ad-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 8px 10px;
+}
+
+.ad-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-decoration: none;
 }

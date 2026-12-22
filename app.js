@@ -2826,6 +2826,7 @@
       renderReferrals();
       renderBarbers();
       initLoyaltyPromoModal();
+      initRemoteAds();
     } catch (err) {
       console.error("Error inicializando ManuBarbershop:", err);
     }
@@ -2833,6 +2834,269 @@
     setTimeout(() => {
       showScreen(els.screenHome);
     }, 1500);
+  }
+
+  // --- Sistema de publicidad remota estilo HolyTime ---
+  function resolveAdAssetUrl(rawUrl, type) {
+    try {
+      const value = String(rawUrl || "").trim();
+      if (!value) return "";
+      if (/^https?:\/\//i.test(value)) return value;
+      const baseOrigin = "https://manubarbershopapp.vercel.app/";
+      const clean = value.replace(/^\/+/, "");
+      if (clean.startsWith("assets/")) return baseOrigin + clean;
+      const folder = type === "video" ? "assets/video/" : "assets/ads/";
+      return baseOrigin + folder + clean;
+    } catch {
+      return "";
+    }
+  }
+
+  function sendAdEventToSheets(eventType, ad) {
+    try {
+      const endpoint = String(state.config?.payment?.endpointUrl || "").trim();
+      if (!endpoint) return;
+      const payload = {
+        action: eventType,
+        event: eventType,
+        adId: ad.id,
+        business: ad.business || "",
+        placement: ad.placement || "home-bottom",
+        timestamp: new Date().toISOString()
+      };
+      fetch(endpoint, {
+        method: "POST",
+        mode: "no-cors",
+        keepalive: true,
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(payload)
+      }).catch(() => {});
+    } catch {
+      // No bloqueante
+    }
+  }
+
+  async function initRemoteAds() {
+    const slot = document.getElementById("ad-banner-slot");
+    if (!slot) return;
+
+    try {
+      const res = await fetch(`ads.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) {
+        slot.hidden = true;
+        return;
+      }
+
+      const data = await res.json();
+      const defaults = data?.defaults || {};
+      const adsList = Array.isArray(data?.ads) ? data.ads : [];
+      const nowMs = Date.now();
+
+      const eligible = adsList
+        .map((raw) => {
+          const intervalUnit = raw.intervalUnit || defaults.intervalUnit || "hours";
+          const intervalValue = Number(raw.intervalValue ?? defaults.intervalValue ?? 4);
+          const durationSeconds = Math.max(1, Number(raw.durationSeconds ?? defaults.durationSeconds ?? 10));
+          const skipDelaySeconds = Math.max(0, Number(raw.skipDelaySeconds ?? defaults.skipDelaySeconds ?? 5));
+          return {
+            ...raw,
+            intervalUnit,
+            intervalValue,
+            durationSeconds,
+            skipDelaySeconds,
+            placement: raw.placement || defaults.placement || "home-bottom"
+          };
+        })
+        .filter((ad) => {
+          if (!ad || !ad.id || ad.active !== true) return false;
+          if (ad.startDate && nowMs < Date.parse(ad.startDate)) return false;
+          if (ad.endDate && nowMs > Date.parse(ad.endDate)) return false;
+
+          try {
+            const storageKey = `manu_ad_last_${ad.id}`;
+            const rawSaved = localStorage.getItem(storageKey);
+            if (rawSaved) {
+              const parsed = JSON.parse(rawSaved);
+              const lastShownAt = Number(parsed?.lastShownAt || 0);
+              const unitMs = ad.intervalUnit === "minutes" ? 60 * 1000 : 60 * 60 * 1000;
+              const waitMs = Math.max(0, ad.intervalValue) * unitMs;
+              if (lastShownAt && nowMs - lastShownAt < waitMs) {
+                return false;
+              }
+            }
+          } catch {
+            // Si localStorage falla, permitir mostrar
+          }
+          return true;
+        })
+        .sort((a, b) => Number(a.priority ?? 999) - Number(b.priority ?? 999));
+
+      const ad = eligible[0];
+      if (!ad) {
+        slot.hidden = true;
+        return;
+      }
+
+      const mediaSrc = resolveAdAssetUrl(ad.mediaUrl, ad.type);
+      if (!mediaSrc) {
+        slot.hidden = true;
+        return;
+      }
+
+      try {
+        localStorage.setItem(
+          `manu_ad_last_${ad.id}`,
+          JSON.stringify({ lastShownAt: nowMs })
+        );
+      } catch {
+        // Ignorar si localStorage no está disponible
+      }
+
+      const posterSrc = resolveAdAssetUrl(ad.posterUrl, "image");
+      const safeBusiness = String(ad.business || "Patrocinado");
+      const safeCta = String(ad.ctaText || "Ver más");
+      const safeUrl = String(ad.url || "#").trim() || "#";
+
+      slot.innerHTML = "";
+      const card = document.createElement("div");
+      card.className = "ad-card";
+
+      const progressTrack = document.createElement("div");
+      progressTrack.className = "ad-progress-track";
+      const progressFill = document.createElement("div");
+      progressFill.className = "ad-progress-fill";
+      progressTrack.appendChild(progressFill);
+
+      const header = document.createElement("div");
+      header.className = "ad-header";
+
+      const meta = document.createElement("div");
+      meta.className = "ad-meta";
+      const badge = document.createElement("span");
+      badge.className = "ad-badge";
+      badge.textContent = "Pauta";
+      const biz = document.createElement("span");
+      biz.className = "ad-business";
+      biz.textContent = safeBusiness;
+      meta.appendChild(badge);
+      meta.appendChild(biz);
+
+      const controls = document.createElement("div");
+      controls.className = "ad-controls";
+      const timerEl = document.createElement("span");
+      timerEl.className = "ad-timer";
+      timerEl.textContent = `${ad.durationSeconds}s`;
+
+      const closeBtn = document.createElement("button");
+      closeBtn.type = "button";
+      closeBtn.className = "ad-close-btn";
+      closeBtn.setAttribute("aria-label", "Cerrar publicidad");
+      closeBtn.textContent = "✕";
+      if (ad.skipDelaySeconds > 0) {
+        closeBtn.disabled = true;
+        closeBtn.hidden = true;
+      }
+
+      controls.appendChild(timerEl);
+      controls.appendChild(closeBtn);
+      header.appendChild(meta);
+      header.appendChild(controls);
+
+      const mediaWrap = document.createElement("div");
+      mediaWrap.className = "ad-media-wrap";
+      let mediaEl;
+      if (ad.type === "video") {
+        mediaEl = document.createElement("video");
+        mediaEl.className = "ad-media";
+        mediaEl.src = mediaSrc;
+        if (posterSrc) mediaEl.poster = posterSrc;
+        mediaEl.autoplay = true;
+        mediaEl.muted = true;
+        mediaEl.playsInline = true;
+        mediaEl.controls = false;
+      } else {
+        mediaEl = document.createElement("img");
+        mediaEl.className = "ad-media";
+        mediaEl.src = mediaSrc;
+        mediaEl.alt = safeBusiness;
+        mediaEl.loading = "lazy";
+      }
+      mediaWrap.appendChild(mediaEl);
+
+      const footer = document.createElement("div");
+      footer.className = "ad-footer";
+      const ctaLink = document.createElement("a");
+      ctaLink.className = "ad-cta";
+      ctaLink.href = safeUrl;
+      ctaLink.target = "_blank";
+      ctaLink.rel = "noopener noreferrer";
+      ctaLink.textContent = safeCta;
+      ctaLink.addEventListener("click", () => {
+        sendAdEventToSheets("ad_click", ad);
+      });
+      footer.appendChild(ctaLink);
+
+      card.appendChild(progressTrack);
+      card.appendChild(header);
+      card.appendChild(mediaWrap);
+      card.appendChild(footer);
+      slot.appendChild(card);
+      slot.hidden = false;
+
+      let elapsed = 0;
+      let impressionSent = false;
+      let closed = false;
+
+      const finishImpression = () => {
+        if (impressionSent) return;
+        impressionSent = true;
+        sendAdEventToSheets("ad_impression", ad);
+      };
+
+      const intervalId = setInterval(() => {
+        if (closed) {
+          clearInterval(intervalId);
+          return;
+        }
+        elapsed += 1;
+        const pct = Math.min(100, (elapsed / ad.durationSeconds) * 100);
+        progressFill.style.width = `${pct}%`;
+
+        const remaining = Math.max(0, ad.durationSeconds - elapsed);
+        timerEl.textContent = `${remaining}s`;
+
+        if (elapsed >= ad.skipDelaySeconds && closeBtn.disabled) {
+          closeBtn.disabled = false;
+          closeBtn.hidden = false;
+        }
+
+        if (elapsed >= ad.durationSeconds) {
+          clearInterval(intervalId);
+          finishImpression();
+        }
+      }, 1000);
+
+      if (ad.type === "video" && mediaEl) {
+        mediaEl.addEventListener("ended", () => {
+          progressFill.style.width = "100%";
+          timerEl.textContent = "0s";
+          closeBtn.disabled = false;
+          closeBtn.hidden = false;
+          finishImpression();
+        });
+      }
+
+      closeBtn.addEventListener("click", () => {
+        if (closeBtn.disabled) return;
+        closed = true;
+        clearInterval(intervalId);
+        slot.hidden = true;
+        slot.innerHTML = "";
+      });
+    } catch (err) {
+      console.warn("Error en sistema de publicidad:", err);
+      slot.hidden = true;
+    }
   }
 
   document.addEventListener("DOMContentLoaded", init);
