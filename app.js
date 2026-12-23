@@ -777,6 +777,7 @@
       ...booking,
       slot: slots[0],
       slots,
+      Capture_Verificado: booking.Capture_Verificado ?? "",
     };
 
     const saveAllLocal = () => {
@@ -1255,12 +1256,26 @@
     return Boolean(els.referralEnabled?.checked && hasPagoMovilCapture());
   }
 
+  function getSelectedExtras() {
+    const chips = document.querySelectorAll("#booking-extras-list .extra-chip.is-selected");
+    return Array.from(chips).map((chip) => ({
+      id: chip.dataset.extraId || "",
+      name: chip.dataset.extraName || chip.textContent.trim(),
+      price: Number(chip.dataset.extraPrice) || 0,
+    }));
+  }
+
+  function getExtrasTotalUsd() {
+    return getSelectedExtras().reduce((sum, item) => sum + item.price, 0);
+  }
+
   function getEffectiveServicePrice() {
     const unitPrice = Number(state.selectedService?.price || 0);
     const cuts = getCutsCount();
     let total = isLoyaltyFreeCutActive()
       ? Math.max(0, unitPrice * (cuts - 1))
       : unitPrice * cuts;
+    total += getExtrasTotalUsd();
     if (isReferralActive()) {
       total = Math.max(0, total - getReferralDiscountUsd());
     }
@@ -1534,6 +1549,13 @@
 
     if (cuts > 1 && companion) {
       lines.push(`• Acompañante(s): ${companion}`);
+    }
+
+    const selectedExtras = getSelectedExtras();
+    if (selectedExtras.length) {
+      lines.push(
+        `• Extras: ${selectedExtras.map((e) => `${e.name} (+$${e.price})`).join(", ")}`
+      );
     }
 
     const hasCapture = hasPagoMovilCapture();
@@ -2577,6 +2599,75 @@
         updatePromoEligibilityUi();
         renderLoyaltyCard(false);
         updateSummary();
+      });
+    }
+
+    const extrasListEl = document.getElementById("booking-extras-list");
+    if (extrasListEl) {
+      extrasListEl.addEventListener("click", (e) => {
+        const chip = e.target.closest(".extra-chip");
+        if (!chip) return;
+        chip.classList.toggle("is-selected");
+        updateSummary();
+      });
+    }
+
+    const btnAddCalendar = document.getElementById("btn-add-calendar");
+    if (btnAddCalendar) {
+      btnAddCalendar.addEventListener("click", () => {
+        const dateKey = state.selectedDay?.dateKey || "";
+        const slotStr = state.selectedSlot || "09:00";
+        const [y, m, d] = dateKey.split("-").map(Number);
+        const match = slotStr.match(/(\d{1,2}):(\d{2})/);
+        let hh = match ? Number(match[1]) : 9;
+        const mm = match ? Number(match[2]) : 0;
+        if (/PM/i.test(slotStr) && hh < 12) hh += 12;
+        if (/AM/i.test(slotStr) && hh === 12) hh = 0;
+
+        const pad = (n) => String(n).padStart(2, "0");
+        const start = y && m && d
+          ? `${y}${pad(m)}${pad(d)}T${pad(hh)}${pad(mm)}00`
+          : "";
+        const endDate = y && m && d
+          ? new Date(y, m - 1, d, hh, mm + (getTotalDurationMinutes() || 30))
+          : new Date();
+        const end = `${endDate.getFullYear()}${pad(endDate.getMonth() + 1)}${pad(endDate.getDate())}T${pad(endDate.getHours())}${pad(endDate.getMinutes())}00`;
+
+        const summary = `Cita ManuBarbershop - ${state.selectedService?.name || "Corte"}`;
+        const desc = `Barbero: ${state.selectedBarber?.name || "Manu"}`;
+        const ics = [
+          "BEGIN:VCALENDAR",
+          "VERSION:2.0",
+          "PRODID:-//ManuBarbershop//Reserva//ES",
+          "BEGIN:VEVENT",
+          `DTSTART:${start || end}`,
+          `DTEND:${end}`,
+          `SUMMARY:${summary}`,
+          `DESCRIPTION:${desc}`,
+          "END:VEVENT",
+          "END:VCALENDAR",
+        ].join("\r\n");
+
+        const blob = new Blob([ics], { type: "text/calendar;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "cita-manubarbershop.ics";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      });
+    }
+
+    const btnRescheduleWa = document.getElementById("btn-reschedule-wa");
+    if (btnRescheduleWa) {
+      btnRescheduleWa.addEventListener("click", () => {
+        const name = els.clientName?.value.trim() || "Cliente";
+        const day = state.selectedDay?.day || "";
+        const slot = state.selectedSlot || "";
+        const msg = `Hola ManuBarbershop, soy ${name}. Necesito reprogramar o avisar un retraso para mi cita del ${day} a las ${slot}.`;
+        openWhatsApp(getWhatsappNumber(), msg);
       });
     }
 

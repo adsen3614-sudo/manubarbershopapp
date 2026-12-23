@@ -293,6 +293,15 @@
             <label for="companion-name" class="form-label">Nombre(s) de acompañante / hijo (opcional)</label>
             <input id="companion-name" name="companionName" type="text" class="form-input" placeholder="Ej. Mateo (hijo)" />
           </div>
+          <div id="booking-extras-group" class="form-group booking-extras-group">
+            <label class="form-label">Extras / combos en un toque (opcional)</label>
+            <div id="booking-extras-list" class="booking-extras-list" role="group" aria-label="Extras opcionales">
+              <button type="button" class="extra-chip" data-extra-id="barba" data-extra-name="Perfilado de barba" data-extra-price="1">Perfilado de barba +$1</button>
+              <button type="button" class="extra-chip" data-extra-id="diseno" data-extra-name="Diseño" data-extra-price="1">Diseño +$1</button>
+              <button type="button" class="extra-chip" data-extra-id="facial" data-extra-name="Limpieza facial" data-extra-price="3">Limpieza facial +$3</button>
+              <button type="button" class="extra-chip" data-extra-id="ritual" data-extra-name="Ritual exprés" data-extra-price="2">Ritual exprés +$2</button>
+            </div>
+          </div>
           <div class="referral-box">
             <label class="referral-toggle" for="referral-enabled">
               <input id="referral-enabled" type="checkbox" />
@@ -330,6 +339,14 @@
 
           <div id="confirm-details" class="confirm-details">
             <!-- Detalles finales de la cita -->
+          </div>
+          <div class="confirm-quick-actions">
+            <button id="btn-add-calendar" type="button" class="btn-chip-action">
+              📅 Agregar a calendario
+            </button>
+            <button id="btn-reschedule-wa" type="button" class="btn-chip-action">
+              ⏰ Reprogramar / avisar retraso
+            </button>
           </div>
         </div>
 
