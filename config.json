@@ -302,9 +302,19 @@
                                "image":  "assets/works/trabajo-23.jpeg",
                                "title":  "Corte \u0026 Estilo #23",
                                "note":  "ManuBarbershop"
+                           },
+                           {
+                               "image":  "assets/works/trabajo-24.jpeg",
+                               "title":  "Corte \u0026 Estilo #24",
+                               "note":  "ManuBarbershop"
                            }
                        ],
     "cutStyles":  [
+                      {
+                          "image":  "assets/cuts/corte-nino-01.jpeg",
+                          "title":  "Corte Infantil Clásico con Raya",
+                          "note":  "ManuBarbershop"
+                      },
                       {
                           "image":  "assets/cuts/corte-01.webp",
                           "title":  "04db321a9dc624849d1bb64877adf8d3",
