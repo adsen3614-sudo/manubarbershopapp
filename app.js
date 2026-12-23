@@ -2182,6 +2182,8 @@
     if (els.btnStartBooking) els.btnStartBooking.click();
   }
 
+  let currentGalleryFilter = "all";
+
   function renderGallery(section = currentGallerySection) {
     if (!els.worksGrid || !els.worksEmpty) return;
     currentGallerySection = section === "cutStyles" ? "cutStyles" : "completedWorks";
@@ -2206,7 +2208,16 @@
 
     const rawList = isStyles ? state.config?.cutStyles : state.config?.completedWorks;
     const works = Array.isArray(rawList) ? rawList : [];
-    const validWorks = works.filter((w) => w && w.image);
+    const filterTerm = currentGalleryFilter === "all" ? "" : currentGalleryFilter.toLowerCase();
+    const validWorks = works.filter((w) => {
+      if (!w || !w.image) return false;
+      if (!filterTerm) return true;
+      const haystack = `${w.title || ""} ${w.note || ""} ${w.image || ""}`.toLowerCase();
+      if (filterTerm === "clásico") {
+        return haystack.includes("clasico") || haystack.includes("clásico") || haystack.includes("classic");
+      }
+      return haystack.includes(filterTerm);
+    });
     els.worksGrid.innerHTML = "";
 
     if (!validWorks.length) {
@@ -2671,6 +2682,58 @@
       });
     }
 
+    const galleryFilterBar = document.getElementById("gallery-filter-bar");
+    if (galleryFilterBar) {
+      galleryFilterBar.addEventListener("click", (e) => {
+        const chip = e.target.closest(".gallery-filter-chip");
+        if (!chip) return;
+        currentGalleryFilter = chip.dataset.filter || "all";
+        galleryFilterBar.querySelectorAll(".gallery-filter-chip").forEach((btn) => {
+          btn.classList.toggle("is-active", btn === chip);
+        });
+        renderGallery(currentGallerySection);
+      });
+    }
+
+    const pwaBanner = document.getElementById("pwa-install-banner");
+    const pwaText = document.getElementById("pwa-install-text");
+    const btnPwaInstall = document.getElementById("btn-pwa-install");
+    const btnPwaDismiss = document.getElementById("btn-pwa-dismiss");
+    const isStandalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      window.navigator.standalone === true;
+
+    if (pwaBanner && !isStandalone) {
+      let deferredInstallPrompt = null;
+      window.addEventListener("beforeinstallprompt", (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        if (btnPwaInstall) btnPwaInstall.hidden = false;
+        pwaBanner.hidden = false;
+      });
+
+      if (btnPwaInstall) {
+        btnPwaInstall.addEventListener("click", async () => {
+          if (!deferredInstallPrompt) return;
+          deferredInstallPrompt.prompt();
+          await deferredInstallPrompt.userChoice.catch(() => {});
+          deferredInstallPrompt = null;
+          pwaBanner.hidden = true;
+        });
+      }
+
+      if (/iPad|iPhone|iPod/.test(navigator.userAgent) && pwaText) {
+        pwaText.textContent = "📲 En iPhone: toca Compartir y luego 'Agregar a inicio'.";
+        pwaBanner.hidden = false;
+      }
+
+      if (btnPwaDismiss) {
+        btnPwaDismiss.addEventListener("click", () => {
+          pwaBanner.hidden = true;
+        });
+      }
+    }
+
     if (els.loyaltyModalClose && els.loyaltyPromoModal) {
       els.loyaltyModalClose.addEventListener("click", () => {
         els.loyaltyPromoModal.hidden = true;
@@ -2995,14 +3058,16 @@
 
   function sendAdEventToSheets(eventType, ad) {
     try {
+      if (eventType !== "ad_impression" && eventType !== "ad_click") return;
       const endpoint = String(state.config?.payment?.endpointUrl || "").trim();
       if (!endpoint) return;
       const payload = {
         action: eventType,
         event: eventType,
+        id: ad.id,
         adId: ad.id,
         business: ad.business || "",
-        placement: ad.placement || "home-bottom",
+        placement: ad.placement || "modal",
         timestamp: new Date().toISOString()
       };
       fetch(endpoint, {
@@ -3179,6 +3244,13 @@
         mediaEl.loading = "lazy";
       }
       mediaWrap.appendChild(mediaEl);
+      if (ad.url) {
+        mediaWrap.style.cursor = "pointer";
+        mediaWrap.addEventListener("click", () => {
+          sendAdEventToSheets("ad_click", ad);
+          window.open(ad.url, "_blank", "noopener,noreferrer");
+        });
+      }
 
       card.appendChild(progressTrack);
       card.appendChild(header);

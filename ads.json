@@ -4,7 +4,17 @@
     "intervalValue": 4,
     "durationSeconds": 10,
     "skipDelaySeconds": 5,
-    "placement": "home-bottom"
+    "placement": "modal"
+  },
+  "slots": {
+    "slot": {
+      "label": "Aliado fijo",
+      "placement": "slot"
+    },
+    "modal": {
+      "label": "Video / modal con espera",
+      "placement": "modal"
+    }
   },
   "ads": [
     {
@@ -19,7 +29,7 @@
       "business": "ManuBarbershop Promo",
       "ctaText": "Ver promoción",
       "url": "https://manubarbershopapp.vercel.app/",
-      "placement": "home-bottom",
+      "placement": "modal",
       "intervalUnit": "minutes",
       "intervalValue": 1,
       "durationSeconds": 15,

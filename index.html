@@ -148,6 +148,12 @@
         </a>
       </footer>
 
+      <div id="pwa-install-banner" class="pwa-install-banner" hidden>
+        <span id="pwa-install-text" class="pwa-install-text">📲 Instala ManuBarbershop en tu móvil para reservar más rápido.</span>
+        <button id="btn-pwa-install" type="button" class="btn-chip-action pwa-install-btn" hidden>Instalar</button>
+        <button id="btn-pwa-dismiss" type="button" class="pwa-install-close" aria-label="Cerrar aviso">✕</button>
+      </div>
+
       <section id="promo-overlay-slot" class="promo-overlay-slot" aria-label="Aviso promocional" hidden></section>
     </section>
 
@@ -487,6 +493,13 @@
       <div class="works-tabs" role="tablist" aria-label="Secciones de galería">
         <button id="works-tab-works" type="button" class="works-tab-btn is-active" role="tab" aria-selected="true">Trabajos realizados</button>
         <button id="works-tab-styles" type="button" class="works-tab-btn" role="tab" aria-selected="false">Tipos de cortes</button>
+      </div>
+      <div id="gallery-filter-bar" class="gallery-filter-bar" role="group" aria-label="Filtros rápidos">
+        <button type="button" class="gallery-filter-chip is-active" data-filter="all">Todos</button>
+        <button type="button" class="gallery-filter-chip" data-filter="skin fade">Skin fade</button>
+        <button type="button" class="gallery-filter-chip" data-filter="burst fade">Burst fade</button>
+        <button type="button" class="gallery-filter-chip" data-filter="clásico">Clásico</button>
+        <button type="button" class="gallery-filter-chip" data-filter="barba">Barba</button>
       </div>
       <div id="works-grid" class="works-grid"></div>
       <p id="works-empty" class="works-empty" hidden>
