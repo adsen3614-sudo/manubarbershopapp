@@ -1566,9 +1566,6 @@
       lines.push(`• Foto de referencia (${getGallerySectionLabel(selectedCutStyle.section)}): ${selectedCutStyle.publicUrl}`);
     }
 
-    const hasCapture = Boolean(
-      paymentState.captureFile || paymentState.captureCompressed || paymentState.captureUrl
-    );
     if (hasCapture) {
       const usdAmount = getPagoMovilEffectiveUsd();
       const bsText = formatBs(usdAmount) || "—";
