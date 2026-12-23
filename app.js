@@ -1520,7 +1520,7 @@
     }
   }
 
-  function buildBookingMessage() {
+  function buildBookingMessage(captureAttachedInShare = true) {
     const name = els.clientName.value.trim();
     const phone = els.clientPhone.value.trim();
     const companion = els.companionName?.value.trim() || "";
@@ -1604,8 +1604,10 @@
       }
       if (paymentState.captureUrl) {
         lines.push(`• Capture: ${paymentState.captureUrl}`);
-      } else {
+      } else if (captureAttachedInShare) {
         lines.push("• Capture: Adjunto en este chat.");
+      } else {
+        lines.push("• Capture: Pendiente por enviar en este chat (adjuntar manual).");
       }
     } else {
       lines.push("• Estado de pago: No ha pagado");
@@ -2797,22 +2799,35 @@
         }
       }
 
-      const msg = buildBookingMessage();
       if (
-        els.pagoMovilShareNative?.checked &&
         paymentState.captureFile &&
         typeof navigator.share === "function" &&
         navigator.canShare?.({ files: [paymentState.captureFile] })
       ) {
         try {
-          await navigator.share({ text: msg, files: [paymentState.captureFile] });
+          const shareMsg = buildBookingMessage(true);
+          await navigator.share({ text: shareMsg, files: [paymentState.captureFile] });
           return;
         } catch (err) {
           console.warn("navigator.share falló o fue cancelado, usando wa.me:", err);
         }
       }
 
-      openWhatsApp(getWhatsappNumber(), msg);
+      const fallbackMsg = buildBookingMessage(false);
+      if (hasPagoMovilCapture() && !paymentState.captureUrl) {
+        let notice = document.getElementById("pago-movil-manual-notice");
+        if (!notice && els.pagoMovilCapturePreview?.parentElement) {
+          notice = document.createElement("p");
+          notice.id = "pago-movil-manual-notice";
+          notice.className = "promo-eligibility-msg";
+          els.pagoMovilCapturePreview.parentElement.appendChild(notice);
+        }
+        if (notice) {
+          notice.textContent = "⚠️ Pega o adjunta manualmente el capture en WhatsApp antes de confirmar tus promos.";
+          notice.hidden = false;
+        }
+      }
+      openWhatsApp(getWhatsappNumber(), fallbackMsg);
     });
 
     if (els.btnCopyReminder) {
