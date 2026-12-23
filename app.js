@@ -111,6 +111,7 @@
     companionNameGroup: document.getElementById("companion-name-group"),
     companionName: document.getElementById("companion-name"),
     referralEnabled: document.getElementById("referral-enabled"),
+    promoEligibilityMsg: document.getElementById("promo-eligibility-msg"),
     referralDiscountBadge: document.getElementById("referral-discount-badge"),
     referralNameGroup: document.getElementById("referral-name-group"),
     referralName: document.getElementById("referral-name"),
@@ -1224,8 +1225,34 @@
     return Number.isFinite(raw) && raw >= 0 ? raw : 1;
   }
 
+  function hasPagoMovilCapture() {
+    return Boolean(
+      paymentState.captureFile || paymentState.captureCompressed || paymentState.captureUrl
+    );
+  }
+
+  function updatePromoEligibilityUi() {
+    const hasCapture = hasPagoMovilCapture();
+    if (els.promoEligibilityMsg) {
+      els.promoEligibilityMsg.textContent = hasCapture
+        ? "Capture adjunto: promos habilitadas (sujetas a verificación del comprobante)."
+        : "Sin capture de Pago Móvil no aplican promos (ruleta ni referidos).";
+      els.promoEligibilityMsg.classList.toggle("is-eligible", hasCapture);
+    }
+    if (els.referralEnabled) {
+      els.referralEnabled.disabled = !hasCapture;
+      if (!hasCapture && els.referralEnabled.checked) {
+        els.referralEnabled.checked = false;
+        if (els.referralNameGroup) els.referralNameGroup.hidden = true;
+      }
+    }
+    if (els.btnSpinWheel) {
+      els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun) || !hasCapture;
+    }
+  }
+
   function isReferralActive() {
-    return Boolean(els.referralEnabled?.checked);
+    return Boolean(els.referralEnabled?.checked && hasPagoMovilCapture());
   }
 
   function getEffectiveServicePrice() {
@@ -1285,7 +1312,9 @@
       }
       if (showWheel) {
         drawLoyaltyWheel();
-        if (els.btnSpinWheel) els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun);
+        if (els.btnSpinWheel) {
+          els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun) || !hasPagoMovilCapture();
+        }
       }
     }
   }
@@ -1505,7 +1534,9 @@
       lines.push(`• Acompañante(s): ${companion}`);
     }
 
-    if (isLoyaltyFreeCutActive()) {
+    const hasCapture = hasPagoMovilCapture();
+
+    if (hasCapture && isLoyaltyFreeCutActive()) {
       lines.push("🎁 ¡Aplica 5to corte GRATIS (Tarjeta VIP)!");
     } else if (getLoyaltyPromoConfig().enabled && state.loyalty?.loaded) {
       const req = getLoyaltyPromoConfig().requiredCuts;
@@ -1513,10 +1544,16 @@
     }
 
     const referralName = els.referralName?.value.trim() || "";
-    if (isReferralActive()) {
+    if (hasCapture && isReferralActive()) {
       lines.push(
         `🤝 Descuento referido: -$${getReferralDiscountUsd().toFixed(2)} USD (Recomendado por: ${referralName})`
       );
+    }
+
+    if (hasCapture) {
+      lines.push("• Promociones (ruleta / referidos): Habilitadas (sujetas a verificación del comprobante).");
+    } else {
+      lines.push("• Promociones (ruleta / referidos): NO aplican por falta de capture de Pago Móvil.");
     }
 
     if (notes) {
@@ -2511,6 +2548,9 @@
               navigator.canShare({ files: [file] });
             els.pagoMovilNativeShareWrap.hidden = !canNativeShare;
           }
+          updatePromoEligibilityUi();
+          renderLoyaltyCard(false);
+          updateSummary();
         } catch (err) {
           console.warn("Error al procesar capture:", err);
         }
@@ -2527,6 +2567,17 @@
         if (els.pagoMovilCapturePreview) els.pagoMovilCapturePreview.hidden = true;
         if (els.pagoMovilNativeShareWrap) els.pagoMovilNativeShareWrap.hidden = true;
         if (els.pagoMovilShareNative) els.pagoMovilShareNative.checked = false;
+        if (els.referralEnabled) els.referralEnabled.checked = false;
+        if (els.referralNameGroup) els.referralNameGroup.hidden = true;
+        if (state.loyalty) {
+          state.loyalty.wheelSpun = false;
+          state.loyalty.wonFreeCut = false;
+        }
+        if (els.loyaltyWheelResult) els.loyaltyWheelResult.hidden = true;
+        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
+        updatePromoEligibilityUi();
+        renderLoyaltyCard(false);
+        updateSummary();
       });
     }
 

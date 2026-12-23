@@ -2194,6 +2194,29 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
 }
 
+.promo-eligibility-msg {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #fbbf24;
+}
+
+.promo-eligibility-msg.is-eligible {
+  color: #4ade80;
+}
+
+.home-promo-notice {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.12);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+  color: #fde68a;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  text-align: left;
+}
+
 .promo-progress-track {
   width: 100%;
   height: 4px;
