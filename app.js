@@ -3049,6 +3049,9 @@
       let elapsed = 0;
       let impressionSent = false;
       let closed = false;
+      let rafId = 0;
+      let lastRemaining = ad.durationSeconds;
+      const startTime = performance.now();
 
       const finishImpression = () => {
         if (impressionSent) return;
@@ -3056,17 +3059,25 @@
         sendAdEventToSheets("ad_impression", ad);
       };
 
-      const intervalId = setInterval(() => {
-        if (closed) {
-          clearInterval(intervalId);
-          return;
-        }
-        elapsed += 1;
-        const pct = Math.min(100, (elapsed / ad.durationSeconds) * 100);
-        progressFill.style.width = `${pct}%`;
+      const updateProgress = (now) => {
+        if (closed) return;
 
-        const remaining = Math.max(0, ad.durationSeconds - elapsed);
-        timerEl.textContent = `${remaining}s`;
+        if (ad.type === "video" && mediaEl) {
+          if (!mediaEl.paused && !mediaEl.ended && mediaEl.readyState >= 2) {
+            elapsed = Math.max(elapsed, mediaEl.currentTime);
+          }
+        } else {
+          elapsed = (now - startTime) / 1000;
+        }
+
+        const progress = Math.min(1, Math.max(0, elapsed / ad.durationSeconds));
+        progressFill.style.transform = `scaleX(${progress})`;
+
+        const remaining = Math.max(0, Math.ceil(ad.durationSeconds - elapsed));
+        if (remaining !== lastRemaining) {
+          lastRemaining = remaining;
+          timerEl.textContent = `${remaining}s`;
+        }
 
         if (elapsed >= ad.skipDelaySeconds && closeBtn.disabled) {
           closeBtn.disabled = false;
@@ -3074,10 +3085,16 @@
         }
 
         if (elapsed >= ad.durationSeconds) {
-          clearInterval(intervalId);
+          progressFill.style.transform = "scaleX(1)";
+          timerEl.textContent = "0s";
           finishImpression();
+          return;
         }
-      }, 1000);
+
+        rafId = requestAnimationFrame(updateProgress);
+      };
+
+      rafId = requestAnimationFrame(updateProgress);
 
       if (ad.type === "video" && mediaEl) {
         if (soundBtn) {
@@ -3090,7 +3107,8 @@
           });
         }
         mediaEl.addEventListener("ended", () => {
-          progressFill.style.width = "100%";
+          cancelAnimationFrame(rafId);
+          progressFill.style.transform = "scaleX(1)";
           timerEl.textContent = "0s";
           closeBtn.disabled = false;
           closeBtn.hidden = false;
@@ -3101,7 +3119,7 @@
       closeBtn.addEventListener("click", () => {
         if (closeBtn.disabled) return;
         closed = true;
-        clearInterval(intervalId);
+        cancelAnimationFrame(rafId);
         slot.hidden = true;
         slot.innerHTML = "";
         document.body.style.overflow = "";
