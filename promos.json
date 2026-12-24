@@ -1,7 +1,7 @@
 {
   "defaults": {
     "intervalUnit": "hours",
-    "intervalValue": 4,
+    "intervalValue": 0,
     "durationSeconds": 10,
     "skipDelaySeconds": 5,
     "placement": "home-bottom"
