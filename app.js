@@ -1219,7 +1219,13 @@
   }
 
   async function spinLoyaltyWheel() {
-    if (state.loyalty?.wheelSpun || !state.loyalty?.isFreeCut) return;
+    const phone = state.loyalty?.phone || normalizeVePhone(els.clientPhone?.value || "");
+    const canSpin = Boolean(state.loyalty?.isFreeCut) || isVipSpinPending(phone);
+    if (state.loyalty?.wheelSpun || getVipPrizePending(phone) || !canSpin) return;
+    if (state.loyalty) {
+      state.loyalty.isFreeCut = true;
+      state.loyalty.phone = phone;
+    }
     const slices = getWheelSlices();
     const targetIndex = Math.floor(Math.random() * slices.length);
     const chosen = slices[targetIndex];
