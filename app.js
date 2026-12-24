@@ -1153,6 +1153,39 @@
 
   let wheelRotationDeg = 0;
 
+  const VIP_SPIN_STORAGE_KEY = "manubarbershop_vip_spin_pending_v1";
+
+  function loadVipSpinMap() {
+    try {
+      const raw = localStorage.getItem(VIP_SPIN_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function isVipSpinPending(phone) {
+    const normalized = normalizeVePhone(phone);
+    if (normalized.length !== 11) return false;
+    return Boolean(loadVipSpinMap()[normalized]);
+  }
+
+  function setVipSpinPending(phone, pending) {
+    const normalized = normalizeVePhone(phone);
+    if (normalized.length !== 11) return;
+    try {
+      const map = loadVipSpinMap();
+      if (pending) {
+        map[normalized] = true;
+      } else {
+        delete map[normalized];
+      }
+      localStorage.setItem(VIP_SPIN_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
   async function spinLoyaltyWheel() {
     if (state.loyalty?.wheelSpun || !state.loyalty?.isFreeCut) return;
     const slices = getWheelSlices();
@@ -1190,6 +1223,7 @@
     }
 
     setTimeout(() => {
+      setVipSpinPending(state.loyalty?.phone, false);
       if (chosen.id === "free") {
         state.loyalty.wonFreeCut = true;
         state.loyalty.cutsCount = 0;
@@ -1294,8 +1328,12 @@
 
     els.loyaltyCardBox.hidden = false;
     const req = promo.requiredCuts;
-    const cuts = Math.min(Number(state.loyalty.cutsCount) || 0, req);
-    const isFree = Boolean(state.loyalty.isFreeCut);
+    const pendingSpin = isVipSpinPending(normalized);
+    const cuts = pendingSpin ? req : Math.min(Number(state.loyalty.cutsCount) || 0, req);
+    const isFree = Boolean(state.loyalty.isFreeCut) || pendingSpin;
+    if (cuts >= req && hasPagoMovilCapture() && !state.loyalty?.wheelSpun) {
+      setVipSpinPending(normalized, true);
+    }
 
     if (loading) {
       els.loyaltyCardStatus.textContent = "Consultando...";
@@ -1322,7 +1360,7 @@
     els.loyaltyStampsGrid.innerHTML = stamps.join("");
 
     if (els.loyaltyWheelBox) {
-      const showWheel = !loading && hasPagoMovilCapture() && (isFree || state.loyalty?.wheelSpun);
+      const showWheel = !loading && hasPagoMovilCapture() && (isFree || pendingSpin || state.loyalty?.wheelSpun);
       els.loyaltyWheelBox.hidden = !showWheel;
       if (els.btnWheelWhatsapp) {
         els.btnWheelWhatsapp.hidden = !Boolean(state.loyalty?.wonFreeCut);
@@ -1355,12 +1393,16 @@
       const res = await fetch(url, { cache: "no-store" });
       const data = await res.json();
       if (data && data.ok) {
+        const remoteCuts = Number(data.cutsCount) || 0;
+        const remoteIsFree = Boolean(data.isFreeCut);
+        const hadPending = isVipSpinPending(normalized) || (state.loyalty?.phone === normalized && state.loyalty?.cutsCount >= promo.requiredCuts);
+        const keepPending = hadPending && remoteCuts === 0 && !remoteIsFree;
         state.loyalty = {
-          cutsCount: Number(data.cutsCount) || 0,
+          cutsCount: keepPending ? promo.requiredCuts : remoteCuts,
           freeCutsEarned: Number(data.freeCutsEarned) || 0,
-          isFreeCut: Boolean(data.isFreeCut),
-          wonFreeCut: false,
-          wheelSpun: false,
+          isFreeCut: keepPending ? true : remoteIsFree,
+          wonFreeCut: state.loyalty?.phone === normalized ? Boolean(state.loyalty?.wonFreeCut) : false,
+          wheelSpun: state.loyalty?.phone === normalized ? Boolean(state.loyalty?.wheelSpun) : false,
           loaded: true,
           phone: normalized,
         };
