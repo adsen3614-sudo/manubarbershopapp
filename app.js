@@ -1262,13 +1262,13 @@
 
     setTimeout(() => {
       setVipSpinPending(state.loyalty?.phone, false);
-      setVipPrizePending(state.loyalty?.phone, {
-        prize: chosen.id,
-        label: chosen.label,
-        date: new Date().toISOString(),
-        status: "pendiente_canje",
-      });
       if (chosen.id === "free") {
+        setVipPrizePending(state.loyalty?.phone, {
+          prize: chosen.id,
+          label: chosen.label,
+          date: new Date().toISOString(),
+          status: "pendiente_canje",
+        });
         state.loyalty.wonFreeCut = true;
         state.loyalty.isFreeCut = true;
         if (els.loyaltyWheelResult) {
@@ -1277,18 +1277,23 @@
         }
         if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = false;
       } else if (chosen.id === "plus3") {
+        setVipPrizePending(state.loyalty?.phone, null);
         state.loyalty.cutsCount = Math.min(3, promo.requiredCuts);
         state.loyalty.isFreeCut = false;
+        state.loyalty.wheelSpun = false;
         if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
         if (els.loyaltyWheelResult) {
           els.loyaltyWheelResult.textContent = "⭐ ¡Genial! Sumaste 3 cortes para tu próximo premio.";
           els.loyaltyWheelResult.hidden = false;
         }
       } else {
-        state.loyalty.isFreeCut = true;
+        setVipPrizePending(state.loyalty?.phone, null);
+        state.loyalty.cutsCount = 0;
+        state.loyalty.isFreeCut = false;
+        state.loyalty.wheelSpun = false;
         if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
         if (els.loyaltyWheelResult) {
-          els.loyaltyWheelResult.textContent = "Resultado registrado (pendiente de canje / verificación).";
+          els.loyaltyWheelResult.textContent = "Sigue intentando en tu próxima visita. ¡Tu ciclo se reinició a 0/4!";
           els.loyaltyWheelResult.hidden = false;
         }
       }
@@ -1405,10 +1410,6 @@
       els.loyaltyWheelBox.hidden = !showWheel;
       if (els.btnWheelWhatsapp) {
         els.btnWheelWhatsapp.hidden = !(Boolean(state.loyalty?.wonFreeCut) || pendingPrize?.prize === "free");
-      }
-      const btnVipRedeem = document.getElementById("btn-vip-redeem-reset");
-      if (btnVipRedeem) {
-        btnVipRedeem.hidden = !(Boolean(pendingPrize) || state.loyalty?.wheelSpun || state.loyalty?.wonFreeCut);
       }
       if (showWheel) {
         drawLoyaltyWheel();
@@ -2768,6 +2769,20 @@
         const slot = state.selectedSlot || "";
         const msg = `Hola ManuBarbershop, soy ${name}. Necesito reprogramar o avisar un retraso para mi cita del ${day} a las ${slot}.`;
         openWhatsApp(getWhatsappNumber(), msg);
+
+        const normalizedPhone = normalizeVePhone(phone);
+        setVipSpinPending(normalizedPhone, false);
+        setVipPrizePending(normalizedPhone, null);
+        if (state.loyalty) {
+          state.loyalty.cutsCount = 0;
+          state.loyalty.isFreeCut = false;
+          state.loyalty.wonFreeCut = false;
+          state.loyalty.wheelSpun = false;
+        }
+        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
+        if (els.loyaltyWheelResult) els.loyaltyWheelResult.hidden = true;
+        renderLoyaltyCard(false);
+        updateSummary();
       });
     }
 
@@ -2823,32 +2838,6 @@
       }
     }
 
-    const btnVipRedeem = document.getElementById("btn-vip-redeem-reset");
-    if (btnVipRedeem) {
-      btnVipRedeem.addEventListener("click", () => {
-        const expectedPin = String(state.config?.loyaltyPromo?.barberPin || "1234");
-        const entered = window.prompt("Ingresa el PIN de barbero para marcar el premio como canjeado y reiniciar a 0/4:");
-        if (entered === null) return;
-        if (entered.trim() !== expectedPin) {
-          window.alert("PIN incorrecto.");
-          return;
-        }
-        const phone = state.loyalty?.phone || normalizeVePhone(els.clientPhone?.value || "");
-        setVipSpinPending(phone, false);
-        setVipPrizePending(phone, null);
-        if (state.loyalty) {
-          state.loyalty.cutsCount = 0;
-          state.loyalty.isFreeCut = false;
-          state.loyalty.wonFreeCut = false;
-          state.loyalty.wheelSpun = false;
-        }
-        if (els.loyaltyWheelResult) els.loyaltyWheelResult.hidden = true;
-        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
-        renderLoyaltyCard(false);
-        updateSummary();
-      });
-    }
-
     if (els.loyaltyModalClose && els.loyaltyPromoModal) {
       els.loyaltyModalClose.addEventListener("click", () => {
         els.loyaltyPromoModal.hidden = true;
@@ -2894,6 +2883,20 @@
           ...(phone ? [`• Teléfono: ${phone}`] : []),
         ].join("\n");
         openWhatsApp(getWhatsappNumber(), msg);
+
+        const normalizedPhone = normalizeVePhone(phone);
+        setVipSpinPending(normalizedPhone, false);
+        setVipPrizePending(normalizedPhone, null);
+        if (state.loyalty) {
+          state.loyalty.cutsCount = 0;
+          state.loyalty.isFreeCut = false;
+          state.loyalty.wonFreeCut = false;
+          state.loyalty.wheelSpun = false;
+        }
+        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
+        if (els.loyaltyWheelResult) els.loyaltyWheelResult.hidden = true;
+        renderLoyaltyCard(false);
+        updateSummary();
       });
     }
 
