@@ -18,8 +18,8 @@
   },
   "ads": [
     {
-      "id": "promo-prueba-01",
-      "active": false,
+      "id": "Screenshot_20261223-225819_1.png,
+      "active": true,
       "priority": 1,
       "startDate": "2026-01-01T00:00:00Z",
       "endDate": "2027-12-31T23:59:59Z",
