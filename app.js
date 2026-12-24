@@ -1154,6 +1154,38 @@
   let wheelRotationDeg = 0;
 
   const VIP_SPIN_STORAGE_KEY = "manubarbershop_vip_spin_pending_v1";
+  const VIP_PRIZE_STORAGE_KEY = "manubarbershop_vip_prize_pending_v1";
+
+  function loadVipPrizeMap() {
+    try {
+      const raw = localStorage.getItem(VIP_PRIZE_STORAGE_KEY);
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  }
+
+  function getVipPrizePending(phone) {
+    const normalized = normalizeVePhone(phone);
+    if (normalized.length !== 11) return null;
+    return loadVipPrizeMap()[normalized] || null;
+  }
+
+  function setVipPrizePending(phone, prizeObj) {
+    const normalized = normalizeVePhone(phone);
+    if (normalized.length !== 11) return;
+    try {
+      const map = loadVipPrizeMap();
+      if (prizeObj) {
+        map[normalized] = prizeObj;
+      } else {
+        delete map[normalized];
+      }
+      localStorage.setItem(VIP_PRIZE_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   function loadVipSpinMap() {
     try {
@@ -1224,12 +1256,17 @@
 
     setTimeout(() => {
       setVipSpinPending(state.loyalty?.phone, false);
+      setVipPrizePending(state.loyalty?.phone, {
+        prize: chosen.id,
+        label: chosen.label,
+        date: new Date().toISOString(),
+        status: "pendiente_canje",
+      });
       if (chosen.id === "free") {
         state.loyalty.wonFreeCut = true;
-        state.loyalty.cutsCount = 0;
-        state.loyalty.isFreeCut = false;
+        state.loyalty.isFreeCut = true;
         if (els.loyaltyWheelResult) {
-          els.loyaltyWheelResult.textContent = "🎉 ¡Felicidades! Ganaste un Corte gratis en ManuBarbershop.";
+          els.loyaltyWheelResult.textContent = "🎉 ¡Felicidades! Ganaste un Corte gratis (Sujeto a verificación del pago).";
           els.loyaltyWheelResult.hidden = false;
         }
         if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = false;
@@ -1242,11 +1279,10 @@
           els.loyaltyWheelResult.hidden = false;
         }
       } else {
-        state.loyalty.cutsCount = 0;
-        state.loyalty.isFreeCut = false;
+        state.loyalty.isFreeCut = true;
         if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
         if (els.loyaltyWheelResult) {
-          els.loyaltyWheelResult.textContent = "Sigue intentando en tu próxima visita. ¡Tu ciclo se reinició!";
+          els.loyaltyWheelResult.textContent = "Resultado registrado (pendiente de canje / verificación).";
           els.loyaltyWheelResult.hidden = false;
         }
       }
@@ -1282,7 +1318,7 @@
       }
     }
     if (els.btnSpinWheel) {
-      els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun) || !hasCapture;
+      els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun);
     }
   }
 
@@ -1329,20 +1365,19 @@
     els.loyaltyCardBox.hidden = false;
     const req = promo.requiredCuts;
     const pendingSpin = isVipSpinPending(normalized);
-    const cuts = pendingSpin ? req : Math.min(Number(state.loyalty.cutsCount) || 0, req);
-    const isFree = Boolean(state.loyalty.isFreeCut) || pendingSpin;
-    if (cuts >= req && hasPagoMovilCapture() && !state.loyalty?.wheelSpun) {
+    const pendingPrize = getVipPrizePending(normalized);
+    const cuts = (pendingSpin || pendingPrize) ? req : Math.min(Number(state.loyalty.cutsCount) || 0, req);
+    const isFree = Boolean(state.loyalty.isFreeCut) || pendingSpin || Boolean(pendingPrize);
+    if (cuts >= req && !state.loyalty?.wheelSpun && !pendingPrize) {
       setVipSpinPending(normalized, true);
     }
 
     if (loading) {
       els.loyaltyCardStatus.textContent = "Consultando...";
-    } else if (state.loyalty?.wonFreeCut) {
-      els.loyaltyCardStatus.textContent = "🎉 ¡Corte gratis ganado!";
+    } else if (state.loyalty?.wonFreeCut || pendingPrize?.prize === "free") {
+      els.loyaltyCardStatus.textContent = "🎉 ¡Corte gratis ganado! (Sujeto a verificación del pago)";
     } else if (isFree) {
-      els.loyaltyCardStatus.textContent = hasPagoMovilCapture()
-        ? "¡Ruleta VIP desbloqueada!"
-        : "¡Ruleta VIP! (Adjunta capture para activar)";
+      els.loyaltyCardStatus.textContent = "¡Ruleta VIP desbloqueada! (Sujeto a verificación del pago)";
     } else {
       els.loyaltyCardStatus.textContent = `${cuts} de ${req} cortes`;
     }
@@ -1360,15 +1395,19 @@
     els.loyaltyStampsGrid.innerHTML = stamps.join("");
 
     if (els.loyaltyWheelBox) {
-      const showWheel = !loading && hasPagoMovilCapture() && (isFree || pendingSpin || state.loyalty?.wheelSpun);
+      const showWheel = !loading && (isFree || pendingSpin || Boolean(pendingPrize) || state.loyalty?.wheelSpun);
       els.loyaltyWheelBox.hidden = !showWheel;
       if (els.btnWheelWhatsapp) {
-        els.btnWheelWhatsapp.hidden = !Boolean(state.loyalty?.wonFreeCut);
+        els.btnWheelWhatsapp.hidden = !(Boolean(state.loyalty?.wonFreeCut) || pendingPrize?.prize === "free");
+      }
+      const btnVipRedeem = document.getElementById("btn-vip-redeem-reset");
+      if (btnVipRedeem) {
+        btnVipRedeem.hidden = !(Boolean(pendingPrize) || state.loyalty?.wheelSpun || state.loyalty?.wonFreeCut);
       }
       if (showWheel) {
         drawLoyaltyWheel();
         if (els.btnSpinWheel) {
-          els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun) || !hasPagoMovilCapture();
+          els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun) || Boolean(pendingPrize);
         }
       }
     }
@@ -2776,6 +2815,32 @@
           pwaBanner.hidden = true;
         });
       }
+    }
+
+    const btnVipRedeem = document.getElementById("btn-vip-redeem-reset");
+    if (btnVipRedeem) {
+      btnVipRedeem.addEventListener("click", () => {
+        const expectedPin = String(state.config?.loyaltyPromo?.barberPin || "1234");
+        const entered = window.prompt("Ingresa el PIN de barbero para marcar el premio como canjeado y reiniciar a 0/4:");
+        if (entered === null) return;
+        if (entered.trim() !== expectedPin) {
+          window.alert("PIN incorrecto.");
+          return;
+        }
+        const phone = state.loyalty?.phone || normalizeVePhone(els.clientPhone?.value || "");
+        setVipSpinPending(phone, false);
+        setVipPrizePending(phone, null);
+        if (state.loyalty) {
+          state.loyalty.cutsCount = 0;
+          state.loyalty.isFreeCut = false;
+          state.loyalty.wonFreeCut = false;
+          state.loyalty.wheelSpun = false;
+        }
+        if (els.loyaltyWheelResult) els.loyaltyWheelResult.hidden = true;
+        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
+        renderLoyaltyCard(false);
+        updateSummary();
+      });
     }
 
     if (els.loyaltyModalClose && els.loyaltyPromoModal) {
