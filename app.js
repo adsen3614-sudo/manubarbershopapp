@@ -3560,10 +3560,11 @@
 
         const info = document.createElement("div");
         info.style.cssText = "font-size: 0.85rem; line-height: 1.4;";
+        const displayName = b.clientName || b.name || b.nombre || b.cliente || "Cliente";
         info.innerHTML = `
           <div style="font-weight:700; color:#fbbf24;">${escapeHtml(b.day || "")} • ${escapeHtml(b.slot || "")}</div>
-          <div><strong>${escapeHtml(b.clientName || "Cliente")}</strong></div>
-          <div style="opacity:0.8;">${escapeHtml(b.clientPhone || "Sin teléfono")}</div>
+          <div><strong>${escapeHtml(displayName)}</strong></div>
+          <div style="opacity:0.8;">${escapeHtml(b.clientPhone || b.phone || b.telefono || "Sin teléfono")}</div>
           ${b.serviceId ? `<div style="opacity:0.7; font-size:0.78rem;">${escapeHtml(b.serviceId)}</div>` : ""}
         `;
 
@@ -3752,19 +3753,19 @@
     }
 
     const days = getAvailableDays().filter((d) => d.enabled !== false);
-    daySelect.innerHTML = "";
-    days.forEach((d) => {
-      const opt = document.createElement("option");
-      opt.value = d.day;
-      opt.textContent = d.label ? `${d.label} (${d.day})` : d.day;
-      if (d.day === oldDay) opt.selected = true;
-      daySelect.appendChild(opt);
-    });
+    const todayStr = getCaracasNowInfo().dateStr || new Date().toISOString().slice(0, 10);
+    daySelect.min = todayStr;
+    daySelect.value = /^\d{4}-\d{2}-\d{2}$/.test(oldDay) ? oldDay : (days[0]?.day || todayStr);
 
     const loadAvailableSlotsForDay = async (targetDayStr) => {
       slotSelect.innerHTML = '<option value="">Cargando horarios...</option>';
-      const dayObj = days.find((d) => d.day === targetDayStr) || currentDayObj;
-      if (!dayObj) return;
+      if (!targetDayStr) return;
+      const dayObj = days.find((d) => d.day === targetDayStr) || {
+        day: targetDayStr,
+        open: "09:00",
+        close: "19:00",
+        isToday: targetDayStr === todayStr,
+      };
 
       const barberId = booking.barberId || state.selectedBarber?.id || "manu";
       const { occupiedSet } = await fetchBookedSlots(barberId, dayObj.day);
