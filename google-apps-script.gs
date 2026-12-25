@@ -272,8 +272,18 @@ function readBookings_(sheet) {
     .map(function (row) {
       const rawDay = map.day !== undefined ? row[map.day] : "";
       const parsedDay = extractDateStr_(rawDay, timeZone);
-      const nameIdx = map.clientname !== undefined ? map.clientname : (map.nombre !== undefined ? map.nombre : (map.cliente !== undefined ? map.cliente : map.name));
-      const phoneIdx = map.clientphone !== undefined ? map.clientphone : (map.telefono !== undefined ? map.telefono : (map.phone !== undefined ? map.phone : map.whatsapp));
+      const headerKeys = Object.keys(map);
+      const nameKey = headerKeys.find(function (k) {
+        return k === "clientname" || k === "nombre" || k === "cliente" || k === "name" ||
+          (k.indexOf("nombre") !== -1 && k.indexOf("refer") === -1) ||
+          (k.indexOf("client") !== -1 && k.indexOf("name") !== -1);
+      });
+      const phoneKey = headerKeys.find(function (k) {
+        return k === "clientphone" || k === "telefono" || k === "phone" || k === "whatsapp" ||
+          k.indexOf("tel") !== -1 || k.indexOf("phone") !== -1 || k.indexOf("cel") !== -1;
+      });
+      const nameIdx = nameKey !== undefined ? map[nameKey] : undefined;
+      const phoneIdx = phoneKey !== undefined ? map[phoneKey] : undefined;
       return {
         barberId: map.barberid !== undefined ? String(row[map.barberid]).trim() : "",
         serviceId: map.serviceid !== undefined ? String(row[map.serviceid]).trim() : "",
