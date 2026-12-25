@@ -33,7 +33,7 @@
 
   function isSlotBlockedBySchedule(slot, dayStr) {
     const blocks = state.adminScheduleBlocks || {};
-    const targetDay = dayStr || state.selectedDay || "";
+    const targetDay = dayStr || (typeof state.selectedDay === "string" ? state.selectedDay : state.selectedDay?.day) || "";
     const todayStr = typeof getTodayLocalDateStr === "function" ? getTodayLocalDateStr() : new Date().toISOString().slice(0, 10);
     if (blocks.closedTodayDate && blocks.closedTodayDate === todayStr && (!targetDay || targetDay === todayStr)) {
       return true;
