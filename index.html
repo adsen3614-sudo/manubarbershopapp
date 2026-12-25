@@ -557,5 +557,50 @@
       </button>
     </div>
   </div>
+
+  <!-- Modal PIN Modo Barbero -->
+  <div id="barber-pin-modal" class="loyalty-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-pin-title">
+    <div id="barber-pin-backdrop" class="loyalty-modal-backdrop"></div>
+    <div class="loyalty-modal-card" style="max-width: 360px;">
+      <button id="barber-pin-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      <div class="loyalty-modal-badge">Acceso Barbero</div>
+      <h3 id="barber-pin-title" class="loyalty-modal-title">Modo Barbero</h3>
+      <p class="loyalty-modal-subtitle">Ingresa tu PIN para ver nombres y reprogramar citas.</p>
+      <input id="barber-pin-input" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="PIN de barbero" style="margin: 12px 0;" />
+      <button id="btn-verify-barber-pin" type="button" class="btn btn-primary loyalty-modal-btn">
+        Activar modo barbero
+      </button>
+      <div id="barber-pin-feedback" class="loyalty-wheel-result" hidden></div>
+    </div>
+  </div>
+
+  <!-- Modal Reprogramar Cita (Modo Barbero) -->
+  <div id="barber-reschedule-modal" class="loyalty-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-reschedule-title">
+    <div id="barber-reschedule-backdrop" class="loyalty-modal-backdrop"></div>
+    <div class="loyalty-modal-card" style="max-width: 420px;">
+      <button id="barber-reschedule-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      <div class="loyalty-modal-badge">Modo Barbero</div>
+      <h3 id="barber-reschedule-title" class="loyalty-modal-title">Detalle de cita</h3>
+      <div id="barber-booking-info" style="text-align: left; font-size: 0.9rem; line-height: 1.5; margin: 10px 0 14px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);"></div>
+
+      <div style="text-align: left; margin-bottom: 10px;">
+        <label for="reschedule-day-select" style="display:block; font-size:0.82rem; opacity:0.8; margin-bottom:4px;">Nueva fecha</label>
+        <select id="reschedule-day-select" class="form-input"></select>
+      </div>
+
+      <div style="text-align: left; margin-bottom: 14px;">
+        <label for="reschedule-slot-select" style="display:block; font-size:0.82rem; opacity:0.8; margin-bottom:4px;">Nueva hora disponible</label>
+        <select id="reschedule-slot-select" class="form-input"></select>
+      </div>
+
+      <button id="btn-confirm-reschedule" type="button" class="btn btn-primary loyalty-modal-btn">
+        Reprogramar cita
+      </button>
+      <div id="reschedule-feedback" class="loyalty-wheel-result" hidden></div>
+      <button id="btn-reschedule-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
+        Avisar al cliente por WhatsApp
+      </button>
+    </div>
+  </div>
 </body>
 </html>

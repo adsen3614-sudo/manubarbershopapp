@@ -8,6 +8,7 @@
   const BOOKINGS_STORAGE_KEY = "manubarbershop_bookings_v1";
   const BCV_RATE_STORAGE_KEY = "manubarbershop_bcv_rate_v1";
   const BCV_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+  const barberMode = { active: false, pin: "" };
   const DEFAULT_WHATSAPP = "584163596609";
 
   // Configuración de disponibilidad de horario:
@@ -745,6 +746,28 @@
         .map((b) => normalizeSlot(b.slot || b.hora || b.time))
         .filter(Boolean);
       const remoteSet = new Set(remoteOccupied);
+      const bookingBySlot = new Map();
+      items.forEach((b) => {
+        const itemBarber = b.barberId || b.barber || "";
+        const itemDay = b.day || b.dia || "";
+        if (
+          (!itemBarber || normalizeText(itemBarber) === normBarber) &&
+          (!itemDay || normalizeText(itemDay) === normDay)
+        ) {
+          const normSlot = normalizeSlot(b.slot || b.hora || b.time);
+          if (normSlot && !bookingBySlot.has(normSlot)) {
+            bookingBySlot.set(normSlot, {
+              barberId: itemBarber || barberId,
+              serviceId: b.serviceId || "",
+              day: itemDay || dayName,
+              slot: normSlot,
+              clientName: b.clientName || "",
+              clientPhone: b.clientPhone || "",
+              createdAt: b.createdAt || "",
+            });
+          }
+        }
+      });
       try {
         const synced = getLocalBookings().filter(
           (b) =>
@@ -758,11 +781,12 @@
       } catch (syncErr) {
         console.warn("No se pudo sincronizar caché local:", syncErr);
       }
-      return { occupiedSet: remoteSet, remoteError: null };
+      return { occupiedSet: remoteSet, bookingBySlot, remoteError: null };
     } catch (err) {
       console.warn("No se pudo consultar disponibilidad remota, usando caché local:", err);
       return {
         occupiedSet: new Set(localOccupied),
+        bookingBySlot: new Map(),
         remoteError: err?.message || "No se pudo verificar la disponibilidad en el servidor.",
       };
     }
@@ -986,7 +1010,7 @@
     const closeMinutes = timeToMinutes(dayObj.close || "19:00");
     const blocksNeeded = getRequiredBlocksCount();
     const barberId = state.selectedBarber?.id || "manu";
-    const { occupiedSet, remoteError } = await fetchBookedSlots(barberId, dayObj.day);
+    const { occupiedSet, bookingBySlot, remoteError } = await fetchBookedSlots(barberId, dayObj.day);
 
     if (requestId !== renderSlotsRequestId) {
       return;
@@ -1022,12 +1046,17 @@
         (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s)
       );
       const isOccupied = exceedsClose || isPastToday || hasOccupiedBlock;
+      const bookedInfo = bookingBySlot ? bookingBySlot.get(normalizedSlot) : null;
+      const isBarberClickable = Boolean(barberMode.active && bookedInfo && !isPastToday);
+
       btn.textContent = isPastToday
         ? `${slot} (Pasada)`
+        : isBarberClickable
+        ? `${slot} — ${bookedInfo.clientName || "Cliente"}`
         : isOccupied
         ? `${slot} (Ocupado)`
         : slot;
-      btn.disabled = isOccupied;
+      btn.disabled = isOccupied && !isBarberClickable;
       if (isOccupied) {
         btn.classList.add("occupied");
         if (state.selectedSlot === slot) {
@@ -1041,6 +1070,10 @@
       }
 
       btn.addEventListener("click", () => {
+        if (isBarberClickable) {
+          openBarberRescheduleModal(bookedInfo, dayObj);
+          return;
+        }
         state.selectedSlot = slot;
         els.btnStep2Next.disabled = false;
         els.slotsGrid.querySelectorAll(".choice-pill").forEach((pill) => {
@@ -3474,5 +3507,282 @@
     }
   }
 
-  document.addEventListener("DOMContentLoaded", init);
+  // --- MODO BARBERO OCULTO (3 toques en el logo) ---
+  function initBarberModeTrigger() {
+    const brandEl = document.getElementById("home-brand-name");
+    const pinModal = document.getElementById("barber-pin-modal");
+    const pinBackdrop = document.getElementById("barber-pin-backdrop");
+    const pinClose = document.getElementById("barber-pin-close");
+    const pinInput = document.getElementById("barber-pin-input");
+    const pinBtn = document.getElementById("btn-verify-barber-pin");
+    const pinFeedback = document.getElementById("barber-pin-feedback");
+
+    if (!brandEl || !pinModal) return;
+
+    let tapCount = 0;
+    let tapTimer = null;
+
+    const closePinModal = () => {
+      pinModal.hidden = true;
+      pinModal.setAttribute("aria-hidden", "true");
+    };
+
+    const openPinModal = () => {
+      if (pinInput) pinInput.value = "";
+      if (pinFeedback) {
+        pinFeedback.hidden = true;
+        pinFeedback.textContent = "";
+      }
+      pinModal.hidden = false;
+      pinModal.setAttribute("aria-hidden", "false");
+      if (pinInput) setTimeout(() => pinInput.focus(), 60);
+    };
+
+    brandEl.addEventListener("click", () => {
+      tapCount += 1;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(() => {
+        tapCount = 0;
+      }, 1500);
+
+      if (tapCount >= 3) {
+        tapCount = 0;
+        clearTimeout(tapTimer);
+        if (barberMode.active) {
+          barberMode.active = false;
+          barberMode.pin = "";
+          if (state.selectedDay) renderSlots(state.selectedDay);
+          alert("Modo barbero desactivado.");
+        } else {
+          openPinModal();
+        }
+      }
+    });
+
+    if (pinBackdrop) pinBackdrop.addEventListener("click", closePinModal);
+    if (pinClose) pinClose.addEventListener("click", closePinModal);
+
+    if (pinBtn) {
+      pinBtn.addEventListener("click", async () => {
+        const pin = (pinInput?.value || "").trim();
+        if (!pin) {
+          if (pinFeedback) {
+            pinFeedback.hidden = false;
+            pinFeedback.textContent = "Ingresa el PIN de barbero.";
+          }
+          return;
+        }
+        const endpoint = state.config?.bookings?.endpointUrl?.trim();
+        if (!endpoint) {
+          if (pinFeedback) {
+            pinFeedback.hidden = false;
+            pinFeedback.textContent = "No hay endpoint configurado.";
+          }
+          return;
+        }
+
+        pinBtn.disabled = true;
+        pinBtn.textContent = "Verificando...";
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "verify_barber_pin", pin }),
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            barberMode.active = true;
+            barberMode.pin = pin;
+            closePinModal();
+            if (state.selectedDay) {
+              await renderSlots(state.selectedDay);
+            }
+          } else {
+            if (pinFeedback) {
+              pinFeedback.hidden = false;
+              pinFeedback.textContent = (data && data.message) || "PIN incorrecto.";
+            }
+          }
+        } catch (err) {
+          if (pinFeedback) {
+            pinFeedback.hidden = false;
+            pinFeedback.textContent = "Error de conexión al verificar el PIN.";
+          }
+        } finally {
+          pinBtn.disabled = false;
+          pinBtn.textContent = "Activar modo barbero";
+        }
+      });
+    }
+  }
+
+  function formatVeWhatsappPhone(rawPhone) {
+    const digits = String(rawPhone || "").replace(/\D/g, "");
+    if (!digits) return "";
+    if (digits.startsWith("58")) return digits;
+    if (digits.startsWith("0")) return "58" + digits.slice(1);
+    return "58" + digits;
+  }
+
+  async function openBarberRescheduleModal(booking, currentDayObj) {
+    const modal = document.getElementById("barber-reschedule-modal");
+    const backdrop = document.getElementById("barber-reschedule-backdrop");
+    const closeBtn = document.getElementById("barber-reschedule-close");
+    const infoBox = document.getElementById("barber-booking-info");
+    const daySelect = document.getElementById("reschedule-day-select");
+    const slotSelect = document.getElementById("reschedule-slot-select");
+    const confirmBtn = document.getElementById("btn-confirm-reschedule");
+    const feedbackEl = document.getElementById("reschedule-feedback");
+    const waBtn = document.getElementById("btn-reschedule-whatsapp");
+
+    if (!modal || !infoBox || !daySelect || !slotSelect || !confirmBtn) return;
+
+    const closeModal = () => {
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+    };
+
+    if (backdrop) backdrop.onclick = closeModal;
+    if (closeBtn) closeBtn.onclick = closeModal;
+
+    const clientName = booking.clientName || "Cliente";
+    const clientPhone = booking.clientPhone || "No registrado";
+    const serviceName = booking.serviceId || "Servicio";
+    const oldDay = booking.day || currentDayObj?.day || "";
+    const oldSlot = booking.slot || "";
+
+    infoBox.innerHTML = `
+      <div><strong>Cliente:</strong> ${escapeHtml(clientName)}</div>
+      <div><strong>Teléfono:</strong> ${escapeHtml(clientPhone)}</div>
+      <div><strong>Servicio:</strong> ${escapeHtml(serviceName)}</div>
+      <div><strong>Cita actual:</strong> ${escapeHtml(oldDay)} a las ${escapeHtml(oldSlot)}</div>
+    `;
+
+    if (feedbackEl) {
+      feedbackEl.hidden = true;
+      feedbackEl.textContent = "";
+    }
+    if (waBtn) {
+      waBtn.hidden = true;
+      waBtn.onclick = null;
+    }
+
+    const days = getAvailableDays().filter((d) => d.enabled !== false);
+    daySelect.innerHTML = "";
+    days.forEach((d) => {
+      const opt = document.createElement("option");
+      opt.value = d.day;
+      opt.textContent = d.label ? `${d.label} (${d.day})` : d.day;
+      if (d.day === oldDay) opt.selected = true;
+      daySelect.appendChild(opt);
+    });
+
+    const loadAvailableSlotsForDay = async (targetDayStr) => {
+      slotSelect.innerHTML = '<option value="">Cargando horarios...</option>';
+      const dayObj = days.find((d) => d.day === targetDayStr) || currentDayObj;
+      if (!dayObj) return;
+
+      const barberId = booking.barberId || state.selectedBarber?.id || "manu";
+      const { occupiedSet } = await fetchBookedSlots(barberId, dayObj.day);
+      const interval = getSlotIntervalMinutes();
+      const allSlots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+      const nowCaracas = dayObj.isToday ? getCaracasNowInfo() : null;
+
+      slotSelect.innerHTML = "";
+      let count = 0;
+      allSlots.forEach((s) => {
+        const norm = normalizeSlot(s);
+        const startMin = timeToMinutes(norm);
+        const isPast = Boolean(nowCaracas) && startMin !== null && startMin <= nowCaracas.minutes;
+        if (!occupiedSet.has(norm) && !isSlotBlockedBySchedule(norm) && !isPast) {
+          const opt = document.createElement("option");
+          opt.value = norm;
+          opt.textContent = s;
+          slotSelect.appendChild(opt);
+          count += 1;
+        }
+      });
+      if (count === 0) {
+        slotSelect.innerHTML = '<option value="">Sin horarios disponibles</option>';
+      }
+    };
+
+    daySelect.onchange = () => loadAvailableSlotsForDay(daySelect.value);
+    await loadAvailableSlotsForDay(daySelect.value || oldDay);
+
+    confirmBtn.disabled = false;
+    confirmBtn.textContent = "Reprogramar cita";
+    confirmBtn.onclick = async () => {
+      const newDay = daySelect.value;
+      const newSlot = slotSelect.value;
+      if (!newDay || !newSlot) {
+        if (feedbackEl) {
+          feedbackEl.hidden = false;
+          feedbackEl.textContent = "Selecciona una nueva fecha y hora disponible.";
+        }
+        return;
+      }
+      const endpoint = state.config?.bookings?.endpointUrl?.trim();
+      if (!endpoint) return;
+
+      confirmBtn.disabled = true;
+      confirmBtn.textContent = "Reprogramando...";
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "reschedule_booking",
+            pin: barberMode.pin,
+            barberId: booking.barberId || state.selectedBarber?.id || "manu",
+            oldDay,
+            oldSlot,
+            newDay,
+            newSlot,
+          }),
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = `Cita reprogramada para el ${newDay} a las ${newSlot}.`;
+          }
+          if (waBtn) {
+            const waPhone = formatVeWhatsappPhone(booking.clientPhone);
+            if (waPhone) {
+              waBtn.hidden = false;
+              waBtn.onclick = () => {
+                const msg = `Hola ${clientName}, tu cita en Manu Barbershop ha sido reprogramada para el ${newDay} a las ${newSlot}. ¡Te esperamos!`;
+                window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+              };
+            }
+          }
+          if (state.selectedDay) {
+            await renderSlots(state.selectedDay);
+          }
+        } else {
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = (data && data.message) || "No se pudo reprogramar la cita.";
+          }
+        }
+      } catch (err) {
+        if (feedbackEl) {
+          feedbackEl.hidden = false;
+          feedbackEl.textContent = "Error de conexión al reprogramar.";
+        }
+      } finally {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Reprogramar cita";
+      }
+    };
+
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+  }
+
+  document.addEventListener("DOMContentLoaded", () => {
+    init();
+    initBarberModeTrigger();
+  });
 })();

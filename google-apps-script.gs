@@ -1,6 +1,101 @@
 const BCV_RATE_PROP_KEY = "BCV_RATE";
 const BCV_RATE_UPDATED_PROP_KEY = "BCV_RATE_UPDATED_AT";
 const BCV_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const BARBER_PIN_PROP_KEY = "BARBER_PIN";
+
+function verifyBarberPin_(pin) {
+  const storedPin = PropertiesService.getScriptProperties().getProperty(BARBER_PIN_PROP_KEY);
+  if (!storedPin) {
+    return { ok: false, message: "PIN de barbero no configurado en ScriptProperties (BARBER_PIN)." };
+  }
+  if (String(pin || "").trim() !== String(storedPin).trim()) {
+    return { ok: false, message: "PIN incorrecto." };
+  }
+  return { ok: true };
+}
+
+function rescheduleBooking_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) {
+    return pinCheck;
+  }
+
+  const barberId = String(body.barberId || "manu").trim();
+  const oldDay = String(body.oldDay || "").trim();
+  const oldSlot = normalizeSlot_(body.oldSlot || "");
+  const newDay = String(body.newDay || "").trim();
+  const newSlot = normalizeSlot_(body.newSlot || "");
+
+  if (!oldDay || !oldSlot || !newDay || !newSlot) {
+    return { ok: false, message: "Faltan datos de fecha u hora para reprogramar." };
+  }
+
+  const sheet = getBookingsSheet_();
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow < 2 || lastCol === 0) {
+    return { ok: false, message: "No se encontraron citas registradas." };
+  }
+
+  const timeZone = sheet.getParent().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  const map = getHeaderMap_(sheet);
+  if (map.day === undefined || map.slot === undefined) {
+    return { ok: false, message: "La hoja no tiene las columnas 'day' y 'slot'." };
+  }
+
+  const existing = readBookings_(sheet);
+  const isSameSlot = normalizeText_(oldDay) === normalizeText_(newDay) && oldSlot === newSlot;
+  if (!isSameSlot) {
+    const conflict = existing.some(function (b) {
+      return (
+        normalizeText_(b.barberId || "manu") === normalizeText_(barberId) &&
+        normalizeText_(b.day) === normalizeText_(newDay) &&
+        normalizeSlot_(b.slot) === newSlot
+      );
+    });
+    if (conflict) {
+      return {
+        ok: false,
+        conflict: true,
+        message: "El nuevo horario seleccionado ya está ocupado.",
+      };
+    }
+  }
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+  let updatedRowNumber = -1;
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const rowBarber = map.barberid !== undefined ? String(row[map.barberid]).trim() : "";
+    const rawDay = row[map.day];
+    const rowDay = extractDateStr_(rawDay, timeZone) || String(rawDay || "").trim();
+    const rowSlot = normalizeSlot_(row[map.slot], timeZone);
+
+    const barberMatches = !rowBarber || normalizeText_(rowBarber) === normalizeText_(barberId);
+    if (barberMatches && normalizeText_(rowDay) === normalizeText_(oldDay) && rowSlot === oldSlot) {
+      updatedRowNumber = i + 2;
+      break;
+    }
+  }
+
+  if (updatedRowNumber === -1) {
+    return { ok: false, message: "No se encontró la cita original para reprogramar." };
+  }
+
+  // Actualiza únicamente day y slot en la misma fila, preservando pago y Capture_Verificado
+  sheet.getRange(updatedRowNumber, map.day + 1).setValue(newDay);
+  sheet.getRange(updatedRowNumber, map.slot + 1).setValue(newSlot);
+
+  return {
+    ok: true,
+    message: "Cita reprogramada correctamente.",
+    oldDay: oldDay,
+    oldSlot: oldSlot,
+    newDay: newDay,
+    newSlot: newSlot,
+  };
+}
 
 function fetchBcvRateFromApi_() {
   const endpoints = [
@@ -534,6 +629,12 @@ function doPost(e) {
     }
     if (normalizeText_(body.action) === "ratephoto") {
       return jsonResponse_(votePhotoRating_(body.photoKey, body.type));
+    }
+    if (normalizeText_(body.action) === "verify_barber_pin") {
+      return jsonResponse_(verifyBarberPin_(body.pin));
+    }
+    if (normalizeText_(body.action) === "reschedule_booking") {
+      return jsonResponse_(rescheduleBooking_(body));
     }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();
