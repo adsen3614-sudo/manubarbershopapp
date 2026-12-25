@@ -3958,10 +3958,10 @@
     }
     if (adminCfg.gallery) {
       state.adminGalleryOverride = adminCfg.gallery;
-      if (Array.isArray(adminCfg.gallery.works)) {
+      if (Array.isArray(adminCfg.gallery.works) && adminCfg.gallery.works.length > 0) {
         state.config.completedWorks = adminCfg.gallery.works.filter((w) => w.enabled !== false);
       }
-      if (Array.isArray(adminCfg.gallery.styles)) {
+      if (Array.isArray(adminCfg.gallery.styles) && adminCfg.gallery.styles.length > 0) {
         state.config.cutStyles = adminCfg.gallery.styles.filter((s) => s.enabled !== false);
       }
     }
