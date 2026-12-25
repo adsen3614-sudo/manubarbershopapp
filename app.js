@@ -3722,6 +3722,9 @@
 
     if (!modal || !infoBox || !daySelect || !slotSelect || !confirmBtn) return;
 
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+
     const closeModal = () => {
       modal.hidden = true;
       modal.setAttribute("aria-hidden", "true");
@@ -3752,8 +3755,17 @@
       waBtn.onclick = null;
     }
 
-    const days = getAvailableDays().filter((d) => d.enabled !== false);
-    const todayStr = getCaracasNowInfo().dateStr || new Date().toISOString().slice(0, 10);
+    let days = [];
+    try {
+      days = getAvailableDays().filter((d) => d.enabled !== false);
+    } catch (e) {
+      days = [];
+    }
+    let todayStr = new Date().toISOString().slice(0, 10);
+    try {
+      const caracasInfo = getCaracasNowInfo();
+      if (caracasInfo && caracasInfo.dateStr) todayStr = caracasInfo.dateStr;
+    } catch (e) {}
     daySelect.min = todayStr;
     daySelect.value = /^\d{4}-\d{2}-\d{2}$/.test(oldDay) ? oldDay : (days[0]?.day || todayStr);
 
@@ -3861,8 +3873,6 @@
       }
     };
 
-    modal.hidden = false;
-    modal.setAttribute("aria-hidden", "false");
     await loadAvailableSlotsForDay(daySelect.value || oldDay);
   }
 
