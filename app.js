@@ -3792,7 +3792,6 @@
     };
 
     daySelect.onchange = () => loadAvailableSlotsForDay(daySelect.value);
-    await loadAvailableSlotsForDay(daySelect.value || oldDay);
 
     confirmBtn.disabled = false;
     confirmBtn.textContent = "Reprogramar cita";
@@ -3863,6 +3862,7 @@
 
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
+    await loadAvailableSlotsForDay(daySelect.value || oldDay);
   }
 
   document.addEventListener("DOMContentLoaded", () => {

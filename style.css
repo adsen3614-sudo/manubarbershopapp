@@ -2474,6 +2474,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   text-decoration: none;
 }
 
+[hidden],
 .loyalty-modal[hidden] {
   display: none !important;
 }
