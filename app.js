@@ -3250,6 +3250,10 @@
   async function initRemoteAds() {
     const slot = document.getElementById("promo-overlay-slot");
     if (!slot) return;
+    if (state.adminAdsOverride && state.adminAdsOverride.enabled === false) {
+      slot.hidden = true;
+      return;
+    }
     if (slot.parentElement !== document.body) {
       document.body.appendChild(slot);
     }
