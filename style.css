@@ -2478,3 +2478,13 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
 .loyalty-modal[hidden] {
   display: none !important;
 }
+
+/* Feedback visual al presionar cualquier botón */
+.btn:active,
+.choice-pill:active,
+.barber-chip:active {
+  transform: scale(0.97);
+  filter: brightness(1.2);
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.45);
+  transition: transform 0.08s ease, filter 0.08s ease, box-shadow 0.08s ease;
+}

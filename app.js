@@ -4398,10 +4398,16 @@
     if (bannerEnabledChk) bannerEnabledChk.checked = curBanner.enabled !== false && Boolean(bannerInp?.value);
     if (bannerExpiresInp) bannerExpiresInp.value = curBanner.expiresAt || "";
 
-    document.querySelectorAll(".admin-banner-preset").forEach((btn) => {
+    const presetBtns = document.querySelectorAll(".admin-banner-preset");
+    presetBtns.forEach((btn) => {
       btn.onclick = () => {
         if (bannerInp) bannerInp.value = btn.dataset.preset || "";
         if (bannerEnabledChk) bannerEnabledChk.checked = true;
+        presetBtns.forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("btn-primary", isAct);
+          b.classList.toggle("btn-secondary", !isAct);
+        });
       };
     });
 
