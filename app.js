@@ -3189,6 +3189,7 @@
 
     try {
       state.config = await loadConfig();
+      await applyRemoteAdminConfig();
       applyThemeAndBusiness();
       initSocialLinks();
       renderReferrals();
@@ -3509,8 +3510,10 @@
 
   function updateBarberModeUI() {
     const bookingsBtn = document.getElementById("btn-barber-bookings");
+    const panelBtn = document.getElementById("btn-barber-panel");
     const badge = document.getElementById("barber-mode-badge");
     if (bookingsBtn) bookingsBtn.hidden = !barberMode.active;
+    if (panelBtn) panelBtn.hidden = !barberMode.active;
     if (badge) badge.hidden = !barberMode.active;
   }
 
@@ -3645,6 +3648,8 @@
 
     const bookingsBtn = document.getElementById("btn-barber-bookings");
     if (bookingsBtn) bookingsBtn.addEventListener("click", openBarberBookingsListModal);
+    const panelBtn = document.getElementById("btn-barber-panel");
+    if (panelBtn) panelBtn.addEventListener("click", openBarberAdminModal);
 
     if (pinBtn) {
       pinBtn.addEventListener("click", async () => {
@@ -3808,6 +3813,51 @@
 
     confirmBtn.disabled = false;
     confirmBtn.textContent = "Reprogramar cita";
+
+    const noShowBtn = document.getElementById("btn-noshow-booking");
+    if (noShowBtn) {
+      noShowBtn.disabled = false;
+      noShowBtn.onclick = async () => {
+        if (!confirm(`¿Liberar el cupo de ${clientName} (${oldDay} ${oldSlot}) por No Show?`)) return;
+        const endpoint = state.config?.bookings?.endpointUrl?.trim();
+        if (!endpoint) return;
+        noShowBtn.disabled = true;
+        noShowBtn.textContent = "Liberando...";
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "cancel_booking",
+              pin: barberMode.pin,
+              barberId: booking.barberId || state.selectedBarber?.id || "manu",
+              day: oldDay,
+              slot: oldSlot,
+            }),
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            if (feedbackEl) {
+              feedbackEl.hidden = false;
+              feedbackEl.textContent = "Cupo liberado correctamente.";
+            }
+            if (state.selectedDay) await renderSlots(state.selectedDay);
+          } else if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = (data && data.message) || "No se pudo liberar el cupo.";
+          }
+        } catch (err) {
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "Error de conexión al liberar cupo.";
+          }
+        } finally {
+          noShowBtn.disabled = false;
+          noShowBtn.textContent = "No show / liberar cupo";
+        }
+      };
+    }
+
     confirmBtn.onclick = async () => {
       const newDay = daySelect.value;
       const newSlot = slotSelect.value;
@@ -3875,6 +3925,308 @@
     };
 
     await loadAvailableSlotsForDay(daySelect.value || oldDay);
+  }
+
+  const ADMIN_CONFIG_STORAGE_KEY = "manubarbershop_admin_config_v1";
+
+  function applyAdminConfigObject(adminCfg) {
+    if (!adminCfg || typeof adminCfg !== "object" || !state.config) return;
+    if (Array.isArray(adminCfg.services)) {
+      adminCfg.services.forEach((override) => {
+        const target = (state.config.services || []).find((s) => s.id === override.id);
+        if (target && Number.isFinite(Number(override.priceUsd))) {
+          target.priceUsd = Number(override.priceUsd);
+        }
+      });
+    }
+    if (adminCfg.banner && typeof adminCfg.banner.text === "string" && adminCfg.banner.text.trim()) {
+      state.config.business = state.config.business || {};
+      state.config.business.scheduleNotice = adminCfg.banner.text.trim();
+    }
+    if (Array.isArray(adminCfg.schedule) && state.config.schedule) {
+      adminCfg.schedule.forEach((ov) => {
+        const dayCfg = state.config.schedule[ov.key];
+        if (dayCfg) {
+          dayCfg.enabled = Boolean(ov.enabled);
+          if (ov.open) dayCfg.open = ov.open;
+          if (ov.close) dayCfg.close = ov.close;
+        }
+      });
+    }
+    if (adminCfg.ads) {
+      state.adminAdsOverride = adminCfg.ads;
+    }
+    if (adminCfg.gallery) {
+      state.adminGalleryOverride = adminCfg.gallery;
+      if (Array.isArray(adminCfg.gallery.works)) {
+        state.config.works = adminCfg.gallery.works.filter((w) => w.enabled !== false);
+      }
+      if (Array.isArray(adminCfg.gallery.styles)) {
+        state.config.cutStyles = adminCfg.gallery.styles.filter((s) => s.enabled !== false);
+      }
+    }
+  }
+
+  async function applyRemoteAdminConfig() {
+    let cached = null;
+    try {
+      const raw = localStorage.getItem(ADMIN_CONFIG_STORAGE_KEY);
+      if (raw) cached = JSON.parse(raw);
+    } catch (e) {}
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (endpoint) {
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const res = await fetch(`${endpoint}${sep}action=adminconfig&t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && data.adminConfig) {
+          try {
+            localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify(data.adminConfig));
+          } catch (e) {}
+          applyAdminConfigObject(data.adminConfig);
+          return;
+        }
+      } catch (err) {
+        console.warn("Usando respaldo local para adminConfig:", err);
+      }
+    }
+    if (cached) applyAdminConfigObject(cached);
+  }
+
+  async function saveAdminSection(section, dataObj, feedbackEl) {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    try {
+      const raw = localStorage.getItem(ADMIN_CONFIG_STORAGE_KEY);
+      const current = raw ? JSON.parse(raw) : {};
+      current[section] = dataObj;
+      localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify(current));
+      applyAdminConfigObject(current);
+    } catch (e) {}
+
+    if (!endpoint) return;
+    try {
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({
+          action: "save_admin_config",
+          pin: barberMode.pin,
+          section,
+          data: dataObj,
+        }),
+      });
+      const resJson = await res.json();
+      if (feedbackEl) {
+        feedbackEl.hidden = false;
+        feedbackEl.textContent = (resJson && resJson.ok) ? "Guardado en Google Sheets." : ((resJson && resJson.message) || "Error al guardar.");
+      }
+    } catch (err) {
+      if (feedbackEl) {
+        feedbackEl.hidden = false;
+        feedbackEl.textContent = "Guardado localmente (sin conexión al servidor).";
+      }
+    }
+  }
+
+  async function openBarberAdminModal() {
+    const modal = document.getElementById("barber-admin-modal");
+    const closeBtn = document.getElementById("barber-admin-close");
+    const feedbackEl = document.getElementById("barber-admin-feedback");
+    if (!modal) return;
+
+    const closeModal = () => {
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+    };
+    if (closeBtn) closeBtn.onclick = closeModal;
+
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    if (feedbackEl) {
+      feedbackEl.hidden = true;
+      feedbackEl.textContent = "";
+    }
+
+    // Tabs
+    const tabs = modal.querySelectorAll(".barber-admin-tab");
+    const panes = modal.querySelectorAll(".admin-tab-pane");
+    tabs.forEach((t) => {
+      t.onclick = () => {
+        const target = t.getAttribute("data-tab");
+        tabs.forEach((b) => {
+          b.classList.toggle("btn-primary", b === t);
+          b.classList.toggle("btn-secondary", b !== t);
+        });
+        panes.forEach((p) => {
+          p.hidden = p.id !== `admin-tab-${target}`;
+        });
+      };
+    });
+
+    // 1. Publicidad
+    let baseAd = state.adminAdsOverride || {};
+    try {
+      const adsRes = await fetch(`./ads.json?t=${Date.now()}`, { cache: "no-store" });
+      if (adsRes.ok) {
+        const adsJson = await adsRes.json();
+        const firstAd = Array.isArray(adsJson.ads) ? adsJson.ads[0] : adsJson;
+        baseAd = Object.assign({}, firstAd || {}, state.adminAdsOverride || {});
+      }
+    } catch (e) {}
+
+    const adEnabled = document.getElementById("admin-ad-enabled");
+    const adBusiness = document.getElementById("admin-ad-business");
+    const adCta = document.getElementById("admin-ad-cta");
+    const adUrl = document.getElementById("admin-ad-url");
+    const adMediaType = document.getElementById("admin-ad-mediatype");
+    const adPlacement = document.getElementById("admin-ad-placement");
+    const adMediaSrc = document.getElementById("admin-ad-mediasrc");
+    const adInterval = document.getElementById("admin-ad-interval");
+    const adDuration = document.getElementById("admin-ad-duration");
+
+    if (adEnabled) adEnabled.checked = baseAd.enabled !== false;
+    if (adBusiness) adBusiness.value = baseAd.business || "";
+    if (adCta) adCta.value = baseAd.ctaText || "";
+    if (adUrl) adUrl.value = baseAd.url || "";
+    if (adMediaType) adMediaType.value = baseAd.mediaType || "image";
+    if (adPlacement) adPlacement.value = baseAd.placement || "home";
+    if (adMediaSrc) adMediaSrc.value = baseAd.mediaSrc || baseAd.image || baseAd.video || "";
+    if (adInterval) adInterval.value = baseAd.intervalValue || 1;
+    if (adDuration) adDuration.value = baseAd.durationSeconds || 8;
+
+    const saveAdsBtn = document.getElementById("btn-save-admin-ads");
+    if (saveAdsBtn) {
+      saveAdsBtn.onclick = () => {
+        const payload = {
+          enabled: Boolean(adEnabled?.checked),
+          business: (adBusiness?.value || "").trim(),
+          ctaText: (adCta?.value || "").trim(),
+          url: (adUrl?.value || "").trim(),
+          mediaType: adMediaType?.value || "image",
+          placement: (adPlacement?.value || "home").trim(),
+          mediaSrc: (adMediaSrc?.value || "").trim(),
+          intervalValue: Number(adInterval?.value || 1),
+          durationSeconds: Number(adDuration?.value || 8),
+        };
+        saveAdminSection("ads", payload, feedbackEl);
+      };
+    }
+
+    // 2. Precios y Horarios
+    const servicesList = document.getElementById("admin-services-list");
+    if (servicesList) {
+      servicesList.innerHTML = "";
+      (state.config?.services || []).forEach((s) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex; justify-content:space-between; align-items:center; gap:8px;";
+        row.innerHTML = `<span>${escapeHtml(s.name || s.id)}</span>`;
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.step = "0.5";
+        inp.className = "form-input";
+        inp.style.width = "84px";
+        inp.value = s.priceUsd ?? s.price ?? 0;
+        inp.dataset.serviceId = s.id;
+        row.appendChild(inp);
+        servicesList.appendChild(row);
+      });
+    }
+
+    const bannerInp = document.getElementById("admin-banner-text");
+    if (bannerInp) bannerInp.value = state.config?.business?.scheduleNotice || "";
+
+    const schedList = document.getElementById("admin-schedule-list");
+    if (schedList && state.config?.schedule) {
+      schedList.innerHTML = "";
+      Object.keys(state.config.schedule).forEach((k) => {
+        const d = state.config.schedule[k];
+        if (!d || typeof d !== "object") return;
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex; align-items:center; gap:6px; font-size:0.8rem;";
+        row.innerHTML = `
+          <label style="min-width:78px; display:flex; align-items:center; gap:4px;">
+            <input type="checkbox" data-sched-enabled="${escapeHtml(k)}" ${d.enabled !== false ? "checked" : ""} /> ${escapeHtml(k)}
+          </label>
+          <input type="text" class="form-input" data-sched-open="${escapeHtml(k)}" value="${escapeHtml(d.open || "09:00")}" style="width:72px; padding:4px 6px;" />
+          <span>-</span>
+          <input type="text" class="form-input" data-sched-close="${escapeHtml(k)}" value="${escapeHtml(d.close || "19:00")}" style="width:72px; padding:4px 6px;" />
+        `;
+        schedList.appendChild(row);
+      });
+    }
+
+    const savePricingBtn = document.getElementById("btn-save-admin-pricing");
+    if (savePricingBtn) {
+      savePricingBtn.onclick = async () => {
+        const servicesPayload = Array.from(servicesList?.querySelectorAll("input[data-service-id]") || []).map((inp) => ({
+          id: inp.dataset.serviceId,
+          priceUsd: Number(inp.value || 0),
+        }));
+        const schedulePayload = [];
+        schedList?.querySelectorAll("input[data-sched-enabled]").forEach((chk) => {
+          const k = chk.getAttribute("data-sched-enabled");
+          const openInp = schedList.querySelector(`input[data-sched-open="${k}"]`);
+          const closeInp = schedList.querySelector(`input[data-sched-close="${k}"]`);
+          schedulePayload.push({
+            key: k,
+            enabled: chk.checked,
+            open: (openInp?.value || "09:00").trim(),
+            close: (closeInp?.value || "19:00").trim(),
+          });
+        });
+        await saveAdminSection("services", servicesPayload, feedbackEl);
+        await saveAdminSection("banner", { text: (bannerInp?.value || "").trim() }, feedbackEl);
+        await saveAdminSection("schedule", schedulePayload, feedbackEl);
+        applyThemeAndBusiness();
+      };
+    }
+
+    // 3. Galería
+    const galleryState = {
+      works: Array.isArray(state.config?.works) ? state.config.works.map((w) => Object.assign({}, w)) : [],
+      styles: Array.isArray(state.config?.cutStyles) ? state.config.cutStyles.map((s) => Object.assign({}, s)) : [],
+    };
+    const galleryList = document.getElementById("admin-gallery-list");
+    const renderAdminGalleryList = () => {
+      if (!galleryList) return;
+      galleryList.innerHTML = "";
+      ["works", "styles"].forEach((group) => {
+        galleryState[group].forEach((item, idx) => {
+          const row = document.createElement("label");
+          row.style.cssText = "display:flex; align-items:center; gap:8px; font-size:0.82rem;";
+          const chk = document.createElement("input");
+          chk.type = "checkbox";
+          chk.checked = item.enabled !== false;
+          chk.onchange = () => {
+            galleryState[group][idx].enabled = chk.checked;
+          };
+          row.appendChild(chk);
+          row.appendChild(document.createTextNode(`[${group === "works" ? "Trabajo" : "Corte"}] ${item.title || item.name || item.image || "Ítem"}`));
+          galleryList.appendChild(row);
+        });
+      });
+    };
+    renderAdminGalleryList();
+
+    const addGalleryBtn = document.getElementById("btn-add-gallery-item");
+    if (addGalleryBtn) {
+      addGalleryBtn.onclick = () => {
+        const target = document.getElementById("admin-gallery-target")?.value || "works";
+        const title = (document.getElementById("admin-gallery-title")?.value || "").trim();
+        const url = (document.getElementById("admin-gallery-url")?.value || "").trim();
+        if (!url) return;
+        galleryState[target].push({ title: title || "Nuevo estilo", image: url, enabled: true });
+        renderAdminGalleryList();
+      };
+    }
+
+    const saveGalleryBtn = document.getElementById("btn-save-admin-gallery");
+    if (saveGalleryBtn) {
+      saveGalleryBtn.onclick = () => {
+        saveAdminSection("gallery", galleryState, feedbackEl);
+      };
+    }
   }
 
   document.addEventListener("DOMContentLoaded", () => {

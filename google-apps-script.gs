@@ -97,6 +97,100 @@ function rescheduleBooking_(body) {
   };
 }
 
+const ADMIN_CONFIG_SHEET_NAME = "AdminConfig";
+
+function getAdminConfigSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(ADMIN_CONFIG_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(ADMIN_CONFIG_SHEET_NAME);
+    sheet.appendRow(["key", "jsonValue", "updatedAt"]);
+  }
+  return sheet;
+}
+
+function getAdminConfig_() {
+  const sheet = getAdminConfigSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return {};
+  const rows = sheet.getRange(2, 1, lastRow - 1, 2).getValues();
+  const result = {};
+  rows.forEach(function (r) {
+    const k = String(r[0] || "").trim();
+    const raw = String(r[1] || "").trim();
+    if (k && raw) {
+      try {
+        result[k] = JSON.parse(raw);
+      } catch (e) {}
+    }
+  });
+  return result;
+}
+
+function saveAdminConfig_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const section = String(body.section || "").trim();
+  if (!section || body.data === undefined) {
+    return { ok: false, message: "Falta sección o datos para guardar." };
+  }
+
+  const sheet = getAdminConfigSheet_();
+  const lastRow = sheet.getLastRow();
+  const jsonStr = JSON.stringify(body.data);
+  const nowStr = new Date().toISOString();
+
+  if (lastRow >= 2) {
+    const keys = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < keys.length; i++) {
+      if (String(keys[i][0] || "").trim() === section) {
+        sheet.getRange(i + 2, 2, 1, 2).setValues([[jsonStr, nowStr]]);
+        return { ok: true, section: section, message: "Configuración guardada." };
+      }
+    }
+  }
+  sheet.appendRow([section, jsonStr, nowStr]);
+  return { ok: true, section: section, message: "Configuración guardada." };
+}
+
+function cancelBooking_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const barberId = String(body.barberId || "manu").trim();
+  const day = String(body.day || "").trim();
+  const slot = normalizeSlot_(body.slot || "");
+  if (!day || !slot) {
+    return { ok: false, message: "Faltan datos de fecha u hora para liberar el cupo." };
+  }
+
+  const sheet = getBookingsSheet_();
+  const lastRow = sheet.getLastRow();
+  const lastCol = sheet.getLastColumn();
+  if (lastRow < 2 || lastCol === 0) {
+    return { ok: false, message: "No se encontraron citas." };
+  }
+
+  const timeZone = sheet.getParent().getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  const map = getHeaderMap_(sheet);
+  const rows = sheet.getRange(2, 1, lastRow - 1, lastCol).getValues();
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    const rowBarber = map.barberid !== undefined ? String(row[map.barberid]).trim() : "";
+    const rawDay = row[map.day];
+    const rowDay = extractDateStr_(rawDay, timeZone) || String(rawDay || "").trim();
+    const rowSlot = normalizeSlot_(row[map.slot], timeZone);
+    const barberMatches = !rowBarber || normalizeText_(rowBarber) === normalizeText_(barberId);
+    if (barberMatches && normalizeText_(rowDay) === normalizeText_(day) && rowSlot === slot) {
+      sheet.deleteRow(i + 2);
+      return { ok: true, message: "Cupo liberado (No show registrado)." };
+    }
+  }
+  return { ok: false, message: "No se encontró la cita para liberar." };
+}
+
 function fetchBcvRateFromApi_() {
   const endpoints = [
     {
@@ -546,6 +640,9 @@ function doGet(e) {
     if (normalizeText_(params.action) === "photoratings") {
       return jsonResponse_(getPhotoRatings_());
     }
+    if (normalizeText_(params.action) === "adminconfig") {
+      return jsonResponse_({ ok: true, adminConfig: getAdminConfig_() });
+    }
 
     const barberId = normalizeText_(params.barberId);
     const day = normalizeText_(params.day);
@@ -647,6 +744,12 @@ function doPost(e) {
     }
     if (normalizeText_(body.action) === "reschedule_booking") {
       return jsonResponse_(rescheduleBooking_(body));
+    }
+    if (normalizeText_(body.action) === "cancel_booking") {
+      return jsonResponse_(cancelBooking_(body));
+    }
+    if (normalizeText_(body.action) === "save_admin_config") {
+      return jsonResponse_(saveAdminConfig_(body));
     }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();
