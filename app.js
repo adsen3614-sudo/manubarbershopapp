@@ -479,7 +479,8 @@
   function applyLiveStatus() {
     if (!els.liveStatusBar) return;
     const status = state.config?.liveStatus;
-    if (!status || status.enabled === false) {
+    const notice = state.config?.business?.scheduleNotice || "";
+    if ((!status || status.enabled === false) && !notice) {
       els.liveStatusBar.hidden = true;
       return;
     }
