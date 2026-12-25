@@ -1993,7 +1993,7 @@
       "💈 Recordatorio de cita — ManuBarbershop",
       `📅 Día y hora: ${state.selectedDay?.day || ""} · ${slotsText}`,
       `✂️ Servicio: ${state.selectedService?.name || ""}${cuts > 1 ? ` (x${cuts} cortes)` : ""}`,
-      "⏰ Por favor llega 5 minutos antes. Si vas a llegar tarde o necesitas cancelar, avisa con anticipación.",
+      "🏠 Servicio a domicilio: por favor ten listo un espacio cómodo e iluminado para tu corte. Si necesitas reprogramar o cancelar, avisa con anticipación.",
     ].join("\n");
   }
 
