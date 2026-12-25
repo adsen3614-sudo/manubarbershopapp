@@ -506,7 +506,8 @@
       }
     }
     if (els.liveStatusDetail) {
-      const detail = status.detailText || status.scheduleNote || "";
+      const notice = state.config?.business?.scheduleNotice || "";
+      const detail = notice || status.detailText || status.scheduleNote || "";
       els.liveStatusDetail.textContent = detail;
       els.liveStatusDetail.hidden = !detail;
     }
