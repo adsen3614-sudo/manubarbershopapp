@@ -133,6 +133,12 @@
           <span>Agendar cita</span>
           <span class="arrow" aria-hidden="true">-&gt;</span>
         </button>
+        <button id="btn-barber-bookings" type="button" class="btn btn-secondary" hidden style="margin-top: 8px;">
+          📅 Citas agendadas
+        </button>
+        <div id="barber-mode-badge" hidden style="margin-top: 8px; font-size: 0.78rem; color: #fbbf24; font-weight: 700; letter-spacing: 0.04em;">
+          ✂️ Modo Barbero activo (toca 3 veces el logo para salir)
+        </div>
 
         <div class="home-gallery-actions">
           <button id="btn-open-works" type="button" class="btn btn-secondary">
@@ -598,6 +604,16 @@
       <button id="btn-reschedule-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
         Avisar al cliente por WhatsApp
       </button>
+    </div>
+  </div>
+
+  <!-- Modal Lista de Citas Agendadas (Modo Barbero) -->
+  <div id="barber-bookings-list-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-bookings-list-title">
+    <div class="loyalty-modal loyalty-modal-card" style="max-width: 440px; max-height: 85vh; display: flex; flex-direction: column;">
+      <button id="barber-bookings-list-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      <div class="loyalty-modal-badge">Modo Barbero</div>
+      <h3 id="barber-bookings-list-title" class="loyalty-modal-title">Citas agendadas</h3>
+      <div id="barber-bookings-list" style="overflow-y: auto; text-align: left; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 60vh;"></div>
     </div>
   </div>
 </body>

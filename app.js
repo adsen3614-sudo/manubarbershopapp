@@ -3507,6 +3507,85 @@
     }
   }
 
+  function updateBarberModeUI() {
+    const bookingsBtn = document.getElementById("btn-barber-bookings");
+    const badge = document.getElementById("barber-mode-badge");
+    if (bookingsBtn) bookingsBtn.hidden = !barberMode.active;
+    if (badge) badge.hidden = !barberMode.active;
+  }
+
+  async function openBarberBookingsListModal() {
+    const modal = document.getElementById("barber-bookings-list-modal");
+    const closeBtn = document.getElementById("barber-bookings-list-close");
+    const listEl = document.getElementById("barber-bookings-list");
+    if (!modal || !listEl) return;
+
+    const closeModal = () => {
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+    };
+    if (closeBtn) closeBtn.onclick = closeModal;
+
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+    listEl.innerHTML = '<div style="opacity:0.75; font-size:0.9rem;">Cargando citas agendadas...</div>';
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) {
+      listEl.innerHTML = '<div style="color:#fecaca;">No hay endpoint configurado.</div>';
+      return;
+    }
+
+    try {
+      const sep = endpoint.includes("?") ? "&" : "?";
+      const res = await fetch(`${endpoint}${sep}t=${Date.now()}`, { redirect: "follow" });
+      const data = await res.json();
+      const bookings = (data && data.bookings) || [];
+
+      if (!bookings.length) {
+        listEl.innerHTML = '<div style="opacity:0.75; font-size:0.9rem;">No hay citas agendadas por ahora.</div>';
+        return;
+      }
+
+      bookings.sort((a, b) => {
+        const d = String(a.day || "").localeCompare(String(b.day || ""));
+        return d !== 0 ? d : String(a.slot || "").localeCompare(String(b.slot || ""));
+      });
+
+      listEl.innerHTML = "";
+      bookings.forEach((b) => {
+        const card = document.createElement("div");
+        card.style.cssText =
+          "padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); display: flex; justify-content: space-between; align-items: center; gap: 10px;";
+
+        const info = document.createElement("div");
+        info.style.cssText = "font-size: 0.85rem; line-height: 1.4;";
+        info.innerHTML = `
+          <div style="font-weight:700; color:#fbbf24;">${escapeHtml(b.day || "")} • ${escapeHtml(b.slot || "")}</div>
+          <div><strong>${escapeHtml(b.clientName || "Cliente")}</strong></div>
+          <div style="opacity:0.8;">${escapeHtml(b.clientPhone || "Sin teléfono")}</div>
+          ${b.serviceId ? `<div style="opacity:0.7; font-size:0.78rem;">${escapeHtml(b.serviceId)}</div>` : ""}
+        `;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-primary";
+        btn.style.cssText = "padding: 8px 12px; font-size: 0.8rem; white-space: nowrap;";
+        btn.textContent = "Reprogramar";
+        btn.onclick = () => {
+          closeModal();
+          openBarberRescheduleModal(b, null);
+        };
+
+        card.appendChild(info);
+        card.appendChild(btn);
+        listEl.appendChild(card);
+      });
+    } catch (err) {
+      listEl.innerHTML = '<div style="color:#fecaca;">Error al cargar las citas. Intenta de nuevo.</div>';
+    }
+  }
+
   // --- MODO BARBERO OCULTO (3 toques en el logo) ---
   function initBarberModeTrigger() {
     const brandEl = document.getElementById("home-brand-name");
@@ -3551,6 +3630,7 @@
         if (barberMode.active) {
           barberMode.active = false;
           barberMode.pin = "";
+          updateBarberModeUI();
           if (state.selectedDay) renderSlots(state.selectedDay);
           alert("Modo barbero desactivado.");
         } else {
@@ -3561,6 +3641,9 @@
 
     if (pinBackdrop) pinBackdrop.addEventListener("click", closePinModal);
     if (pinClose) pinClose.addEventListener("click", closePinModal);
+
+    const bookingsBtn = document.getElementById("btn-barber-bookings");
+    if (bookingsBtn) bookingsBtn.addEventListener("click", openBarberBookingsListModal);
 
     if (pinBtn) {
       pinBtn.addEventListener("click", async () => {
@@ -3593,6 +3676,7 @@
           if (data && data.ok) {
             barberMode.active = true;
             barberMode.pin = pin;
+            updateBarberModeUI();
             closePinModal();
             if (state.selectedDay) {
               await renderSlots(state.selectedDay);
