@@ -2473,3 +2473,7 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   font-weight: 700;
   text-decoration: none;
 }
+
+.loyalty-modal[hidden] {
+  display: none !important;
+}
