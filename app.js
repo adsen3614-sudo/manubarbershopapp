@@ -3959,7 +3959,7 @@
     if (adminCfg.gallery) {
       state.adminGalleryOverride = adminCfg.gallery;
       if (Array.isArray(adminCfg.gallery.works)) {
-        state.config.works = adminCfg.gallery.works.filter((w) => w.enabled !== false);
+        state.config.completedWorks = adminCfg.gallery.works.filter((w) => w.enabled !== false);
       }
       if (Array.isArray(adminCfg.gallery.styles)) {
         state.config.cutStyles = adminCfg.gallery.styles.filter((s) => s.enabled !== false);
@@ -4184,7 +4184,7 @@
 
     // 3. Galería
     const galleryState = {
-      works: Array.isArray(state.config?.works) ? state.config.works.map((w) => Object.assign({}, w)) : [],
+      works: Array.isArray(state.config?.completedWorks) ? state.config.completedWorks.map((w) => Object.assign({}, w)) : [],
       styles: Array.isArray(state.config?.cutStyles) ? state.config.cutStyles.map((s) => Object.assign({}, s)) : [],
     };
     const galleryList = document.getElementById("admin-gallery-list");
