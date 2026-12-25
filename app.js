@@ -4502,45 +4502,56 @@
     const savePricingBtn = document.getElementById("btn-save-admin-pricing");
     if (savePricingBtn) {
       savePricingBtn.onclick = async () => {
-        const servicesPayload = Array.from(servicesList?.querySelectorAll("input[data-service-id]") || []).map((inp) => ({
-          id: inp.dataset.serviceId,
-          priceUsd: Number(inp.value || 0),
-        }));
-        const schedulePayload = [];
-        schedList?.querySelectorAll("input[data-sched-enabled]").forEach((chk) => {
-          const k = chk.getAttribute("data-sched-enabled");
-          const openInp = schedList.querySelector(`input[data-sched-open="${k}"]`);
-          const closeInp = schedList.querySelector(`input[data-sched-close="${k}"]`);
-          schedulePayload.push({
-            key: k,
-            enabled: chk.checked,
-            open: (openInp?.value || "09:00").trim(),
-            close: (closeInp?.value || "19:00").trim(),
+        savePricingBtn.disabled = true;
+        savePricingBtn.textContent = "Guardando...";
+        try {
+          const servicesPayload = Array.from(servicesList?.querySelectorAll("input[data-service-id]") || []).map((inp) => ({
+            id: inp.dataset.serviceId,
+            priceUsd: Number(inp.value || 0),
+          }));
+          const schedulePayload = [];
+          schedList?.querySelectorAll("input[data-sched-enabled]").forEach((chk) => {
+            const k = chk.getAttribute("data-sched-enabled");
+            const openInp = schedList.querySelector(`input[data-sched-open="${k}"]`);
+            const closeInp = schedList.querySelector(`input[data-sched-close="${k}"]`);
+            schedulePayload.push({
+              key: k,
+              enabled: chk.checked,
+              open: (openInp?.value || "09:00").trim(),
+              close: (closeInp?.value || "19:00").trim(),
+            });
           });
-        });
-        const blocksPayload = {
-          blockMorning: Boolean(blkMorning?.checked),
-          blockAfternoon: Boolean(blkAfternoon?.checked),
-          blockExtension: Boolean(blkExtension?.checked),
-          closedTodayDate: closeTodayChk?.checked ? getTodayLocalDateStr() : "",
-        };
-        await saveAdminSection("services", servicesPayload, feedbackEl);
-        await saveAdminSection(
-          "banner",
-          {
-            text: (bannerInp?.value || "").trim(),
-            enabled: Boolean(bannerEnabledChk?.checked),
-            expiresAt: (bannerExpiresInp?.value || "").trim(),
-          },
-          feedbackEl,
-          true
-        );
-        await saveAdminSection("extraSlots", workingExtraSlots, feedbackEl, true);
-        await saveAdminSection("schedule", schedulePayload, feedbackEl, true);
-        await saveAdminSection("scheduleBlocks", blocksPayload, feedbackEl, true);
-        applyThemeAndBusiness();
-        if (state.selectedDay) {
-          await renderSlots(state.selectedDay);
+          const blocksPayload = {
+            blockMorning: Boolean(blkMorning?.checked),
+            blockAfternoon: Boolean(blkAfternoon?.checked),
+            blockExtension: Boolean(blkExtension?.checked),
+            closedTodayDate: closeTodayChk?.checked ? getTodayLocalDateStr() : "",
+          };
+          await saveAdminSection("services", servicesPayload, feedbackEl);
+          await saveAdminSection(
+            "banner",
+            {
+              text: (bannerInp?.value || "").trim(),
+              enabled: Boolean(bannerEnabledChk?.checked),
+              expiresAt: (bannerExpiresInp?.value || "").trim(),
+            },
+            feedbackEl,
+            true
+          );
+          await saveAdminSection("extraSlots", workingExtraSlots, feedbackEl, true);
+          await saveAdminSection("schedule", schedulePayload, feedbackEl, true);
+          await saveAdminSection("scheduleBlocks", blocksPayload, feedbackEl, true);
+          applyThemeAndBusiness();
+          if (state.selectedDay) {
+            await renderSlots(state.selectedDay);
+          }
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "✅ Cambios guardados correctamente.";
+          }
+        } finally {
+          savePricingBtn.disabled = false;
+          savePricingBtn.textContent = "Guardar Precios y Horarios";
         }
       };
     }
