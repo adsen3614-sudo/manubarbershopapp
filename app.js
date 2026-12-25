@@ -4193,16 +4193,48 @@
       galleryList.innerHTML = "";
       ["works", "styles"].forEach((group) => {
         galleryState[group].forEach((item, idx) => {
-          const row = document.createElement("label");
-          row.style.cssText = "display:flex; align-items:center; gap:8px; font-size:0.82rem;";
+          const row = document.createElement("div");
+          row.style.cssText = "display:flex; flex-direction:column; gap:4px; padding:8px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);";
+
+          const top = document.createElement("div");
+          top.style.cssText = "display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.82rem;";
+
+          const lbl = document.createElement("label");
+          lbl.style.cssText = "display:flex; align-items:center; gap:6px; flex:1;";
           const chk = document.createElement("input");
           chk.type = "checkbox";
           chk.checked = item.enabled !== false;
           chk.onchange = () => {
             galleryState[group][idx].enabled = chk.checked;
           };
-          row.appendChild(chk);
-          row.appendChild(document.createTextNode(`[${group === "works" ? "Trabajo" : "Corte"}] ${item.title || item.name || item.image || "Ítem"}`));
+          lbl.appendChild(chk);
+          lbl.appendChild(document.createTextNode(`[${group === "works" ? "Trabajo" : "Corte"}] ${item.title || item.name || "Ítem"}`));
+
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-secondary";
+          delBtn.style.cssText = "padding:3px 8px; font-size:0.75rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+          delBtn.textContent = "Eliminar";
+          delBtn.onclick = () => {
+            galleryState[group].splice(idx, 1);
+            renderAdminGalleryList();
+          };
+
+          top.appendChild(lbl);
+          top.appendChild(delBtn);
+
+          const urlInp = document.createElement("input");
+          urlInp.type = "text";
+          urlInp.className = "form-input";
+          urlInp.style.cssText = "font-size:0.76rem; padding:4px 8px;";
+          urlInp.value = item.image || "";
+          urlInp.placeholder = "Ruta o URL de imagen";
+          urlInp.oninput = () => {
+            galleryState[group][idx].image = urlInp.value.trim();
+          };
+
+          row.appendChild(top);
+          row.appendChild(urlInp);
           galleryList.appendChild(row);
         });
       });
