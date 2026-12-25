@@ -1038,6 +1038,7 @@
     const extraForDay = (state.adminExtraSlots || [])
       .filter((item) => item && item.day === dayObj.day && item.slot)
       .map((item) => normalizeSlot(item.slot));
+    const extraSlotSet = new Set(extraForDay);
     const slotSet = new Set(baseSlots.map((s) => normalizeSlot(s)));
     extraForDay.forEach((s) => slotSet.add(s));
     const slots = Array.from(slotSet).sort((a, b) => (timeToMinutes(a) ?? 0) - (timeToMinutes(b) ?? 0));
@@ -1068,7 +1069,9 @@
       const normalizedSlot = normalizeSlot(slot);
       const startMin = timeToMinutes(normalizedSlot);
       const requiredSlots = getConsecutiveSlots(normalizedSlot, blocksNeeded);
+      const isExtraSlot = extraSlotSet.has(normalizedSlot);
       const exceedsClose =
+        !isExtraSlot &&
         closeMinutes !== null &&
         startMin !== null &&
         startMin + blocksNeeded * interval > closeMinutes;
