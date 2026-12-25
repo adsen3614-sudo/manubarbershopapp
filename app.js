@@ -25,12 +25,29 @@
     return Number(match[1]) * 60 + Number(match[2]);
   }
 
-  function isSlotBlockedBySchedule(slot) {
-    if (!SCHEDULE_BLOCK_CONFIG.blockMorning) return false;
+  function isSlotBlockedBySchedule(slot, dayStr) {
+    const blocks = state.adminScheduleBlocks || {};
+    const targetDay = dayStr || state.selectedDay || "";
+    const todayStr = typeof getTodayLocalDateStr === "function" ? getTodayLocalDateStr() : new Date().toISOString().slice(0, 10);
+    if (blocks.closedTodayDate && blocks.closedTodayDate === todayStr && (!targetDay || targetDay === todayStr)) {
+      return true;
+    }
+
     const slotMinutes = timeToMinutes(slot);
-    const minMinutes = timeToMinutes(SCHEDULE_BLOCK_CONFIG.minAvailableTime);
-    if (slotMinutes === null || minMinutes === null) return false;
-    return slotMinutes < minMinutes;
+    if (slotMinutes === null) return false;
+
+    const blockMorning = blocks.blockMorning !== undefined ? Boolean(blocks.blockMorning) : Boolean(SCHEDULE_BLOCK_CONFIG.blockMorning);
+    if (blockMorning) {
+      const minMinutes = timeToMinutes(SCHEDULE_BLOCK_CONFIG.minAvailableTime);
+      if (minMinutes !== null && slotMinutes < minMinutes) return true;
+    }
+    if (blocks.blockAfternoon && slotMinutes >= 15 * 60 && slotMinutes <= 19 * 60) {
+      return true;
+    }
+    if (blocks.blockExtension && slotMinutes > 19 * 60) {
+      return true;
+    }
+    return false;
   }
 
   const state = {
@@ -3932,6 +3949,25 @@
   }
 
   const ADMIN_CONFIG_STORAGE_KEY = "manubarbershop_admin_config_v1";
+  const ADMIN_CONFIG_UNDO_KEY = "manubarbershop_admin_undo_v1";
+
+  function getTodayLocalDateStr() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function buildGalleryAssetPath(folder, filenameInput) {
+    const raw = String(filenameInput || "").trim();
+    if (!raw) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    const clean = raw.replace(/^\/+/, "").toLowerCase();
+    if (clean.startsWith("assets/")) return clean;
+    const cleanFolder = String(folder || "assets/works/").replace(/^\/+/, "");
+    return cleanFolder + clean;
+  }
 
   function applyAdminConfigObject(adminCfg) {
     if (!adminCfg || typeof adminCfg !== "object" || !state.config) return;
@@ -3946,6 +3982,9 @@
     if (adminCfg.banner && typeof adminCfg.banner.text === "string" && adminCfg.banner.text.trim()) {
       state.config.business = state.config.business || {};
       state.config.business.scheduleNotice = adminCfg.banner.text.trim();
+    }
+    if (adminCfg.scheduleBlocks && typeof adminCfg.scheduleBlocks === "object") {
+      state.adminScheduleBlocks = Object.assign({}, adminCfg.scheduleBlocks);
     }
     if (Array.isArray(adminCfg.schedule) && state.config.schedule) {
       adminCfg.schedule.forEach((ov) => {
@@ -3998,10 +4037,13 @@
     if (cached) applyAdminConfigObject(cached);
   }
 
-  async function saveAdminSection(section, dataObj, feedbackEl) {
+  async function saveAdminSection(section, dataObj, feedbackEl, skipUndoSnapshot) {
     const endpoint = state.config?.bookings?.endpointUrl?.trim();
     try {
       const raw = localStorage.getItem(ADMIN_CONFIG_STORAGE_KEY);
+      if (!skipUndoSnapshot && raw) {
+        localStorage.setItem(ADMIN_CONFIG_UNDO_KEY, raw);
+      }
       const current = raw ? JSON.parse(raw) : {};
       current[section] = dataObj;
       localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify(current));
@@ -4100,20 +4142,41 @@
     if (adDuration) adDuration.value = baseAd.durationSeconds || 8;
 
     const saveAdsBtn = document.getElementById("btn-save-admin-ads");
+    const getAdPayloadFromInputs = () => ({
+      enabled: Boolean(adEnabled?.checked),
+      business: (adBusiness?.value || "").trim(),
+      ctaText: (adCta?.value || "").trim(),
+      url: (adUrl?.value || "").trim(),
+      mediaType: adMediaType?.value || "image",
+      placement: (adPlacement?.value || "home").trim(),
+      mediaSrc: (adMediaSrc?.value || "").trim(),
+      intervalValue: Number(adInterval?.value || 1),
+      durationSeconds: Number(adDuration?.value || 8),
+    });
     if (saveAdsBtn) {
       saveAdsBtn.onclick = () => {
-        const payload = {
-          enabled: Boolean(adEnabled?.checked),
-          business: (adBusiness?.value || "").trim(),
-          ctaText: (adCta?.value || "").trim(),
-          url: (adUrl?.value || "").trim(),
-          mediaType: adMediaType?.value || "image",
-          placement: (adPlacement?.value || "home").trim(),
-          mediaSrc: (adMediaSrc?.value || "").trim(),
-          intervalValue: Number(adInterval?.value || 1),
-          durationSeconds: Number(adDuration?.value || 8),
-        };
-        saveAdminSection("ads", payload, feedbackEl);
+        saveAdminSection("ads", getAdPayloadFromInputs(), feedbackEl);
+      };
+    }
+
+    const toggleAdBtn = document.getElementById("btn-toggle-ad-active");
+    if (toggleAdBtn) {
+      toggleAdBtn.onclick = () => {
+        if (adEnabled) adEnabled.checked = !adEnabled.checked;
+        saveAdminSection("ads", getAdPayloadFromInputs(), feedbackEl);
+      };
+    }
+
+    const dupAdBtn = document.getElementById("btn-duplicate-ad");
+    if (dupAdBtn) {
+      dupAdBtn.onclick = () => {
+        if (adBusiness && adBusiness.value.trim()) {
+          adBusiness.value = `${adBusiness.value.trim()} (Copia)`;
+        }
+        if (feedbackEl) {
+          feedbackEl.hidden = false;
+          feedbackEl.textContent = "Anuncio duplicado en el formulario. Edita y presiona Guardar Publicidad.";
+        }
       };
     }
 
@@ -4139,6 +4202,17 @@
 
     const bannerInp = document.getElementById("admin-banner-text");
     if (bannerInp) bannerInp.value = state.config?.business?.scheduleNotice || "";
+
+    const blkMorning = document.getElementById("admin-block-morning");
+    const blkAfternoon = document.getElementById("admin-block-afternoon");
+    const blkExtension = document.getElementById("admin-block-extension");
+    const closeTodayChk = document.getElementById("admin-close-today");
+    const curBlocks = state.adminScheduleBlocks || {};
+    const todayStr = getTodayLocalDateStr();
+    if (blkMorning) blkMorning.checked = curBlocks.blockMorning !== undefined ? Boolean(curBlocks.blockMorning) : Boolean(SCHEDULE_BLOCK_CONFIG.blockMorning);
+    if (blkAfternoon) blkAfternoon.checked = Boolean(curBlocks.blockAfternoon);
+    if (blkExtension) blkExtension.checked = Boolean(curBlocks.blockExtension);
+    if (closeTodayChk) closeTodayChk.checked = curBlocks.closedTodayDate === todayStr;
 
     const schedList = document.getElementById("admin-schedule-list");
     if (schedList && state.config?.schedule) {
@@ -4179,10 +4253,20 @@
             close: (closeInp?.value || "19:00").trim(),
           });
         });
+        const blocksPayload = {
+          blockMorning: Boolean(blkMorning?.checked),
+          blockAfternoon: Boolean(blkAfternoon?.checked),
+          blockExtension: Boolean(blkExtension?.checked),
+          closedTodayDate: closeTodayChk?.checked ? getTodayLocalDateStr() : "",
+        };
         await saveAdminSection("services", servicesPayload, feedbackEl);
-        await saveAdminSection("banner", { text: (bannerInp?.value || "").trim() }, feedbackEl);
-        await saveAdminSection("schedule", schedulePayload, feedbackEl);
+        await saveAdminSection("banner", { text: (bannerInp?.value || "").trim() }, feedbackEl, true);
+        await saveAdminSection("schedule", schedulePayload, feedbackEl, true);
+        await saveAdminSection("scheduleBlocks", blocksPayload, feedbackEl, true);
         applyThemeAndBusiness();
+        if (state.selectedDay) {
+          await renderSlots(state.selectedDay);
+        }
       };
     }
 
@@ -4196,36 +4280,62 @@
       if (!galleryList) return;
       galleryList.innerHTML = "";
       ["works", "styles"].forEach((group) => {
+        const groupHeader = document.createElement("div");
+        groupHeader.style.cssText = "font-size:0.78rem; font-weight:700; color:#93c5fd; margin-top:6px; margin-bottom:2px;";
+        groupHeader.textContent = group === "works" ? `Trabajos realizados (${galleryState.works.length})` : `Tipos de cortes (${galleryState.styles.length})`;
+        galleryList.appendChild(groupHeader);
+
         galleryState[group].forEach((item, idx) => {
+          const isEnabled = item.enabled !== false;
           const row = document.createElement("div");
-          row.style.cssText = "display:flex; flex-direction:column; gap:4px; padding:8px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);";
+          row.style.cssText = `display:flex; flex-direction:column; gap:6px; padding:8px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08); opacity:${isEnabled ? "1" : "0.55"};`;
 
           const top = document.createElement("div");
-          top.style.cssText = "display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.82rem;";
+          top.style.cssText = "display:flex; align-items:center; justify-content:space-between; gap:6px; font-size:0.82rem; flex-wrap:wrap;";
 
-          const lbl = document.createElement("label");
-          lbl.style.cssText = "display:flex; align-items:center; gap:6px; flex:1;";
-          const chk = document.createElement("input");
-          chk.type = "checkbox";
-          chk.checked = item.enabled !== false;
-          chk.onchange = () => {
-            galleryState[group][idx].enabled = chk.checked;
+          const titleSpan = document.createElement("span");
+          titleSpan.style.cssText = "font-weight:600; flex:1; min-width:120px;";
+          titleSpan.textContent = `${isEnabled ? "●" : "○"} ${item.title || item.name || "Ítem"}`;
+
+          const actionsWrap = document.createElement("div");
+          actionsWrap.style.cssText = "display:flex; gap:4px; flex-wrap:wrap;";
+
+          const toggleBtn = document.createElement("button");
+          toggleBtn.type = "button";
+          toggleBtn.className = "btn btn-secondary";
+          toggleBtn.style.cssText = "padding:3px 7px; font-size:0.72rem;";
+          toggleBtn.textContent = isEnabled ? "Pausar" : "Activar";
+          toggleBtn.onclick = () => {
+            galleryState[group][idx].enabled = !isEnabled;
+            renderAdminGalleryList();
           };
-          lbl.appendChild(chk);
-          lbl.appendChild(document.createTextNode(`[${group === "works" ? "Trabajo" : "Corte"}] ${item.title || item.name || "Ítem"}`));
+
+          const dupBtn = document.createElement("button");
+          dupBtn.type = "button";
+          dupBtn.className = "btn btn-secondary";
+          dupBtn.style.cssText = "padding:3px 7px; font-size:0.72rem;";
+          dupBtn.textContent = "Duplicar";
+          dupBtn.onclick = () => {
+            const copy = Object.assign({}, item, { title: `${item.title || item.name || "Ítem"} (Copia)` });
+            galleryState[group].splice(idx + 1, 0, copy);
+            renderAdminGalleryList();
+          };
 
           const delBtn = document.createElement("button");
           delBtn.type = "button";
           delBtn.className = "btn btn-secondary";
-          delBtn.style.cssText = "padding:3px 8px; font-size:0.75rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+          delBtn.style.cssText = "padding:3px 7px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
           delBtn.textContent = "Eliminar";
           delBtn.onclick = () => {
             galleryState[group].splice(idx, 1);
             renderAdminGalleryList();
           };
 
-          top.appendChild(lbl);
-          top.appendChild(delBtn);
+          actionsWrap.appendChild(toggleBtn);
+          actionsWrap.appendChild(dupBtn);
+          actionsWrap.appendChild(delBtn);
+          top.appendChild(titleSpan);
+          top.appendChild(actionsWrap);
 
           const urlInp = document.createElement("input");
           urlInp.type = "text";
@@ -4245,22 +4355,119 @@
     };
     renderAdminGalleryList();
 
+    const targetSelect = document.getElementById("admin-gallery-target");
+    const folderSelect = document.getElementById("admin-gallery-folder");
+    const filenameInput = document.getElementById("admin-gallery-filename");
+    const previewBtn = document.getElementById("btn-preview-gallery-item");
+    const previewWrap = document.getElementById("admin-gallery-preview-wrap");
+    const previewImg = document.getElementById("admin-gallery-preview-img");
+    const previewStatus = document.getElementById("admin-gallery-preview-status");
+
+    if (targetSelect && folderSelect) {
+      targetSelect.onchange = () => {
+        folderSelect.value = targetSelect.value === "styles" ? "assets/cuts/" : "assets/works/";
+      };
+    }
+
+    if (previewBtn && previewWrap && previewImg && previewStatus) {
+      previewBtn.onclick = () => {
+        const path = buildGalleryAssetPath(folderSelect?.value, filenameInput?.value);
+        if (!path) {
+          previewWrap.hidden = false;
+          previewImg.hidden = true;
+          previewStatus.style.color = "#fca5a5";
+          previewStatus.textContent = "Escribe el nombre del archivo primero.";
+          return;
+        }
+        previewWrap.hidden = false;
+        previewImg.hidden = false;
+        previewStatus.style.color = "#fde68a";
+        previewStatus.textContent = `Probando: ${path}...`;
+        previewImg.onload = () => {
+          previewStatus.style.color = "#86efac";
+          previewStatus.textContent = `Imagen válida: ${path}`;
+        };
+        previewImg.onerror = () => {
+          previewImg.hidden = true;
+          previewStatus.style.color = "#fca5a5";
+          previewStatus.textContent = `Error 404 / No se pudo cargar: ${path}`;
+        };
+        previewImg.src = path;
+      };
+    }
+
     const addGalleryBtn = document.getElementById("btn-add-gallery-item");
     if (addGalleryBtn) {
       addGalleryBtn.onclick = () => {
-        const target = document.getElementById("admin-gallery-target")?.value || "works";
+        const target = targetSelect?.value === "styles" ? "styles" : "works";
         const title = (document.getElementById("admin-gallery-title")?.value || "").trim();
-        const url = (document.getElementById("admin-gallery-url")?.value || "").trim();
-        if (!url) return;
-        galleryState[target].push({ title: title || "Nuevo estilo", image: url, enabled: true });
+        const path = buildGalleryAssetPath(folderSelect?.value, filenameInput?.value);
+        if (!path) return;
+        galleryState[target].push({
+          title: title || (target === "works" ? "Trabajo realizado" : "Nuevo estilo"),
+          image: path,
+          note: "ManuBarbershop",
+          enabled: true,
+        });
+        if (filenameInput) filenameInput.value = "";
         renderAdminGalleryList();
       };
     }
 
     const saveGalleryBtn = document.getElementById("btn-save-admin-gallery");
     if (saveGalleryBtn) {
-      saveGalleryBtn.onclick = () => {
-        saveAdminSection("gallery", galleryState, feedbackEl);
+      saveGalleryBtn.onclick = async () => {
+        await saveAdminSection("gallery", galleryState, feedbackEl);
+        if (typeof renderGallery === "function" && els.worksModal && !els.worksModal.hidden) {
+          renderGallery(currentGallerySection);
+        }
+      };
+    }
+
+    // Deshacer último cambio (1 paso)
+    const undoBtn = document.getElementById("btn-undo-admin-change");
+    if (undoBtn) {
+      try {
+        undoBtn.hidden = !localStorage.getItem(ADMIN_CONFIG_UNDO_KEY);
+      } catch (e) {
+        undoBtn.hidden = true;
+      }
+      undoBtn.onclick = async () => {
+        try {
+          const undoRaw = localStorage.getItem(ADMIN_CONFIG_UNDO_KEY);
+          if (!undoRaw) return;
+          const prevCfg = JSON.parse(undoRaw);
+          localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, undoRaw);
+          localStorage.removeItem(ADMIN_CONFIG_UNDO_KEY);
+          applyAdminConfigObject(prevCfg);
+          applyThemeAndBusiness();
+          undoBtn.hidden = true;
+          const endpoint = state.config?.bookings?.endpointUrl?.trim();
+          if (endpoint) {
+            for (const sec of Object.keys(prevCfg)) {
+              await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  action: "save_admin_config",
+                  pin: barberMode.pin,
+                  section: sec,
+                  data: prevCfg[sec],
+                }),
+              }).catch(() => {});
+            }
+          }
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "Último cambio deshecho y restaurado.";
+          }
+          openBarberAdminModal();
+        } catch (err) {
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "No se pudo deshacer el cambio.";
+          }
+        }
       };
     }
   }
