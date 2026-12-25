@@ -9,6 +9,12 @@
   const BCV_RATE_STORAGE_KEY = "manubarbershop_bcv_rate_v1";
   const BCV_CACHE_MAX_AGE_MS = 6 * 60 * 60 * 1000;
   const barberMode = { active: false, pin: "" };
+  const syncDiagnostics = {
+    config: { source: "—", time: null },
+    adminConfig: { source: "—", time: null },
+    promos: { source: "—", time: null },
+    ads: { source: "—", time: null },
+  };
   const DEFAULT_WHATSAPP = "584163596609";
 
   // Configuración de disponibilidad de horario:
@@ -207,6 +213,7 @@
     try {
       const remoteConfig = await fetchJsonNoCache(REMOTE_CONFIG_URL);
       saveConfigToCache(remoteConfig);
+      syncDiagnostics.config = { source: "remoto (GitHub)", time: new Date() };
       return remoteConfig;
     } catch (remoteErr) {
       console.warn("No se pudo cargar config.json remoto, intentando local:", remoteErr);
@@ -215,6 +222,7 @@
     try {
       const localConfig = await fetchJsonNoCache(LOCAL_CONFIG_URL);
       saveConfigToCache(localConfig);
+      syncDiagnostics.config = { source: "respaldo local (config.json)", time: new Date() };
       return localConfig;
     } catch (localErr) {
       console.warn("No se pudo cargar config.json local, intentando caché:", localErr);
@@ -222,6 +230,7 @@
 
     const cached = getConfigFromCache();
     if (cached) {
+      syncDiagnostics.config = { source: "caché local", time: new Date() };
       return cached;
     }
 
@@ -1023,7 +1032,13 @@
     }
 
     const interval = getSlotIntervalMinutes();
-    const slots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+    const baseSlots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+    const extraForDay = (state.adminExtraSlots || [])
+      .filter((item) => item && item.day === dayObj.day && item.slot)
+      .map((item) => normalizeSlot(item.slot));
+    const slotSet = new Set(baseSlots.map((s) => normalizeSlot(s)));
+    extraForDay.forEach((s) => slotSet.add(s));
+    const slots = Array.from(slotSet).sort((a, b) => (timeToMinutes(a) ?? 0) - (timeToMinutes(b) ?? 0));
     const closeMinutes = timeToMinutes(dayObj.close || "19:00");
     const blocksNeeded = getRequiredBlocksCount();
     const barberId = state.selectedBarber?.id || "manu";
@@ -3529,6 +3544,34 @@
     }
   }
 
+  let barberInactivityTimer = null;
+  const BARBER_INACTIVITY_MS = 5 * 60 * 1000;
+
+  function lockBarberMode() {
+    if (!barberMode.active) return;
+    barberMode.active = false;
+    barberMode.pin = "";
+    clearTimeout(barberInactivityTimer);
+    barberInactivityTimer = null;
+    updateBarberModeUI();
+    ["barber-bookings-list-modal", "barber-admin-modal", "barber-reschedule-modal"].forEach((id) => {
+      const m = document.getElementById(id);
+      if (m) {
+        m.hidden = true;
+        m.setAttribute("aria-hidden", "true");
+      }
+    });
+    if (state.selectedDay) renderSlots(state.selectedDay);
+  }
+
+  function resetBarberInactivityTimer() {
+    if (!barberMode.active) return;
+    clearTimeout(barberInactivityTimer);
+    barberInactivityTimer = setTimeout(() => {
+      lockBarberMode();
+    }, BARBER_INACTIVITY_MS);
+  }
+
   function updateBarberModeUI() {
     const bookingsBtn = document.getElementById("btn-barber-bookings");
     const panelBtn = document.getElementById("btn-barber-panel");
@@ -3542,6 +3585,7 @@
     const modal = document.getElementById("barber-bookings-list-modal");
     const closeBtn = document.getElementById("barber-bookings-list-close");
     const listEl = document.getElementById("barber-bookings-list");
+    const filterBtns = document.querySelectorAll(".barber-booking-filter");
     if (!modal || !listEl) return;
 
     const closeModal = () => {
@@ -3560,52 +3604,174 @@
       return;
     }
 
-    try {
-      const sep = endpoint.includes("?") ? "&" : "?";
-      const res = await fetch(`${endpoint}${sep}t=${Date.now()}`, { redirect: "follow" });
-      const data = await res.json();
-      const bookings = (data && data.bookings) || [];
+    let activeFilter = "all";
+    let allBookings = [];
 
-      if (!bookings.length) {
-        listEl.innerHTML = '<div style="opacity:0.75; font-size:0.9rem;">No hay citas agendadas por ahora.</div>';
+    const isBookingVerified = (b) => {
+      const val = String(b.Capture_Verificado ?? b.captureVerified ?? "").trim().toLowerCase();
+      return val === "si" || val === "sí" || val === "true" || val === "1" || val === "verificado";
+    };
+
+    const renderFilteredBookings = () => {
+      let todayStr = getTodayLocalDateStr();
+      try {
+        const caracas = getCaracasNowInfo();
+        if (caracas?.dateStr) todayStr = caracas.dateStr;
+      } catch (e) {}
+
+      const filtered = allBookings.filter((b) => {
+        if (activeFilter === "today") return String(b.day || "") === todayStr;
+        if (activeFilter === "pending") return !isBookingVerified(b);
+        return true;
+      });
+
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="opacity:0.75; font-size:0.9rem;">No hay citas para este filtro.</div>';
         return;
       }
 
-      bookings.sort((a, b) => {
-        const d = String(a.day || "").localeCompare(String(b.day || ""));
-        return d !== 0 ? d : String(a.slot || "").localeCompare(String(b.slot || ""));
-      });
-
       listEl.innerHTML = "";
-      bookings.forEach((b) => {
+      filtered.forEach((b) => {
         const card = document.createElement("div");
         card.style.cssText =
-          "padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); display: flex; justify-content: space-between; align-items: center; gap: 10px;";
+          "padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); display: flex; flex-direction: column; gap: 8px;";
+
+        const displayName = b.clientName || b.name || b.nombre || b.cliente || "Cliente";
+        const phone = b.clientPhone || b.phone || b.telefono || "";
+        const serviceLabel = b.serviceId || "Servicio";
+        const verified = isBookingVerified(b);
+        const statusBadge = verified
+          ? '<span style="color:#86efac; font-size:0.75rem; font-weight:700;">✅ Capture Verificado</span>'
+          : '<span style="color:#fde68a; font-size:0.75rem; font-weight:700;">⏳ Pendiente confirmar</span>';
 
         const info = document.createElement("div");
         info.style.cssText = "font-size: 0.85rem; line-height: 1.4;";
-        const displayName = b.clientName || b.name || b.nombre || b.cliente || "Cliente";
         info.innerHTML = `
-          <div style="font-weight:700; color:#fbbf24;">${escapeHtml(b.day || "")} • ${escapeHtml(b.slot || "")}</div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span style="font-weight:700; color:#fbbf24;">${escapeHtml(b.day || "")} • ${escapeHtml(b.slot || "")}</span>
+            ${statusBadge}
+          </div>
           <div><strong>${escapeHtml(displayName)}</strong></div>
-          <div style="opacity:0.8;">${escapeHtml(b.clientPhone || b.phone || b.telefono || "Sin teléfono")}</div>
-          ${b.serviceId ? `<div style="opacity:0.7; font-size:0.78rem;">${escapeHtml(b.serviceId)}</div>` : ""}
+          <div style="opacity:0.8;">${escapeHtml(phone || "Sin teléfono")}</div>
+          <div style="opacity:0.7; font-size:0.78rem;">${escapeHtml(serviceLabel)}</div>
         `;
 
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "btn btn-primary";
-        btn.style.cssText = "padding: 8px 12px; font-size: 0.8rem; white-space: nowrap;";
-        btn.textContent = "Reprogramar";
-        btn.onclick = () => {
+        const actions = document.createElement("div");
+        actions.style.cssText = "display:flex; gap:6px; flex-wrap:wrap;";
+
+        const copyBtn = document.createElement("button");
+        copyBtn.type = "button";
+        copyBtn.className = "btn btn-secondary";
+        copyBtn.style.cssText = "padding:6px 9px; font-size:0.74rem;";
+        copyBtn.textContent = "📋 Copiar";
+        copyBtn.onclick = async () => {
+          const summary = `📅 ${b.day || ""} ⏰ ${b.slot || ""} | ✂️ ${serviceLabel} | 👤 ${displayName} | Pago: ${verified ? "Capture Verificado ✅" : "Pendiente ⏳"}`;
+          try {
+            await navigator.clipboard.writeText(summary);
+            copyBtn.textContent = "¡Copiado!";
+            setTimeout(() => { copyBtn.textContent = "📋 Copiar"; }, 1500);
+          } catch (e) {}
+        };
+
+        const waBtn = document.createElement("button");
+        waBtn.type = "button";
+        waBtn.className = "btn btn-secondary";
+        waBtn.style.cssText = "padding:6px 9px; font-size:0.74rem;";
+        waBtn.textContent = "💬 Chat";
+        const waPhone = formatVeWhatsappPhone(phone);
+        if (!waPhone) waBtn.disabled = true;
+        waBtn.onclick = () => {
+          if (waPhone) window.open(`https://wa.me/${waPhone}`, "_blank", "noopener");
+        };
+
+        const reschedBtn = document.createElement("button");
+        reschedBtn.type = "button";
+        reschedBtn.className = "btn btn-primary";
+        reschedBtn.style.cssText = "padding:6px 10px; font-size:0.74rem;";
+        reschedBtn.textContent = "Reprogramar";
+        reschedBtn.onclick = () => {
           closeModal();
           openBarberRescheduleModal(b, null);
         };
 
+        const noShowBtn = document.createElement("button");
+        noShowBtn.type = "button";
+        noShowBtn.className = "btn btn-secondary";
+        noShowBtn.style.cssText = "padding:6px 9px; font-size:0.74rem; border-color:rgba(239,68,68,0.5); color:#fecaca;";
+        noShowBtn.textContent = "No show";
+        noShowBtn.onclick = async () => {
+          if (!confirm(`¿Liberar el cupo de ${displayName} (${b.day} ${b.slot}) por No Show?`)) return;
+          noShowBtn.disabled = true;
+          noShowBtn.textContent = "Liberando...";
+          try {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({
+                action: "cancel_booking",
+                pin: barberMode.pin,
+                barberId: b.barberId || state.selectedBarber?.id || "manu",
+                day: b.day,
+                slot: b.slot,
+              }),
+            });
+            const rData = await res.json();
+            if (rData && rData.ok) {
+              allBookings = allBookings.filter((item) => !(item.day === b.day && item.slot === b.slot));
+              renderFilteredBookings();
+              if (state.selectedDay) await renderSlots(state.selectedDay);
+            } else {
+              alert((rData && rData.message) || "No se pudo liberar el cupo.");
+              noShowBtn.disabled = false;
+              noShowBtn.textContent = "No show";
+            }
+          } catch (e) {
+            alert("Error de conexión al liberar cupo.");
+            noShowBtn.disabled = false;
+            noShowBtn.textContent = "No show";
+          }
+        };
+
+        actions.appendChild(copyBtn);
+        actions.appendChild(waBtn);
+        actions.appendChild(reschedBtn);
+        actions.appendChild(noShowBtn);
+
         card.appendChild(info);
-        card.appendChild(btn);
+        card.appendChild(actions);
         listEl.appendChild(card);
       });
+    };
+
+    filterBtns.forEach((btn) => {
+      btn.onclick = () => {
+        activeFilter = btn.dataset.filter || "all";
+        filterBtns.forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("btn-primary", isAct);
+          b.classList.toggle("btn-secondary", !isAct);
+        });
+        renderFilteredBookings();
+      };
+    });
+
+    try {
+      const sep = endpoint.includes("?") ? "&" : "?";
+      const res = await fetch(`${endpoint}${sep}t=${Date.now()}`, { redirect: "follow" });
+      const data = await res.json();
+      allBookings = (data && data.bookings) || [];
+
+      if (!allBookings.length) {
+        listEl.innerHTML = '<div style="opacity:0.75; font-size:0.9rem;">No hay citas agendadas por ahora.</div>';
+        return;
+      }
+
+      allBookings.sort((a, b) => {
+        const d = String(a.day || "").localeCompare(String(b.day || ""));
+        return d !== 0 ? d : String(a.slot || "").localeCompare(String(b.slot || ""));
+      });
+
+      renderFilteredBookings();
     } catch (err) {
       listEl.innerHTML = '<div style="color:#fecaca;">Error al cargar las citas. Intenta de nuevo.</div>';
     }
@@ -3704,6 +3870,7 @@
             barberMode.active = true;
             barberMode.pin = pin;
             updateBarberModeUI();
+            resetBarberInactivityTimer();
             closePinModal();
             if (state.selectedDay) {
               await renderSlots(state.selectedDay);
@@ -3725,6 +3892,15 @@
         }
       });
     }
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden && barberMode.active) {
+        lockBarberMode();
+      }
+    });
+    ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
+      document.addEventListener(evt, resetBarberInactivityTimer, { passive: true });
+    });
   }
 
   function formatVeWhatsappPhone(rawPhone) {
@@ -3979,9 +4155,17 @@
         }
       });
     }
-    if (adminCfg.banner && typeof adminCfg.banner.text === "string" && adminCfg.banner.text.trim()) {
+    if (adminCfg.banner && typeof adminCfg.banner === "object") {
       state.config.business = state.config.business || {};
-      state.config.business.scheduleNotice = adminCfg.banner.text.trim();
+      state.adminBannerConfig = adminCfg.banner;
+      const isEnabled = adminCfg.banner.enabled !== false;
+      const expMs = adminCfg.banner.expiresAt ? Date.parse(adminCfg.banner.expiresAt) : NaN;
+      const isExpired = Number.isFinite(expMs) && expMs <= Date.now();
+      const txt = typeof adminCfg.banner.text === "string" ? adminCfg.banner.text.trim() : "";
+      state.config.business.scheduleNotice = isEnabled && !isExpired && txt ? txt : "";
+    }
+    if (Array.isArray(adminCfg.extraSlots)) {
+      state.adminExtraSlots = adminCfg.extraSlots.slice();
     }
     if (adminCfg.scheduleBlocks && typeof adminCfg.scheduleBlocks === "object") {
       state.adminScheduleBlocks = Object.assign({}, adminCfg.scheduleBlocks);
@@ -4028,13 +4212,17 @@
             localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify(data.adminConfig));
           } catch (e) {}
           applyAdminConfigObject(data.adminConfig);
+          syncDiagnostics.adminConfig = { source: "Google Sheets", time: new Date() };
           return;
         }
       } catch (err) {
         console.warn("Usando respaldo local para adminConfig:", err);
       }
     }
-    if (cached) applyAdminConfigObject(cached);
+    if (cached) {
+      applyAdminConfigObject(cached);
+      syncDiagnostics.adminConfig = { source: "respaldo local", time: new Date() };
+    }
   }
 
   async function saveAdminSection(section, dataObj, feedbackEl, skipUndoSnapshot) {
@@ -4201,7 +4389,73 @@
     }
 
     const bannerInp = document.getElementById("admin-banner-text");
-    if (bannerInp) bannerInp.value = state.config?.business?.scheduleNotice || "";
+    const bannerEnabledChk = document.getElementById("admin-banner-enabled");
+    const bannerExpiresInp = document.getElementById("admin-banner-expires");
+    const curBanner = state.adminBannerConfig || {};
+    if (bannerInp) bannerInp.value = curBanner.text ?? state.config?.business?.scheduleNotice ?? "";
+    if (bannerEnabledChk) bannerEnabledChk.checked = curBanner.enabled !== false && Boolean(bannerInp?.value);
+    if (bannerExpiresInp) bannerExpiresInp.value = curBanner.expiresAt || "";
+
+    document.querySelectorAll(".admin-banner-preset").forEach((btn) => {
+      btn.onclick = () => {
+        if (bannerInp) bannerInp.value = btn.dataset.preset || "";
+        if (bannerEnabledChk) bannerEnabledChk.checked = true;
+      };
+    });
+
+    const extraDateInp = document.getElementById("admin-extra-slot-date");
+    const extraTimeInp = document.getElementById("admin-extra-slot-time");
+    const addExtraBtn = document.getElementById("btn-add-extra-slot");
+    const extraListEl = document.getElementById("admin-extra-slots-list");
+    let workingExtraSlots = Array.isArray(state.adminExtraSlots) ? state.adminExtraSlots.slice() : [];
+    if (extraDateInp && !extraDateInp.value) extraDateInp.value = getTodayLocalDateStr();
+
+    const renderExtraSlotsList = () => {
+      if (!extraListEl) return;
+      extraListEl.innerHTML = "";
+      if (!workingExtraSlots.length) {
+        extraListEl.innerHTML = '<div style="opacity:0.65;">Sin cupos extra habilitados.</div>';
+        return;
+      }
+      workingExtraSlots.forEach((item, idx) => {
+        const row = document.createElement("div");
+        row.style.cssText = "display:flex; justify-content:space-between; align-items:center; padding:4px 8px; border-radius:6px; background:rgba(255,255,255,0.05);";
+        row.innerHTML = `<span>${escapeHtml(item.day)} • ${escapeHtml(item.slot)}</span>`;
+        const del = document.createElement("button");
+        del.type = "button";
+        del.className = "btn btn-secondary";
+        del.style.cssText = "padding:2px 7px; font-size:0.72rem; color:#fecaca;";
+        del.textContent = "Quitar";
+        del.onclick = () => {
+          workingExtraSlots.splice(idx, 1);
+          renderExtraSlotsList();
+        };
+        row.appendChild(del);
+        extraListEl.appendChild(row);
+      });
+    };
+    renderExtraSlotsList();
+
+    if (addExtraBtn) {
+      addExtraBtn.onclick = () => {
+        const d = (extraDateInp?.value || "").trim();
+        const t = (extraTimeInp?.value || "").trim();
+        if (!d || !t) return;
+        const normT = normalizeSlot(t);
+        if (!workingExtraSlots.some((x) => x.day === d && normalizeSlot(x.slot) === normT)) {
+          workingExtraSlots.push({ day: d, slot: normT });
+          renderExtraSlotsList();
+        }
+      };
+    }
+
+    const diagEl = document.getElementById("barber-sync-diagnostics");
+    if (diagEl) {
+      const fmtTime = (dt) => (dt ? dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
+      diagEl.innerHTML = `
+        <div><strong>Sync:</strong> Config: ${escapeHtml(syncDiagnostics.config.source)} (${fmtTime(syncDiagnostics.config.time)}) · Admin: ${escapeHtml(syncDiagnostics.adminConfig.source)} (${fmtTime(syncDiagnostics.adminConfig.time)})</div>
+      `;
+    }
 
     const blkMorning = document.getElementById("admin-block-morning");
     const blkAfternoon = document.getElementById("admin-block-afternoon");
@@ -4260,7 +4514,17 @@
           closedTodayDate: closeTodayChk?.checked ? getTodayLocalDateStr() : "",
         };
         await saveAdminSection("services", servicesPayload, feedbackEl);
-        await saveAdminSection("banner", { text: (bannerInp?.value || "").trim() }, feedbackEl, true);
+        await saveAdminSection(
+          "banner",
+          {
+            text: (bannerInp?.value || "").trim(),
+            enabled: Boolean(bannerEnabledChk?.checked),
+            expiresAt: (bannerExpiresInp?.value || "").trim(),
+          },
+          feedbackEl,
+          true
+        );
+        await saveAdminSection("extraSlots", workingExtraSlots, feedbackEl, true);
         await saveAdminSection("schedule", schedulePayload, feedbackEl, true);
         await saveAdminSection("scheduleBlocks", blocksPayload, feedbackEl, true);
         applyThemeAndBusiness();

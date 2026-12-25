@@ -619,6 +619,11 @@
       <button id="barber-bookings-list-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
       <div class="loyalty-modal-badge">Modo Barbero</div>
       <h3 id="barber-bookings-list-title" class="loyalty-modal-title">Citas agendadas</h3>
+      <div id="barber-bookings-filters" style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:10px;">
+        <button type="button" class="btn btn-primary barber-booking-filter" data-filter="all" style="padding:5px 10px; font-size:0.76rem;">Todas</button>
+        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="today" style="padding:5px 10px; font-size:0.76rem;">Hoy</button>
+        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="pending" style="padding:5px 10px; font-size:0.76rem;">Pendientes de confirmar</button>
+      </div>
       <div id="barber-bookings-list" style="overflow-y: auto; text-align: left; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 60vh;"></div>
     </div>
   </div>
@@ -706,6 +711,30 @@
             </label>
           </div>
 
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Banner temporal para clientes</div>
+          <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); margin-bottom:12px;">
+            <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; margin-bottom:6px;">
+              <input id="admin-banner-enabled" type="checkbox" /> Banner activo
+            </label>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
+              <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Desde ya abrimos" style="padding:4px 8px; font-size:0.74rem;">Desde ya abrimos</button>
+              <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Atendiendo corrido" style="padding:4px 8px; font-size:0.74rem;">Atendiendo corrido</button>
+              <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Últimos cupos hoy" style="padding:4px 8px; font-size:0.74rem;">Últimos cupos hoy</button>
+            </div>
+            <label class="admin-lbl">Vencimiento opcional</label>
+            <input id="admin-banner-expires" type="datetime-local" class="form-input" style="font-size:0.8rem;" />
+          </div>
+
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Cupo extra puntual</div>
+          <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); margin-bottom:12px;">
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+              <input id="admin-extra-slot-date" type="date" class="form-input" style="font-size:0.8rem;" />
+              <input id="admin-extra-slot-time" type="time" class="form-input" style="font-size:0.8rem;" />
+            </div>
+            <button id="btn-add-extra-slot" type="button" class="btn btn-secondary" style="width:100%; padding:6px 10px; font-size:0.78rem; margin-bottom:6px;">+ Habilitar cupo extra</button>
+            <div id="admin-extra-slots-list" style="display:flex; flex-direction:column; gap:4px; font-size:0.78rem;"></div>
+          </div>
+
           <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Horarios operativos (por día)</div>
           <div id="admin-schedule-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;"></div>
 
@@ -751,8 +780,9 @@
         </div>
       </div>
 
-      <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; gap:8px;">
+      <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
         <button id="btn-undo-admin-change" type="button" class="btn btn-secondary" style="padding:6px 10px; font-size:0.76rem;" hidden>Deshacer último cambio</button>
+        <div id="barber-sync-diagnostics" style="font-size:0.72rem; opacity:0.72; line-height:1.35; text-align:left; flex:1;"></div>
       </div>
 
       <div id="barber-admin-feedback" class="loyalty-wheel-result" hidden style="margin-top:10px;"></div>
