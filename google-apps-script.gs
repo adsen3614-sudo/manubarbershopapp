@@ -272,13 +272,15 @@ function readBookings_(sheet) {
     .map(function (row) {
       const rawDay = map.day !== undefined ? row[map.day] : "";
       const parsedDay = extractDateStr_(rawDay, timeZone);
+      const nameIdx = map.clientname !== undefined ? map.clientname : (map.nombre !== undefined ? map.nombre : (map.cliente !== undefined ? map.cliente : map.name));
+      const phoneIdx = map.clientphone !== undefined ? map.clientphone : (map.telefono !== undefined ? map.telefono : (map.phone !== undefined ? map.phone : map.whatsapp));
       return {
         barberId: map.barberid !== undefined ? String(row[map.barberid]).trim() : "",
         serviceId: map.serviceid !== undefined ? String(row[map.serviceid]).trim() : "",
         day: parsedDay || String(rawDay || "").trim(),
         slot: map.slot !== undefined ? normalizeSlot_(row[map.slot], timeZone) : "",
-        clientName: map.clientname !== undefined ? String(row[map.clientname]).trim() : "",
-        clientPhone: map.clientphone !== undefined ? String(row[map.clientPhone] !== undefined ? row[map.clientPhone] : row[map.clientphone]).trim() : "",
+        clientName: nameIdx !== undefined ? String(row[nameIdx]).trim() : "",
+        clientPhone: phoneIdx !== undefined ? String(row[phoneIdx]).trim() : "",
         createdAt: map.createdat !== undefined ? String(row[map.createdat]).trim() : "",
       };
     })

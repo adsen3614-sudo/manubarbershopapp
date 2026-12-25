@@ -3733,8 +3733,8 @@
     if (backdrop) backdrop.onclick = closeModal;
     if (closeBtn) closeBtn.onclick = closeModal;
 
-    const clientName = booking.clientName || "Cliente";
-    const clientPhone = booking.clientPhone || "No registrado";
+    const clientName = booking.clientName || booking.name || booking.nombre || booking.cliente || "Cliente";
+    const clientPhone = booking.clientPhone || booking.phone || booking.telefono || booking.whatsapp || "No registrado";
     const serviceName = booking.serviceId || "Servicio";
     const oldDay = booking.day || currentDayObj?.day || "";
     const oldSlot = booking.slot || "";
@@ -3844,14 +3844,15 @@
             feedbackEl.textContent = `Cita reprogramada para el ${newDay} a las ${newSlot}.`;
           }
           if (waBtn) {
-            const waPhone = formatVeWhatsappPhone(booking.clientPhone);
-            if (waPhone) {
-              waBtn.hidden = false;
-              waBtn.onclick = () => {
-                const msg = `Hola ${clientName}, tu cita en Manu Barbershop ha sido reprogramada para el ${newDay} a las ${newSlot}. ¡Te esperamos!`;
-                window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
-              };
-            }
+            const waPhone = formatVeWhatsappPhone(clientPhone === "No registrado" ? "" : clientPhone);
+            waBtn.hidden = false;
+            waBtn.onclick = () => {
+              const msg = `Hola ${clientName}, tu cita en Manu Barbershop ha sido reprogramada para el ${newDay} a las ${newSlot}. ¡Te esperamos!`;
+              const waUrl = waPhone
+                ? `https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`
+                : `https://wa.me/?text=${encodeURIComponent(msg)}`;
+              window.open(waUrl, "_blank", "noopener");
+            };
           }
           if (state.selectedDay) {
             await renderSlots(state.selectedDay);
