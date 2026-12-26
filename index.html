@@ -13,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=9" />
-  <script src="app.js?v=9" defer></script>
+  <link rel="stylesheet" href="style.css?v=10" />
+  <script src="app.js?v=10" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -28,6 +28,16 @@
       <svg class="rating-star-svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.92 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.08-1.01L12 2z"/></svg>
       <strong id="app-rating-red-val">0</strong>
     </span>
+  </button>
+  <button id="btn-news-badge" type="button" class="news-corner-btn" aria-label="Ver noticias y novedades" title="Noticias">
+    <svg class="news-corner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10l6 6v8a2 2 0 0 1-2 2z"></path>
+      <polyline points="15 4 15 10 21 10"></polyline>
+      <line x1="7" y1="13" x2="15" y2="13"></line>
+      <line x1="7" y1="16" x2="13" y2="16"></line>
+    </svg>
+    <span>Noticias</span>
+    <span id="news-dot" class="news-corner-dot" hidden aria-hidden="true"></span>
   </button>
   <div class="app-shell">
     <!-- Pantalla 0: Intro -->
@@ -133,6 +143,9 @@
           <span>Agendar cita</span>
           <span class="arrow" aria-hidden="true">-&gt;</span>
         </button>
+        <button id="btn-repeat-last-cut" type="button" class="btn btn-secondary repeat-last-cut-btn" hidden>
+          ↺ Repetir mi último corte
+        </button>
         <button id="btn-barber-bookings" type="button" class="btn btn-secondary" hidden style="margin-top: 8px;">
           📅 Citas agendadas
         </button>
@@ -233,6 +246,24 @@
           <h3 class="panel-label">Hora</h3>
           <div id="slots-grid" class="slots-grid">
             <!-- Horarios generados según horario de apertura/cierre -->
+          </div>
+          <div id="waitlist-box" class="waitlist-box" hidden>
+            <div class="waitlist-header">
+              <strong>🐾 Cazaturnos — Lista de espera</strong>
+              <span class="waitlist-sub">¿Sin cupos libres este día? Anótate en 1 toque y te avisamos por WhatsApp si se libera un turno.</span>
+            </div>
+            <div class="waitlist-form-grid">
+              <input id="waitlist-name" type="text" class="form-input" placeholder="Tu nombre" maxlength="80" />
+              <input id="waitlist-phone" type="tel" class="form-input" placeholder="Tu WhatsApp (ej. 0412 123 4567)" maxlength="25" />
+              <select id="waitlist-block" class="form-input">
+                <option value="manana">Mañana (9:00 AM – 12:00 PM)</option>
+                <option value="tarde" selected>Tarde (3:00 PM – 8:30 PM)</option>
+              </select>
+            </div>
+            <button id="btn-join-waitlist" type="button" class="btn btn-primary waitlist-submit-btn">
+              Anotarme en Cazaturnos
+            </button>
+            <div id="waitlist-feedback" class="loyalty-wheel-result" hidden></div>
           </div>
         </div>
 
@@ -449,6 +480,22 @@
       <div class="card-panel share-install-card">
         <div class="share-install-header">
           <div>
+            <h3 class="share-install-title">Pasaporte de Estilo</h3>
+            <p class="share-install-subtitle">Consulta tu último corte registrado con tu número de WhatsApp.</p>
+          </div>
+        </div>
+        <div class="passport-lookup-row">
+          <input id="passport-lookup-phone" type="tel" class="form-input" placeholder="Ej. 0412 123 4567" maxlength="25" />
+          <button id="btn-passport-lookup" type="button" class="btn btn-secondary passport-lookup-btn">
+            Consultar
+          </button>
+        </div>
+        <div id="passport-lookup-result" class="passport-lookup-result" hidden></div>
+      </div>
+
+      <div class="card-panel share-install-card">
+        <div class="share-install-header">
+          <div>
             <h3 class="share-install-title">Lleva ManuBarbershop contigo</h3>
             <p class="share-install-subtitle">Comparte la app con tus panas o guárdala en tu teléfono.</p>
           </div>
@@ -522,6 +569,18 @@
     <div class="works-lightbox">
       <button id="works-lightbox-close" type="button" class="btn-icon works-close-btn works-lightbox-close" aria-label="Cerrar vista ampliada">✕</button>
       <img id="works-lightbox-img" class="works-lightbox-img" src="" alt="" />
+      <div id="works-lightbox-ba" class="ba-compare-wrap ba-lightbox-compare" hidden>
+        <img id="works-lightbox-after" class="ba-img ba-img-after" src="" alt="Después" />
+        <div id="works-lightbox-before-wrap" class="ba-before-clip" style="width: 50%;">
+          <img id="works-lightbox-before" class="ba-img ba-img-before" src="" alt="Antes" />
+        </div>
+        <span class="ba-badge ba-badge-before">Antes</span>
+        <span class="ba-badge ba-badge-after">Después</span>
+        <div id="works-lightbox-divider" class="ba-divider" style="left: 50%;" aria-hidden="true">
+          <span class="ba-handle">↔</span>
+        </div>
+        <input id="works-lightbox-range" type="range" min="0" max="100" value="50" class="ba-range" aria-label="Comparar antes y después" />
+      </div>
       <div class="works-lightbox-caption">
         <strong id="works-lightbox-title"></strong>
         <span id="works-lightbox-note"></span>
@@ -639,6 +698,10 @@
         <button type="button" class="btn btn-primary barber-admin-tab" data-tab="ads" style="padding: 6px 12px; font-size: 0.8rem;">Publicidad</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="pricing" style="padding: 6px 12px; font-size: 0.8rem;">Precios y Horarios</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="gallery" style="padding: 6px 12px; font-size: 0.8rem;">Galería</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="news" style="padding: 6px 12px; font-size: 0.8rem;">Noticias</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="popups" style="padding: 6px 12px; font-size: 0.8rem;">Avisos</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="waitlist" style="padding: 6px 12px; font-size: 0.8rem;">Cazaturnos</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="passport" style="padding: 6px 12px; font-size: 0.8rem;">Pasaporte</button>
       </div>
 
       <div id="barber-admin-body" style="overflow-y: auto; text-align: left; max-height: 58vh; width: 100%; box-sizing: border-box; font-size: 0.86rem;">
@@ -785,6 +848,94 @@
 
           <button id="btn-save-admin-gallery" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Galería</button>
         </div>
+
+        <!-- Tab Noticias -->
+        <div id="admin-tab-news" class="admin-tab-pane" hidden>
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Crear / editar noticia</div>
+          <input id="admin-news-id" type="hidden" />
+          <label class="admin-lbl">Título</label>
+          <input id="admin-news-title" type="text" class="form-input" placeholder="Ej. Nuevo horario especial" maxlength="120" style="margin-bottom:6px;" />
+          <label class="admin-lbl">Mensaje</label>
+          <textarea id="admin-news-message" rows="3" class="form-input" placeholder="Escribe la novedad para tus clientes..." maxlength="1000" style="margin-bottom:6px;"></textarea>
+          <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; margin-bottom:8px;">
+            <div>
+              <label class="admin-lbl">Fecha</label>
+              <input id="admin-news-date" type="date" class="form-input" />
+            </div>
+            <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; margin-top:16px;">
+              <input id="admin-news-active" type="checkbox" checked /> Activa
+            </label>
+          </div>
+          <div style="display:flex; gap:6px; margin-bottom:12px;">
+            <button id="btn-save-admin-news" type="button" class="btn btn-primary" style="flex:1; padding:8px 12px; font-size:0.82rem;">Guardar noticia</button>
+            <button id="btn-cancel-admin-news" type="button" class="btn btn-secondary" style="padding:8px 12px; font-size:0.82rem;">Limpiar</button>
+          </div>
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Noticias registradas</div>
+          <div id="admin-news-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- Tab Avisos emergentes -->
+        <div id="admin-tab-popups" class="admin-tab-pane" hidden>
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Avisos al abrir la app (Modal VIP / Novedades)</div>
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; margin-bottom:8px;">
+            <input id="admin-popups-enabled" type="checkbox" checked /> Mostrar avisos al abrir la app
+          </label>
+          <div id="admin-popup-notices-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:8px;"></div>
+          <div style="display:flex; gap:6px; margin-bottom:14px;">
+            <button id="btn-add-popup-notice" type="button" class="btn btn-secondary" style="padding:7px 10px; font-size:0.78rem;">+ Nuevo aviso</button>
+            <button id="btn-save-admin-popups" type="button" class="btn btn-primary" style="flex:1; padding:7px 12px; font-size:0.8rem;">Guardar avisos</button>
+          </div>
+
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Overlays promocionales (promos.json)</div>
+          <div id="admin-promo-overlays-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:8px;"></div>
+          <button id="btn-save-admin-promo-overlays" type="button" class="btn btn-primary loyalty-modal-btn" style="padding:8px 12px; font-size:0.8rem;">Guardar overlays</button>
+        </div>
+
+        <!-- Tab Cazaturnos (Lista de Espera) -->
+        <div id="admin-tab-waitlist" class="admin-tab-pane" hidden>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <div style="font-weight:700; color:#fbbf24;">Clientes en espera</div>
+            <button id="btn-refresh-waitlist" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          </div>
+          <div id="admin-waitlist-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- Tab Pasaporte de Estilo -->
+        <div id="admin-tab-passport" class="admin-tab-pane" hidden>
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Registrar / editar cliente</div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+            <div>
+              <label class="admin-lbl">WhatsApp</label>
+              <input id="admin-passport-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+            </div>
+            <div>
+              <label class="admin-lbl">Nombre</label>
+              <input id="admin-passport-name" type="text" class="form-input" placeholder="Nombre del cliente" />
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+            <div>
+              <label class="admin-lbl">Último corte / estilo</label>
+              <input id="admin-passport-style" type="text" class="form-input" placeholder="Ej. Mid Fade" />
+            </div>
+            <div>
+              <label class="admin-lbl">Largo / nivel degradado</label>
+              <input id="admin-passport-fade" type="text" class="form-input" placeholder="Ej. 0.5 a 1.5" />
+            </div>
+          </div>
+          <label class="admin-lbl">Fecha última visita</label>
+          <input id="admin-passport-date" type="date" class="form-input" style="margin-bottom:6px;" />
+          <label class="admin-lbl">Notas internas (solo visibles en Modo Barbero)</label>
+          <textarea id="admin-passport-notes" rows="2" class="form-input" placeholder="Preferencias, remolino, dirección, detalles..." style="margin-bottom:8px;"></textarea>
+          <button id="btn-save-admin-passport" type="button" class="btn btn-primary loyalty-modal-btn" style="margin-bottom:12px;">Guardar Pasaporte</button>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <div style="font-weight:700; color:#fbbf24;">Historial guardado</div>
+            <button id="btn-refresh-passports" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          </div>
+          <input id="admin-passport-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
+          <div id="admin-passport-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
       </div>
 
       <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -794,6 +945,27 @@
       </div>
 
       <div id="barber-admin-feedback" class="loyalty-wheel-result" hidden style="margin-top:10px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal Público de Noticias -->
+  <div id="news-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="news-modal-title">
+    <div class="loyalty-modal loyalty-modal-card news-modal-card">
+      <button id="news-modal-close" type="button" class="loyalty-modal-close" aria-label="Cerrar noticias">✕</button>
+      <div class="loyalty-modal-badge">Novedades</div>
+      <h3 id="news-modal-title" class="loyalty-modal-title">Noticias ManuBarbershop</h3>
+      <div id="news-modal-list" class="news-modal-list"></div>
+    </div>
+  </div>
+
+  <!-- Modal Notificar Cazaturnos (al liberar cupo / No show) -->
+  <div id="waitlist-notify-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="waitlist-notify-title">
+    <div class="loyalty-modal loyalty-modal-card" style="max-width: 420px; max-height: 82vh; display:flex; flex-direction:column;">
+      <button id="waitlist-notify-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      <div class="loyalty-modal-badge">Cazaturnos</div>
+      <h3 id="waitlist-notify-title" class="loyalty-modal-title">Cupo liberado</h3>
+      <p id="waitlist-notify-subtitle" class="loyalty-modal-subtitle"></p>
+      <div id="waitlist-notify-list" style="overflow-y:auto; text-align:left; margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
     </div>
   </div>
 </body>

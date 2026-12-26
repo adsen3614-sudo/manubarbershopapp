@@ -627,6 +627,376 @@ function votePhotoRating_(photoKey, type) {
   return { ok: true, photoKey: key, gold: nextGold, red: nextRed };
 }
 
+// --- Noticias (pestaña dedicada: Noticias) ---
+const NEWS_SHEET_NAME = "Noticias";
+
+function getNewsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(NEWS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(NEWS_SHEET_NAME);
+    sheet.appendRow(["id", "title", "message", "date", "active", "updatedAt"]);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["id", "title", "message", "date", "active", "updatedAt"]);
+  }
+  return sheet;
+}
+
+function getNewsList_() {
+  const sheet = getNewsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, news: [] };
+  const rows = sheet.getRange(2, 1, lastRow - 1, 6).getValues();
+  const news = rows
+    .map(function (r) {
+      const activeRaw = r[4];
+      const isActive =
+        activeRaw === true ||
+        normalizeText_(activeRaw) === "true" ||
+        normalizeText_(activeRaw) === "si" ||
+        normalizeText_(activeRaw) === "sí" ||
+        String(activeRaw) === "1";
+      return {
+        id: String(r[0] || "").trim(),
+        title: String(r[1] || "").trim(),
+        message: String(r[2] || "").trim(),
+        date: String(r[3] || "").trim(),
+        active: isActive,
+        updatedAt: String(r[5] || "").trim(),
+      };
+    })
+    .filter(function (n) {
+      return n.id && (n.title || n.message);
+    })
+    .sort(function (a, b) {
+      return String(b.date || b.updatedAt || "").localeCompare(String(a.date || a.updatedAt || ""));
+    });
+  return { ok: true, news: news };
+}
+
+function saveNewsItem_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const item = body.item || body;
+  const id = String(item.id || ("news-" + Date.now())).trim();
+  const title = String(item.title || "").trim().slice(0, 120);
+  const message = String(item.message || "").trim().slice(0, 1000);
+  const date = String(item.date || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd")).trim();
+  const active = item.active !== false;
+  const updatedAt = new Date().toISOString();
+
+  if (!title && !message) {
+    return { ok: false, message: "Escribe un título o mensaje para la noticia." };
+  }
+
+  const sheet = getNewsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (String(ids[i][0] || "").trim() === id) {
+        sheet.getRange(i + 2, 1, 1, 6).setValues([[id, title, message, date, active, updatedAt]]);
+        return Object.assign({ ok: true, message: "Noticia actualizada." }, getNewsList_());
+      }
+    }
+  }
+  sheet.appendRow([id, title, message, date, active, updatedAt]);
+  return Object.assign({ ok: true, message: "Noticia creada." }, getNewsList_());
+}
+
+function deleteNewsItem_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const id = String(body.id || "").trim();
+  if (!id) return { ok: false, message: "ID de noticia inválido." };
+
+  const sheet = getNewsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: false, message: "No hay noticias." };
+
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || "").trim() === id) {
+      sheet.deleteRow(i + 2);
+      return Object.assign({ ok: true, message: "Noticia eliminada." }, getNewsList_());
+    }
+  }
+  return { ok: false, message: "No se encontró la noticia." };
+}
+
+// --- Lista de Espera "Cazaturnos" (pestaña dedicada: Lista_Espera) ---
+const WAITLIST_SHEET_NAME = "Lista_Espera";
+
+function getWaitlistSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(WAITLIST_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(WAITLIST_SHEET_NAME);
+    sheet.appendRow(["id", "day", "block", "clientName", "clientPhone", "serviceId", "status", "createdAt"]);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["id", "day", "block", "clientName", "clientPhone", "serviceId", "status", "createdAt"]);
+  }
+  return sheet;
+}
+
+function getWaitlistEntries_(pin, filterDay, filterBlock) {
+  const pinCheck = verifyBarberPin_(pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const sheet = getWaitlistSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, waitlist: [] };
+  const timeZone = "America/Caracas";
+  const rows = sheet.getRange(2, 1, lastRow - 1, 8).getValues();
+  const dayNorm = normalizeText_(filterDay || "");
+  const blockNorm = normalizeText_(filterBlock || "");
+
+  const list = rows
+    .map(function (r) {
+      return {
+        id: String(r[0] || "").trim(),
+        day: extractDateStr_(r[1], timeZone) || String(r[1] || "").trim(),
+        block: normalizeText_(r[2] || "tarde"),
+        clientName: String(r[3] || "").trim(),
+        clientPhone: String(r[4] || "").trim(),
+        serviceId: String(r[5] || "").trim(),
+        status: normalizeText_(r[6] || "waiting"),
+        createdAt: String(r[7] || "").trim(),
+      };
+    })
+    .filter(function (item) {
+      if (!item.id || item.status === "deleted") return false;
+      if (dayNorm && normalizeText_(item.day) !== dayNorm) return false;
+      if (blockNorm && item.block !== blockNorm) return false;
+      return true;
+    })
+    .sort(function (a, b) {
+      const d = String(a.day || "").localeCompare(String(b.day || ""));
+      return d !== 0 ? d : String(a.createdAt || "").localeCompare(String(b.createdAt || ""));
+    });
+
+  return { ok: true, waitlist: list };
+}
+
+function joinWaitlist_(body) {
+  const day = String(body.day || "").trim();
+  const blockRaw = normalizeText_(body.block || "tarde");
+  const block = blockRaw === "manana" || blockRaw === "mañana" ? "manana" : "tarde";
+  const clientName = String(body.clientName || "").trim().slice(0, 100);
+  const clientPhone = String(body.clientPhone || "").trim().slice(0, 30);
+  const serviceId = String(body.serviceId || "").trim().slice(0, 80);
+
+  if (!day || !clientName || !clientPhone) {
+    return { ok: false, message: "Faltan nombre, WhatsApp o fecha para anotarte." };
+  }
+
+  const sheet = getWaitlistSheet_();
+  const normPhone = normalizePhone_(clientPhone);
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const timeZone = "America/Caracas";
+    const rows = sheet.getRange(2, 1, lastRow - 1, 8).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const rowDay = extractDateStr_(rows[i][1], timeZone) || String(rows[i][1] || "").trim();
+      const rowBlock = normalizeText_(rows[i][2]);
+      const rowPhone = normalizePhone_(rows[i][4]);
+      const rowStatus = normalizeText_(rows[i][6]);
+      if (rowStatus !== "deleted" && rowDay === day && rowBlock === block && rowPhone === normPhone) {
+        return {
+          ok: true,
+          duplicate: true,
+          message: "Ya estabas anotado en Cazaturnos para ese día y bloque.",
+        };
+      }
+    }
+  }
+
+  const id = "wl-" + Date.now() + "-" + Math.floor(Math.random() * 1000);
+  const createdAt = new Date().toISOString();
+  sheet.appendRow([id, day, block, clientName, clientPhone, serviceId, "waiting", createdAt]);
+
+  return {
+    ok: true,
+    message: "¡Listo! Quedaste anotado en la lista de espera Cazaturnos.",
+    entry: { id: id, day: day, block: block, clientName: clientName, clientPhone: clientPhone, serviceId: serviceId, status: "waiting", createdAt: createdAt },
+  };
+}
+
+function updateWaitlistStatus_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const id = String(body.id || "").trim();
+  const status = normalizeText_(body.status || "notified");
+  if (!id) return { ok: false, message: "ID inválido." };
+
+  const sheet = getWaitlistSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: false, message: "Lista vacía." };
+
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || "").trim() === id) {
+      if (status === "deleted") {
+        sheet.deleteRow(i + 2);
+      } else {
+        sheet.getRange(i + 2, 7).setValue(status);
+      }
+      return { ok: true, id: id, status: status, message: "Estado actualizado." };
+    }
+  }
+  return { ok: false, message: "Registro no encontrado." };
+}
+
+// --- Pasaporte de Estilo (pestaña dedicada: Pasaporte_Estilo) ---
+const STYLE_PASSPORT_SHEET_NAME = "Pasaporte_Estilo";
+
+function getStylePassportSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(STYLE_PASSPORT_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(STYLE_PASSPORT_SHEET_NAME);
+    sheet.appendRow(["phone", "clientName", "lastStyle", "fadeLevel", "lastDate", "barberNotes", "updatedAt"]);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["phone", "clientName", "lastStyle", "fadeLevel", "lastDate", "barberNotes", "updatedAt"]);
+  }
+  return sheet;
+}
+
+function getStylePassportByPhone_(phone, pin) {
+  const normalized = normalizePhone_(phone);
+  if (!normalized) {
+    return { ok: false, message: "Número de WhatsApp inválido." };
+  }
+  const sheet = getStylePassportSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, found: false, entry: null };
+
+  const isBarber = Boolean(pin) && verifyBarberPin_(pin).ok;
+  const timeZone = "America/Caracas";
+  const rows = sheet.getRange(2, 1, lastRow - 1, 7).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    if (normalizePhone_(rows[i][0]) === normalized) {
+      const entry = {
+        phone: normalized,
+        clientName: String(rows[i][1] || "").trim(),
+        lastStyle: String(rows[i][2] || "").trim(),
+        fadeLevel: String(rows[i][3] || "").trim(),
+        lastDate: extractDateStr_(rows[i][4], timeZone) || String(rows[i][4] || "").trim(),
+      };
+      if (isBarber) {
+        entry.barberNotes = String(rows[i][5] || "").trim();
+      }
+      return { ok: true, found: true, entry: entry };
+    }
+  }
+  return { ok: true, found: false, entry: null };
+}
+
+function getAllStylePassports_(pin) {
+  const pinCheck = verifyBarberPin_(pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const sheet = getStylePassportSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, entries: [] };
+
+  const timeZone = "America/Caracas";
+  const rows = sheet.getRange(2, 1, lastRow - 1, 7).getValues();
+  const entries = rows
+    .map(function (r) {
+      return {
+        phone: normalizePhone_(r[0]),
+        clientName: String(r[1] || "").trim(),
+        lastStyle: String(r[2] || "").trim(),
+        fadeLevel: String(r[3] || "").trim(),
+        lastDate: extractDateStr_(r[4], timeZone) || String(r[4] || "").trim(),
+        barberNotes: String(r[5] || "").trim(),
+        updatedAt: String(r[6] || "").trim(),
+      };
+    })
+    .filter(function (e) { return Boolean(e.phone); })
+    .sort(function (a, b) {
+      return String(b.lastDate || b.updatedAt || "").localeCompare(String(a.lastDate || a.updatedAt || ""));
+    });
+
+  return { ok: true, entries: entries };
+}
+
+function saveStylePassport_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const normalized = normalizePhone_(body.phone);
+  if (!normalized) return { ok: false, message: "Teléfono inválido." };
+
+  const clientName = String(body.clientName || "").trim().slice(0, 100);
+  const lastStyle = String(body.lastStyle || "").trim().slice(0, 160);
+  const fadeLevel = String(body.fadeLevel || "").trim().slice(0, 100);
+  const lastDate = String(body.lastDate || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd")).trim();
+  const barberNotes = String(body.barberNotes || "").trim().slice(0, 500);
+  const updatedAt = new Date().toISOString();
+
+  const sheet = getStylePassportSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const phones = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < phones.length; i++) {
+      if (normalizePhone_(phones[i][0]) === normalized) {
+        sheet.getRange(i + 2, 1, 1, 7).setValues([
+          [normalized, clientName, lastStyle, fadeLevel, lastDate, barberNotes, updatedAt],
+        ]);
+        return {
+          ok: true,
+          message: "Pasaporte de Estilo actualizado.",
+          entry: { phone: normalized, clientName: clientName, lastStyle: lastStyle, fadeLevel: fadeLevel, lastDate: lastDate, barberNotes: barberNotes },
+        };
+      }
+    }
+  }
+
+  sheet.appendRow([normalized, clientName, lastStyle, fadeLevel, lastDate, barberNotes, updatedAt]);
+  return {
+    ok: true,
+    message: "Pasaporte de Estilo guardado.",
+    entry: { phone: normalized, clientName: clientName, lastStyle: lastStyle, fadeLevel: fadeLevel, lastDate: lastDate, barberNotes: barberNotes },
+  };
+}
+
+function recordStyleLastCut_(body) {
+  const normalized = normalizePhone_(body.phone || body.clientPhone);
+  if (!normalized) return { ok: false, message: "Teléfono inválido." };
+
+  const clientName = String(body.clientName || "").trim().slice(0, 100);
+  const lastStyle = String(body.lastStyle || "").trim().slice(0, 160);
+  const lastDate = String(body.lastDate || body.day || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd")).trim();
+  const updatedAt = new Date().toISOString();
+
+  const sheet = getStylePassportSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const rows = sheet.getRange(2, 1, lastRow - 1, 7).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (normalizePhone_(rows[i][0]) === normalized) {
+        // Preserva siempre fadeLevel y barberNotes internos
+        const keepName = clientName || String(rows[i][1] || "").trim();
+        const keepStyle = lastStyle || String(rows[i][2] || "").trim();
+        const keepFade = String(rows[i][3] || "").trim();
+        const keepNotes = String(rows[i][5] || "").trim();
+        sheet.getRange(i + 2, 1, 1, 7).setValues([
+          [normalized, keepName, keepStyle, keepFade, lastDate, keepNotes, updatedAt],
+        ]);
+        return { ok: true };
+      }
+    }
+  }
+
+  sheet.appendRow([normalized, clientName, lastStyle, "", lastDate, "", updatedAt]);
+  return { ok: true };
+}
+
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
@@ -642,6 +1012,18 @@ function doGet(e) {
     }
     if (normalizeText_(params.action) === "adminconfig") {
       return jsonResponse_({ ok: true, adminConfig: getAdminConfig_() });
+    }
+    if (normalizeText_(params.action) === "news") {
+      return jsonResponse_(getNewsList_());
+    }
+    if (normalizeText_(params.action) === "waitlist") {
+      return jsonResponse_(getWaitlistEntries_(params.pin, params.day, params.block));
+    }
+    if (normalizeText_(params.action) === "stylepassport") {
+      return jsonResponse_(getStylePassportByPhone_(params.phone, params.pin));
+    }
+    if (normalizeText_(params.action) === "stylepassport_all") {
+      return jsonResponse_(getAllStylePassports_(params.pin));
     }
 
     const barberId = normalizeText_(params.barberId);
@@ -750,6 +1132,24 @@ function doPost(e) {
     }
     if (normalizeText_(body.action) === "save_admin_config") {
       return jsonResponse_(saveAdminConfig_(body));
+    }
+    if (normalizeText_(body.action) === "save_news") {
+      return jsonResponse_(saveNewsItem_(body));
+    }
+    if (normalizeText_(body.action) === "delete_news") {
+      return jsonResponse_(deleteNewsItem_(body));
+    }
+    if (normalizeText_(body.action) === "join_waitlist") {
+      return jsonResponse_(joinWaitlist_(body));
+    }
+    if (normalizeText_(body.action) === "update_waitlist_status") {
+      return jsonResponse_(updateWaitlistStatus_(body));
+    }
+    if (normalizeText_(body.action) === "save_style_passport") {
+      return jsonResponse_(saveStylePassport_(body));
+    }
+    if (normalizeText_(body.action) === "update_style_last_cut") {
+      return jsonResponse_(recordStyleLastCut_(body));
     }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();

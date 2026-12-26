@@ -189,6 +189,20 @@
                   },
     "completedWorks":  [
                            {
+                               "image":  "assets/works/trabajo-02.jpeg",
+                               "beforeImage":  "assets/works/trabajo-01.jpeg",
+                               "afterImage":  "assets/works/trabajo-02.jpeg",
+                               "title":  "Fade \u0026 Acabado — Comparativa #01",
+                               "note":  "Antes / Después · desliza para comparar (editable)"
+                           },
+                           {
+                               "image":  "assets/works/trabajo-04.jpeg",
+                               "beforeImage":  "assets/works/trabajo-03.jpeg",
+                               "afterImage":  "assets/works/trabajo-04.jpeg",
+                               "title":  "Degradado \u0026 Perfilado — Comparativa #02",
+                               "note":  "Antes / Después · desliza para comparar (editable)"
+                           },
+                           {
                                "image":  "assets/works/trabajo-01.jpeg",
                                "title":  "Corte \u0026 Estilo #01",
                                "note":  "ManuBarbershop"

@@ -1063,6 +1063,7 @@
     }
 
     const nowCaracas = dayObj.isToday ? getCaracasNowInfo() : null;
+    let availableSlotsCount = 0;
 
     slots.forEach((slot) => {
       const btn = document.createElement("button");
@@ -1085,6 +1086,7 @@
         (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s)
       );
       const isOccupied = exceedsClose || isPastToday || hasOccupiedBlock;
+      if (!isOccupied) availableSlotsCount += 1;
       const bookedInfo = bookingBySlot ? bookingBySlot.get(normalizedSlot) : null;
       const isBarberClickable = Boolean(barberMode.active && bookedInfo && !isPastToday);
 
@@ -1122,6 +1124,8 @@
 
       els.slotsGrid.appendChild(btn);
     });
+
+    updateWaitlistBoxVisibility(dayObj, availableSlotsCount === 0 && !remoteError);
   }
 
   function generateTimeSlots(openStr, closeStr, intervalMinutes) {
@@ -1547,12 +1551,19 @@
 
     const promo = getLoyaltyPromoConfig();
     const rawPromo = state.config?.loyaltyPromo || {};
-    if (!promo.enabled || !promo.showPopupOnOpen) {
+    const popupOv = state.adminPopupNoticesOverride || null;
+    const isPopupEnabled =
+      popupOv && typeof popupOv.enabled === "boolean"
+        ? popupOv.enabled
+        : promo.enabled && promo.showPopupOnOpen;
+    if (!isPopupEnabled) {
       els.loyaltyPromoModal.hidden = true;
       return;
     }
 
-    const rawList = Array.isArray(rawPromo.notices)
+    const rawList = popupOv && Array.isArray(popupOv.notices)
+      ? popupOv.notices
+      : Array.isArray(rawPromo.notices)
       ? rawPromo.notices
       : Array.isArray(rawPromo.slides)
       ? rawPromo.slides
@@ -1560,19 +1571,26 @@
 
     const notices = rawList.length
       ? rawList
-          .filter((item) => item && (item.title || item.subtitle || item.badge))
+          .filter((item) => item && item.active !== false && item.deleted !== true && (item.title || item.subtitle || item.badge))
           .map((item) => ({
+            id: item.id || "",
             badge: item.badge || promo.popupBadge,
             title: item.title || promo.popupTitle,
             subtitle: item.subtitle || promo.popupSubtitle,
             buttonText: item.buttonText || promo.popupButtonText,
+            linkUrl: String(item.linkUrl || "").trim(),
+            durationSeconds: Number(item.durationSeconds) || 0,
           }))
+      : popupOv && Array.isArray(popupOv.notices)
+      ? []
       : [
           {
             badge: promo.popupBadge,
             title: promo.popupTitle,
             subtitle: promo.popupSubtitle,
             buttonText: promo.popupButtonText,
+            linkUrl: "",
+            durationSeconds: 0,
           },
         ];
 
@@ -1583,6 +1601,17 @@
 
     let currentIndex = 0;
 
+    let linkEl = document.getElementById("loyalty-modal-link-btn");
+    if (!linkEl && els.loyaltyModalClose && els.loyaltyModalClose.parentElement) {
+      linkEl = document.createElement("a");
+      linkEl.id = "loyalty-modal-link-btn";
+      linkEl.className = "loyalty-modal-link-btn";
+      linkEl.target = "_blank";
+      linkEl.rel = "noopener noreferrer";
+      linkEl.hidden = true;
+      els.loyaltyModalClose.parentElement.insertBefore(linkEl, els.loyaltyModalClose);
+    }
+
     const renderNotice = (idx) => {
       currentIndex = (idx + notices.length) % notices.length;
       const item = notices[currentIndex];
@@ -1590,6 +1619,15 @@
       if (els.loyaltyModalTitle) els.loyaltyModalTitle.textContent = item.title;
       if (els.loyaltyModalSubtitle) els.loyaltyModalSubtitle.textContent = item.subtitle;
       if (els.loyaltyModalClose) els.loyaltyModalClose.textContent = item.buttonText;
+      if (linkEl) {
+        if (item.linkUrl && (/^https?:\/\//i.test(item.linkUrl) || /^tel:/i.test(item.linkUrl) || /^mailto:/i.test(item.linkUrl))) {
+          linkEl.href = item.linkUrl;
+          linkEl.textContent = "Ver enlace";
+          linkEl.hidden = false;
+        } else {
+          linkEl.hidden = true;
+        }
+      }
       if (els.loyaltyModalDots) {
         els.loyaltyModalDots.querySelectorAll(".loyalty-modal-dot").forEach((dot, i) => {
           dot.classList.toggle("is-active", i === currentIndex);
@@ -1628,7 +1666,8 @@
     renderNotice(0);
     els.loyaltyPromoModal.hidden = false;
 
-    const rotateMs = Number(rawPromo.rotateIntervalMs) || 0;
+    const customDur = notices[0]?.durationSeconds > 0 ? notices[0].durationSeconds * 1000 : 0;
+    const rotateMs = customDur || Number(rawPromo.rotateIntervalMs) || 0;
     if (notices.length > 1 && rotateMs >= 2000) {
       loyaltyRotateTimer = setInterval(() => {
         if (els.loyaltyPromoModal.hidden) {
@@ -2392,21 +2431,52 @@
 
     els.worksEmpty.hidden = true;
     validWorks.forEach((work) => {
-      const card = document.createElement("button");
-      card.type = "button";
-      card.className = "work-card";
+      const hasBeforeAfter =
+        !isStyles &&
+        Boolean(String(work.beforeImage || "").trim()) &&
+        Boolean(String(work.afterImage || "").trim());
 
-      const img = document.createElement("img");
-      img.className = "work-card-img";
-      img.src = work.image;
-      img.alt = work.title || getGallerySectionLabel(currentGallerySection);
-      img.loading = "lazy";
-      img.addEventListener("error", () => {
-        wrap.remove();
-        if (!els.worksGrid.children.length) {
-          els.worksEmpty.hidden = false;
+      const wrap = document.createElement("div");
+      wrap.className = "work-card-wrap";
+
+      const openLightboxForWork = () => {
+        if (!els.worksLightbox) return;
+        currentLightboxItem = { item: work, section: currentGallerySection };
+        const baBox = document.getElementById("works-lightbox-ba");
+        const baBefore = document.getElementById("works-lightbox-before");
+        const baAfter = document.getElementById("works-lightbox-after");
+        const baClip = document.getElementById("works-lightbox-before-wrap");
+        const baDiv = document.getElementById("works-lightbox-divider");
+        const baRange = document.getElementById("works-lightbox-range");
+
+        if (hasBeforeAfter && baBox && baBefore && baAfter && baRange) {
+          if (els.worksLightboxImg) els.worksLightboxImg.hidden = true;
+          baBefore.src = work.beforeImage;
+          baAfter.src = work.afterImage;
+          const setPos = (val) => {
+            const pct = Math.max(0, Math.min(100, Number(val) || 50));
+            if (baClip) baClip.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+            if (baDiv) baDiv.style.left = `${pct}%`;
+          };
+          baRange.value = "50";
+          setPos(50);
+          baRange.oninput = () => setPos(baRange.value);
+          baBox.hidden = false;
+        } else {
+          if (baBox) baBox.hidden = true;
+          if (els.worksLightboxImg) {
+            els.worksLightboxImg.hidden = false;
+            els.worksLightboxImg.src = work.image;
+            els.worksLightboxImg.alt = work.title || getGallerySectionLabel(currentGallerySection);
+          }
         }
-      });
+        if (els.worksLightboxTitle) {
+          els.worksLightboxTitle.textContent = work.title || getGallerySectionLabel(currentGallerySection);
+        }
+        if (els.worksLightboxNote) els.worksLightboxNote.textContent = work.note || "";
+        if (els.worksLightboxShare) els.worksLightboxShare.hidden = !supportsFileShare();
+        els.worksLightbox.hidden = false;
+      };
 
       const meta = document.createElement("div");
       meta.className = "work-card-meta";
@@ -2423,29 +2493,108 @@
         meta.appendChild(note);
       }
 
-      card.appendChild(img);
-      if (meta.children.length) card.appendChild(meta);
+      let card;
+      if (hasBeforeAfter) {
+        card = document.createElement("div");
+        card.className = "work-card";
 
-      card.addEventListener("click", () => {
-        if (!els.worksLightbox || !els.worksLightboxImg) return;
-        currentLightboxItem = { item: work, section: currentGallerySection };
-        els.worksLightboxImg.src = work.image;
-        els.worksLightboxImg.alt = work.title || getGallerySectionLabel(currentGallerySection);
-        if (els.worksLightboxTitle) {
-          els.worksLightboxTitle.textContent = work.title || getGallerySectionLabel(currentGallerySection);
-        }
-        if (els.worksLightboxNote) els.worksLightboxNote.textContent = work.note || "";
-        if (els.worksLightboxShare) els.worksLightboxShare.hidden = !supportsFileShare();
-        els.worksLightbox.hidden = false;
-      });
+        const baWrap = document.createElement("div");
+        baWrap.className = "ba-compare-wrap";
+
+        const afterImg = document.createElement("img");
+        afterImg.className = "ba-img ba-img-after";
+        afterImg.src = work.afterImage;
+        afterImg.alt = `${work.title || "Trabajo"} - Después`;
+        afterImg.loading = "lazy";
+
+        const beforeClip = document.createElement("div");
+        beforeClip.className = "ba-before-clip";
+
+        const beforeImg = document.createElement("img");
+        beforeImg.className = "ba-img ba-img-before";
+        beforeImg.src = work.beforeImage;
+        beforeImg.alt = `${work.title || "Trabajo"} - Antes`;
+        beforeImg.loading = "lazy";
+        beforeClip.appendChild(beforeImg);
+
+        const badgeBefore = document.createElement("span");
+        badgeBefore.className = "ba-badge ba-badge-before";
+        badgeBefore.textContent = "Antes";
+        const badgeAfter = document.createElement("span");
+        badgeAfter.className = "ba-badge ba-badge-after";
+        badgeAfter.textContent = "Después";
+
+        const divider = document.createElement("div");
+        divider.className = "ba-divider";
+        divider.style.left = "50%";
+        divider.innerHTML = '<span class="ba-handle">↔</span>';
+
+        const range = document.createElement("input");
+        range.type = "range";
+        range.min = "0";
+        range.max = "100";
+        range.value = "50";
+        range.className = "ba-range";
+        range.setAttribute("aria-label", `Comparar antes y después de ${work.title || "corte"}`);
+        range.addEventListener("input", (e) => {
+          e.stopPropagation();
+          const pct = Math.max(0, Math.min(100, Number(range.value) || 50));
+          beforeClip.style.clipPath = `inset(0 ${100 - pct}% 0 0)`;
+          divider.style.left = `${pct}%`;
+        });
+        range.addEventListener("click", (e) => e.stopPropagation());
+
+        afterImg.addEventListener("error", () => {
+          wrap.remove();
+          if (!els.worksGrid.children.length) els.worksEmpty.hidden = false;
+        });
+
+        baWrap.appendChild(afterImg);
+        baWrap.appendChild(beforeClip);
+        baWrap.appendChild(badgeBefore);
+        baWrap.appendChild(badgeAfter);
+        baWrap.appendChild(divider);
+        baWrap.appendChild(range);
+
+        const hint = document.createElement("span");
+        hint.className = "ba-card-hint";
+        hint.textContent = "↔ Antes / Después · tocar aquí para ampliar";
+        meta.appendChild(hint);
+
+        const metaBtn = document.createElement("button");
+        metaBtn.type = "button";
+        metaBtn.className = "ba-card-meta-btn";
+        metaBtn.appendChild(meta);
+        metaBtn.addEventListener("click", openLightboxForWork);
+
+        card.appendChild(baWrap);
+        card.appendChild(metaBtn);
+      } else {
+        card = document.createElement("button");
+        card.type = "button";
+        card.className = "work-card";
+
+        const img = document.createElement("img");
+        img.className = "work-card-img";
+        img.src = work.image;
+        img.alt = work.title || getGallerySectionLabel(currentGallerySection);
+        img.loading = "lazy";
+        img.addEventListener("error", () => {
+          wrap.remove();
+          if (!els.worksGrid.children.length) {
+            els.worksEmpty.hidden = false;
+          }
+        });
+
+        card.appendChild(img);
+        if (meta.children.length) card.appendChild(meta);
+        card.addEventListener("click", openLightboxForWork);
+      }
 
       const photoKey = work.image;
       const counts = remotePhotoCounts[photoKey] || { gold: 0, red: 0 };
       const localVotes = getLocalPhotoVotes();
       const alreadyVoted = Boolean(localVotes[photoKey]);
-
-      const wrap = document.createElement("div");
-      wrap.className = "work-card-wrap";
 
       const bar = document.createElement("div");
       bar.className = "work-rating-bar";
@@ -2672,6 +2821,22 @@
           goToStep(2);
           return;
         }
+
+        saveLastCutRecord({
+          serviceId: state.selectedService?.id || "",
+          serviceName: state.selectedService?.name || "",
+          extrasIds: getSelectedExtras().map((x) => x.id),
+          cutStyle: selectedCutStyle ? { title: selectedCutStyle.title, section: selectedCutStyle.section, image: selectedCutStyle.image } : null,
+          clientName: name,
+          clientPhone: phone,
+          day: dayName,
+        });
+        recordStylePassportOnBooking({
+          phone,
+          clientName: name,
+          lastStyle: selectedCutStyle?.title || state.selectedService?.name || "",
+          lastDate: dayName,
+        });
 
         renderConfirmation();
         goToStep(4);
@@ -3235,6 +3400,10 @@
       renderBarbers();
       initLoyaltyPromoModal();
       initRemoteAds();
+      initNewsModule();
+      initRepeatLastCut();
+      initWaitlistModule();
+      initStylePassportLookup();
     } catch (err) {
       console.error("Error inicializando ManuBarbershop:", err);
     }
@@ -3306,7 +3475,11 @@
 
       const data = await res.json();
       const defaults = data?.defaults || {};
-      const adsList = Array.isArray(data?.ads) ? data.ads : [];
+      const baseAdsList = Array.isArray(data?.ads) ? data.ads : [];
+      const promosOv = Array.isArray(state.adminPromosOverride) ? state.adminPromosOverride : null;
+      const adsList = promosOv
+        ? promosOv.filter((item) => item && item.deleted !== true)
+        : baseAdsList;
       const nowMs = Date.now();
 
       const eligible = adsList
@@ -3561,7 +3734,7 @@
     clearTimeout(barberInactivityTimer);
     barberInactivityTimer = null;
     updateBarberModeUI();
-    ["barber-bookings-list-modal", "barber-admin-modal", "barber-reschedule-modal"].forEach((id) => {
+    ["barber-bookings-list-modal", "barber-admin-modal", "barber-reschedule-modal", "waitlist-notify-modal"].forEach((id) => {
       const m = document.getElementById(id);
       if (m) {
         m.hidden = true;
@@ -3651,6 +3824,7 @@
           ? '<span style="color:#86efac; font-size:0.75rem; font-weight:700;">✅ Capture Verificado</span>'
           : '<span style="color:#fde68a; font-size:0.75rem; font-weight:700;">⏳ Pendiente confirmar</span>';
 
+        const retouchInfo = computeRetouchInfo(b.serviceId, b.day);
         const info = document.createElement("div");
         info.style.cssText = "font-size: 0.85rem; line-height: 1.4;";
         info.innerHTML = `
@@ -3661,6 +3835,7 @@
           <div><strong>${escapeHtml(displayName)}</strong></div>
           <div style="opacity:0.8;">${escapeHtml(phone || "Sin teléfono")}</div>
           <div style="opacity:0.7; font-size:0.78rem;">${escapeHtml(serviceLabel)}</div>
+          ${retouchInfo ? `<div style="margin-top:4px;"><span class="retouch-pill ${retouchInfo.isDue ? "is-due" : ""}">🔁 ${escapeHtml(retouchInfo.label)}</span></div>` : ""}
         `;
 
         const actions = document.createElement("div");
@@ -3727,6 +3902,7 @@
               allBookings = allBookings.filter((item) => !(item.day === b.day && item.slot === b.slot));
               renderFilteredBookings();
               if (state.selectedDay) await renderSlots(state.selectedDay);
+              openWaitlistNotifyModal(b.day, b.slot);
             } else {
               alert((rData && rData.message) || "No se pudo liberar el cupo.");
               noShowBtn.disabled = false;
@@ -3769,6 +3945,23 @@
         templatesRow.appendChild(
           makeWaTplBtn("🔄 Reprog", `Hola ${displayName}, ¿podemos reprogramar tu cita de las ${b.slot || ""}? Escríbeme para coordinar nueva hora.`)
         );
+        if (retouchInfo) {
+          const retouchMsg = retouchInfo.daysElapsed >= retouchInfo.recommendedDays
+            ? `¡Hola ${displayName}! Ya se cumplen ${retouchInfo.daysElapsed} días de tu último corte en ManuBarbershop, ¿te aparto tu turno esta semana?`
+            : `¡Hola ${displayName}! Tu retoque recomendado (${retouchInfo.recommendedDays} días) toca alrededor del ${retouchInfo.dueDate}. ¿Te aparto tu turno?`;
+          templatesRow.appendChild(makeWaTplBtn("🔁 Retoque WA", retouchMsg));
+        }
+
+        const passportJumpBtn = document.createElement("button");
+        passportJumpBtn.type = "button";
+        passportJumpBtn.className = "btn btn-secondary";
+        passportJumpBtn.style.cssText = "padding:4px 7px; font-size:0.7rem;";
+        passportJumpBtn.textContent = "🪪 Pasaporte";
+        passportJumpBtn.onclick = () => {
+          closeModal();
+          openBarberAdminModal("passport", { phone, clientName: displayName, lastStyle: b.serviceId || "", lastDate: b.day || "" });
+        };
+        templatesRow.appendChild(passportJumpBtn);
 
         const copyLinkBtn = document.createElement("button");
         copyLinkBtn.type = "button";
@@ -4135,6 +4328,7 @@
               feedbackEl.textContent = "Cupo liberado correctamente.";
             }
             if (state.selectedDay) await renderSlots(state.selectedDay);
+            openWaitlistNotifyModal(oldDay, oldSlot);
           } else if (feedbackEl) {
             feedbackEl.hidden = false;
             feedbackEl.textContent = (data && data.message) || "No se pudo liberar el cupo.";
@@ -4282,8 +4476,14 @@
     if (adminCfg.ads) {
       state.adminAdsOverride = adminCfg.ads;
     }
-    if (typeof adminCfg.promosPaused === "boolean") {
+    if (adminCfg.promosPaused === true || adminCfg.promosPaused === false) {
       state.adminPromosPaused = adminCfg.promosPaused;
+    }
+    if (adminCfg.popupNotices && typeof adminCfg.popupNotices === "object") {
+      state.adminPopupNoticesOverride = adminCfg.popupNotices;
+    }
+    if (Array.isArray(adminCfg.promosOverride)) {
+      state.adminPromosOverride = adminCfg.promosOverride;
     }
     if (adminCfg.paymentReviews && typeof adminCfg.paymentReviews === "object") {
       state.adminPaymentReviews = adminCfg.paymentReviews;
@@ -4375,7 +4575,7 @@
     }
   }
 
-  async function openBarberAdminModal() {
+  async function openBarberAdminModal(initialTab, passportPrefill) {
     const modal = document.getElementById("barber-admin-modal");
     const closeBtn = document.getElementById("barber-admin-close");
     const feedbackEl = document.getElementById("barber-admin-feedback");
@@ -4397,18 +4597,24 @@
     // Tabs
     const tabs = modal.querySelectorAll(".barber-admin-tab");
     const panes = modal.querySelectorAll(".admin-tab-pane");
+    const activateTab = (target) => {
+      tabs.forEach((b) => {
+        const isAct = b.getAttribute("data-tab") === target;
+        b.classList.toggle("btn-primary", isAct);
+        b.classList.toggle("btn-secondary", !isAct);
+      });
+      panes.forEach((p) => {
+        p.hidden = p.id !== `admin-tab-${target}`;
+      });
+    };
     tabs.forEach((t) => {
       t.onclick = () => {
-        const target = t.getAttribute("data-tab");
-        tabs.forEach((b) => {
-          b.classList.toggle("btn-primary", b === t);
-          b.classList.toggle("btn-secondary", b !== t);
-        });
-        panes.forEach((p) => {
-          p.hidden = p.id !== `admin-tab-${target}`;
-        });
+        activateTab(t.getAttribute("data-tab"));
       };
     });
+    if (initialTab) {
+      activateTab(initialTab);
+    }
 
     // 1. Publicidad
     let baseAd = state.adminAdsOverride || {};
@@ -4759,6 +4965,33 @@
 
           row.appendChild(top);
           row.appendChild(urlInp);
+
+          if (group === "works") {
+            const baGrid = document.createElement("div");
+            baGrid.style.cssText = "display:grid; grid-template-columns:1fr 1fr; gap:4px;";
+            const beforeInp = document.createElement("input");
+            beforeInp.type = "text";
+            beforeInp.className = "form-input";
+            beforeInp.style.cssText = "font-size:0.72rem; padding:4px 6px;";
+            beforeInp.placeholder = "Antes (opcional)";
+            beforeInp.value = item.beforeImage || "";
+            beforeInp.oninput = () => {
+              galleryState[group][idx].beforeImage = beforeInp.value.trim();
+            };
+            const afterInp = document.createElement("input");
+            afterInp.type = "text";
+            afterInp.className = "form-input";
+            afterInp.style.cssText = "font-size:0.72rem; padding:4px 6px;";
+            afterInp.placeholder = "Después (opcional)";
+            afterInp.value = item.afterImage || "";
+            afterInp.oninput = () => {
+              galleryState[group][idx].afterImage = afterInp.value.trim();
+            };
+            baGrid.appendChild(beforeInp);
+            baGrid.appendChild(afterInp);
+            row.appendChild(baGrid);
+          }
+
           galleryList.appendChild(row);
         });
       });
@@ -4878,6 +5111,1076 @@
             feedbackEl.textContent = "No se pudo deshacer el cambio.";
           }
         }
+      };
+    }
+
+    // 4. Tabs nuevos en Panel Barbero: Noticias, Avisos, Cazaturnos y Pasaporte de Estilo
+    await initBarberAdminNewTabs(feedbackEl, passportPrefill);
+  }
+
+  // =========================================================================
+  // MÓDULOS NUEVOS:
+  // 1. Noticias  2. Gestor de Avisos  3. Repetir último corte
+  // 4. Retoque inteligente  5. Cazaturnos  7. Pasaporte de Estilo
+  // =========================================================================
+
+  const NEWS_STORAGE_KEY = "manubarbershop_news_v1";
+  const NEWS_SEEN_KEY = "manubarbershop_news_seen_v1";
+  const LAST_CUT_STORAGE_KEY = "manubarbershop_last_cut_v1";
+  const WAITLIST_STORAGE_KEY = "manubarbershop_waitlist_v1";
+  const PASSPORT_STORAGE_KEY = "manubarbershop_style_passport_v1";
+
+  let newsCache = [];
+
+  function loadLocalJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function saveLocalJson(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {}
+  }
+
+  // --- 1. Noticias ---
+  function updateNewsDot() {
+    const dot = document.getElementById("news-dot");
+    if (!dot) return;
+    const active = newsCache.filter((n) => n && n.active !== false);
+    if (!active.length) {
+      dot.hidden = true;
+      return;
+    }
+    const latestSig = `${active[0].id || ""}|${active[0].updatedAt || active[0].date || ""}`;
+    let seenSig = "";
+    try {
+      seenSig = localStorage.getItem(NEWS_SEEN_KEY) || "";
+    } catch (e) {}
+    dot.hidden = seenSig === latestSig;
+  }
+
+  function renderPublicNewsModal() {
+    const listEl = document.getElementById("news-modal-list");
+    if (!listEl) return;
+    const active = newsCache.filter((n) => n && n.active !== false);
+    if (!active.length) {
+      listEl.innerHTML = '<div style="opacity:0.75; font-size:0.88rem; text-align:center; padding:12px 0;">Por ahora no hay novedades publicadas. ¡Vuelve pronto!</div>';
+      return;
+    }
+    listEl.innerHTML = "";
+    active.forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "news-item-card";
+      if (item.date) {
+        const dt = document.createElement("div");
+        dt.className = "news-item-date";
+        dt.textContent = item.date;
+        card.appendChild(dt);
+      }
+      if (item.title) {
+        const title = document.createElement("div");
+        title.className = "news-item-title";
+        title.textContent = item.title;
+        card.appendChild(title);
+      }
+      if (item.message) {
+        const msg = document.createElement("div");
+        msg.className = "news-item-msg";
+        msg.textContent = item.message;
+        card.appendChild(msg);
+      }
+      listEl.appendChild(card);
+    });
+    const latestSig = `${active[0].id || ""}|${active[0].updatedAt || active[0].date || ""}`;
+    try {
+      localStorage.setItem(NEWS_SEEN_KEY, latestSig);
+    } catch (e) {}
+    updateNewsDot();
+  }
+
+  async function fetchNewsList() {
+    newsCache = loadLocalJson(NEWS_STORAGE_KEY, []);
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (endpoint) {
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const res = await fetch(`${endpoint}${sep}action=news&t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.news)) {
+          newsCache = data.news;
+          saveLocalJson(NEWS_STORAGE_KEY, newsCache);
+        }
+      } catch (err) {
+        console.warn("Usando respaldo local de Noticias:", err);
+      }
+    }
+    updateNewsDot();
+    return newsCache;
+  }
+
+  async function initNewsModule() {
+    const btn = document.getElementById("btn-news-badge");
+    const modal = document.getElementById("news-modal");
+    const closeBtn = document.getElementById("news-modal-close");
+    if (!btn || !modal) return;
+
+    const closeModal = () => {
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+    };
+    if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
+    btn.onclick = async () => {
+      modal.hidden = false;
+      modal.setAttribute("aria-hidden", "false");
+      renderPublicNewsModal();
+      await fetchNewsList();
+      renderPublicNewsModal();
+    };
+
+    await fetchNewsList();
+  }
+
+  // --- 3. Repetir mi último corte (1 toque) ---
+  function saveLastCutRecord(record) {
+    if (!record || !record.serviceId) return;
+    saveLocalJson(LAST_CUT_STORAGE_KEY, Object.assign({}, record, { savedAt: new Date().toISOString() }));
+    initRepeatLastCut();
+  }
+
+  function initRepeatLastCut() {
+    const btn = document.getElementById("btn-repeat-last-cut");
+    if (!btn) return;
+    const saved = loadLocalJson(LAST_CUT_STORAGE_KEY, null);
+    const services = state.config?.services || [];
+    const matchedService = saved && services.find((s) => s.id === saved.serviceId);
+    if (!saved || !matchedService) {
+      btn.hidden = true;
+      return;
+    }
+
+    const labelPart = saved.cutStyle?.title || matchedService.name || "tu último corte";
+    btn.textContent = `↺ Repetir último corte (${labelPart})`;
+    btn.hidden = false;
+    btn.onclick = () => {
+      state.selectedService = matchedService;
+      if (Array.isArray(saved.extrasIds)) {
+        document.querySelectorAll("#booking-extras-list .extra-chip").forEach((chip) => {
+          const cid = chip.getAttribute("data-extra-id");
+          chip.classList.toggle("is-selected", saved.extrasIds.includes(cid));
+        });
+      }
+      if (saved.cutStyle && saved.cutStyle.title) {
+        selectedCutStyle = {
+          title: saved.cutStyle.title,
+          section: saved.cutStyle.section || "completedWorks",
+          image: saved.cutStyle.image || "",
+          publicUrl: getPublicAssetUrl(saved.cutStyle.image || ""),
+        };
+        if (els.clientNotes) {
+          const prefix = `Estilo deseado: ${saved.cutStyle.title}`;
+          if (!els.clientNotes.value.includes(saved.cutStyle.title)) {
+            els.clientNotes.value = prefix;
+          }
+        }
+      }
+      if (els.clientName && !els.clientName.value.trim() && saved.clientName) {
+        els.clientName.value = saved.clientName;
+      }
+      if (els.clientPhone && !els.clientPhone.value.trim() && saved.clientPhone) {
+        els.clientPhone.value = saved.clientPhone;
+      }
+      renderServices();
+      fetchLiveBcvRate();
+      renderDays();
+      if (state.selectedDay) {
+        renderSlots(state.selectedDay);
+      } else if (els.slotsGrid) {
+        els.slotsGrid.innerHTML = "";
+      }
+      showScreen(els.screenBooking);
+      goToStep(2);
+    };
+  }
+
+  // --- 4. Recordatorio inteligente de retoque ---
+  function getRecommendedRetouchDays(serviceId) {
+    const id = String(serviceId || "").toLowerCase();
+    if (id.includes("perfilado") || (id.includes("barba") && !id.includes("corte"))) return 15;
+    if (id.includes("corte-barba") || (id.includes("corte") && id.includes("barba"))) return 18;
+    return 21;
+  }
+
+  function computeRetouchInfo(serviceId, bookingDayStr) {
+    const raw = String(bookingDayStr || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+    const [y, m, d] = raw.split("-").map(Number);
+    const visitUtc = Date.UTC(y, m - 1, d, 12, 0, 0);
+    const recommendedDays = getRecommendedRetouchDays(serviceId);
+    const dueUtc = visitUtc + recommendedDays * 86400000;
+    const dueDt = new Date(dueUtc);
+    const dueDate = `${dueDt.getUTCFullYear()}-${String(dueDt.getUTCMonth() + 1).padStart(2, "0")}-${String(dueDt.getUTCDate()).padStart(2, "0")}`;
+
+    let todayStr = getTodayLocalDateStr();
+    try {
+      const caracas = getCaracasNowInfo();
+      if (caracas?.dateStr) todayStr = caracas.dateStr;
+    } catch (e) {}
+    const [ty, tm, td] = todayStr.split("-").map(Number);
+    const todayUtc = Date.UTC(ty, tm - 1, td, 12, 0, 0);
+    const daysElapsed = Math.floor((todayUtc - visitUtc) / 86400000);
+    const isDue = daysElapsed >= recommendedDays;
+    const label = isDue
+      ? `Retoque hoy (hace ${daysElapsed} días · sug. ${recommendedDays}d)`
+      : `Retoque sugerido: ${dueDate} (${recommendedDays} días)`;
+    return { recommendedDays, dueDate, daysElapsed, isDue, label };
+  }
+
+  // --- 5. Lista de espera "Cazaturnos" ---
+  function getTimeBlockFromSlot(slotStr) {
+    const mins = timeToMinutes(normalizeSlot(slotStr || ""));
+    if (mins === null) return "tarde";
+    return mins < 12 * 60 ? "manana" : "tarde";
+  }
+
+  function getBlockLabel(block) {
+    return block === "manana" ? "Mañana (9:00 AM–12:00 PM)" : "Tarde (3:00 PM–8:30 PM)";
+  }
+
+  function updateWaitlistBoxVisibility(dayObj, showBox) {
+    const box = document.getElementById("waitlist-box");
+    const fb = document.getElementById("waitlist-feedback");
+    if (!box) return;
+    box.hidden = !showBox || !dayObj;
+    if (fb) {
+      fb.hidden = true;
+      fb.textContent = "";
+    }
+    if (showBox && dayObj) {
+      box.dataset.day = dayObj.day || "";
+      const nameInp = document.getElementById("waitlist-name");
+      const phoneInp = document.getElementById("waitlist-phone");
+      const last = loadLocalJson(LAST_CUT_STORAGE_KEY, null);
+      if (nameInp && !nameInp.value.trim()) {
+        nameInp.value = els.clientName?.value.trim() || last?.clientName || "";
+      }
+      if (phoneInp && !phoneInp.value.trim()) {
+        phoneInp.value = els.clientPhone?.value.trim() || last?.clientPhone || "";
+      }
+    }
+  }
+
+  function initWaitlistModule() {
+    const btn = document.getElementById("btn-join-waitlist");
+    const box = document.getElementById("waitlist-box");
+    const nameInp = document.getElementById("waitlist-name");
+    const phoneInp = document.getElementById("waitlist-phone");
+    const blockSel = document.getElementById("waitlist-block");
+    const fb = document.getElementById("waitlist-feedback");
+    if (!btn || !box) return;
+
+    btn.onclick = async () => {
+      const day = box.dataset.day || state.selectedDay?.day || "";
+      const clientName = (nameInp?.value || "").trim();
+      const clientPhone = (phoneInp?.value || "").trim();
+      const block = blockSel?.value || "tarde";
+      if (!day || !clientName || !clientPhone) {
+        if (fb) {
+          fb.hidden = false;
+          fb.textContent = "Completa tu nombre y WhatsApp para anotarte.";
+        }
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Anotando...";
+      const localEntry = {
+        id: `wl-local-${Date.now()}`,
+        day,
+        block,
+        clientName,
+        clientPhone,
+        serviceId: state.selectedService?.id || "",
+        status: "waiting",
+        createdAt: new Date().toISOString(),
+      };
+      const localList = loadLocalJson(WAITLIST_STORAGE_KEY, []);
+      if (!localList.some((x) => x.day === day && x.block === block && x.clientPhone === clientPhone)) {
+        localList.push(localEntry);
+        saveLocalJson(WAITLIST_STORAGE_KEY, localList);
+      }
+
+      const endpoint = state.config?.bookings?.endpointUrl?.trim();
+      let msg = "¡Listo! Quedaste anotado en Cazaturnos (respaldo local).";
+      if (endpoint) {
+        try {
+          const res = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "join_waitlist",
+              day,
+              block,
+              clientName,
+              clientPhone,
+              serviceId: state.selectedService?.id || "",
+            }),
+          });
+          const data = await res.json();
+          if (data && data.message) msg = data.message;
+        } catch (err) {
+          console.warn("Cazaturnos guardado localmente:", err);
+        }
+      }
+      if (fb) {
+        fb.hidden = false;
+        fb.textContent = msg;
+      }
+      btn.disabled = false;
+      btn.textContent = "Anotarme en Cazaturnos";
+    };
+  }
+
+  async function fetchWaitlistForBarber(day, block) {
+    let entries = [];
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (endpoint && barberMode.active && barberMode.pin) {
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const q = `${sep}action=waitlist&pin=${encodeURIComponent(barberMode.pin)}${day ? `&day=${encodeURIComponent(day)}` : ""}${block ? `&block=${encodeURIComponent(block)}` : ""}&t=${Date.now()}`;
+        const res = await fetch(endpoint + q, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.waitlist)) {
+          entries = data.waitlist;
+          if (!day && !block) saveLocalJson(WAITLIST_STORAGE_KEY, entries);
+          return entries;
+        }
+      } catch (err) {
+        console.warn("Usando respaldo local de Lista_Espera:", err);
+      }
+    }
+    const local = loadLocalJson(WAITLIST_STORAGE_KEY, []);
+    return local.filter((item) => {
+      if (item.status === "deleted") return false;
+      if (day && item.day !== day) return false;
+      if (block && item.block !== block) return false;
+      return true;
+    });
+  }
+
+  async function openWaitlistNotifyModal(day, slot) {
+    if (!barberMode.active) return;
+    const block = getTimeBlockFromSlot(slot);
+    const modal = document.getElementById("waitlist-notify-modal");
+    const closeBtn = document.getElementById("waitlist-notify-close");
+    const sub = document.getElementById("waitlist-notify-subtitle");
+    const listEl = document.getElementById("waitlist-notify-list");
+    if (!modal || !listEl) return;
+
+    const entries = await fetchWaitlistForBarber(day, block);
+    if (!entries.length) return;
+
+    const closeModal = () => {
+      modal.hidden = true;
+      modal.setAttribute("aria-hidden", "true");
+    };
+    if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
+    if (sub) {
+      sub.textContent = `Se liberó el cupo del ${day} a las ${slot} (${getBlockLabel(block)}). Hay ${entries.length} persona(s) esperando:`;
+    }
+    listEl.innerHTML = "";
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+
+    entries.forEach((entry) => {
+      const card = document.createElement("div");
+      card.className = "admin-item-card";
+      card.innerHTML = `
+        <div style="font-weight:700; color:#f8fafc;">${escapeHtml(entry.clientName || "Cliente")}</div>
+        <div style="font-size:0.78rem; opacity:0.8;">${escapeHtml(entry.clientPhone || "")} · ${escapeHtml(getBlockLabel(entry.block))}</div>
+      `;
+      const actions = document.createElement("div");
+      actions.style.cssText = "display:flex; gap:6px; flex-wrap:wrap;";
+      const waPhone = formatVeWhatsappPhone(entry.clientPhone || "");
+      const waBtn = document.createElement("button");
+      waBtn.type = "button";
+      waBtn.className = "btn btn-primary";
+      waBtn.style.cssText = "padding:6px 10px; font-size:0.75rem;";
+      waBtn.textContent = "💬 Avisar por WhatsApp";
+      waBtn.disabled = !waPhone;
+      waBtn.onclick = () => {
+        const msg = `¡Hola ${entry.clientName || ""}! Se acaba de liberar un cupo en ManuBarbershop para el ${day} a las ${slot}. ¿Te lo aparto?`;
+        if (waPhone) window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+      };
+
+      const markBtn = document.createElement("button");
+      markBtn.type = "button";
+      markBtn.className = "btn btn-secondary";
+      markBtn.style.cssText = "padding:6px 10px; font-size:0.75rem;";
+      markBtn.textContent = entry.status === "notified" ? "✓ Avisado" : "Marcar avisado";
+      markBtn.onclick = async () => {
+        if (endpoint) {
+          await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "update_waitlist_status", pin: barberMode.pin, id: entry.id, status: "notified" }),
+          }).catch(() => {});
+        }
+        markBtn.textContent = "✓ Avisado";
+      };
+
+      actions.appendChild(waBtn);
+      actions.appendChild(markBtn);
+      card.appendChild(actions);
+      listEl.appendChild(card);
+    });
+
+    modal.hidden = false;
+    modal.setAttribute("aria-hidden", "false");
+  }
+
+  // --- 7. Pasaporte de Estilo ---
+  async function recordStylePassportOnBooking(payload) {
+    if (!payload || !payload.phone) return;
+    const norm = normalizeVePhone(payload.phone);
+    if (!norm) return;
+    const localMap = loadLocalJson(PASSPORT_STORAGE_KEY, {});
+    const prev = localMap[norm] || {};
+    localMap[norm] = {
+      phone: norm,
+      clientName: payload.clientName || prev.clientName || "",
+      lastStyle: payload.lastStyle || prev.lastStyle || "",
+      fadeLevel: prev.fadeLevel || "",
+      lastDate: payload.lastDate || prev.lastDate || "",
+      barberNotes: prev.barberNotes || "",
+    };
+    saveLocalJson(PASSPORT_STORAGE_KEY, localMap);
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) return;
+    fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({
+        action: "update_style_last_cut",
+        phone: payload.phone,
+        clientName: payload.clientName || "",
+        lastStyle: payload.lastStyle || "",
+        lastDate: payload.lastDate || "",
+      }),
+    }).catch(() => {});
+  }
+
+  function initStylePassportLookup() {
+    const inp = document.getElementById("passport-lookup-phone");
+    const btn = document.getElementById("btn-passport-lookup");
+    const resEl = document.getElementById("passport-lookup-result");
+    if (!inp || !btn || !resEl) return;
+
+    const last = loadLocalJson(LAST_CUT_STORAGE_KEY, null);
+    if (last?.clientPhone && !inp.value.trim()) inp.value = last.clientPhone;
+
+    btn.onclick = async () => {
+      const phone = inp.value.trim();
+      if (!phone) {
+        resEl.hidden = false;
+        resEl.textContent = "Escribe tu número de WhatsApp para consultar.";
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = "Buscando...";
+      resEl.hidden = false;
+      resEl.textContent = "Consultando tu Pasaporte de Estilo...";
+
+      let entry = null;
+      const endpoint = state.config?.bookings?.endpointUrl?.trim();
+      if (endpoint) {
+        try {
+          const sep = endpoint.includes("?") ? "&" : "?";
+          const res = await fetch(`${endpoint}${sep}action=stylepassport&phone=${encodeURIComponent(phone)}&t=${Date.now()}`, { redirect: "follow" });
+          const data = await res.json();
+          if (data && data.ok && data.found && data.entry) {
+            entry = data.entry;
+          }
+        } catch (err) {
+          console.warn("Usando respaldo local de Pasaporte:", err);
+        }
+      }
+      if (!entry) {
+        const localMap = loadLocalJson(PASSPORT_STORAGE_KEY, {});
+        entry = localMap[normalizeVePhone(phone)] || null;
+      }
+
+      btn.disabled = false;
+      btn.textContent = "Consultar";
+
+      if (!entry) {
+        resEl.textContent = "Aún no encontramos registros para ese número. ¡Aparecerá después de tu primera cita!";
+        return;
+      }
+      // Vista pública: solo último estilo, nivel de degradado y fecha (NUNCA notas internas del barbero)
+      resEl.innerHTML = `
+        <div><strong>${escapeHtml(entry.clientName || "Cliente")}</strong></div>
+        <div>✂️ Último estilo: <strong>${escapeHtml(entry.lastStyle || "Sin especificar")}</strong></div>
+        ${entry.fadeLevel ? `<div>📏 Largo / degradado: ${escapeHtml(entry.fadeLevel)}</div>` : ""}
+        <div>📅 Última visita: ${escapeHtml(entry.lastDate || "—")}</div>
+      `;
+    };
+  }
+
+  // --- Inicialización de los 4 tabs nuevos en Panel Barbero ---
+  async function initBarberAdminNewTabs(feedbackEl, passportPrefill) {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    const showFb = (msg) => {
+      if (!feedbackEl) return;
+      feedbackEl.hidden = false;
+      feedbackEl.textContent = msg;
+    };
+
+    // --- Tab Noticias ---
+    const newsIdInp = document.getElementById("admin-news-id");
+    const newsTitleInp = document.getElementById("admin-news-title");
+    const newsMsgInp = document.getElementById("admin-news-message");
+    const newsDateInp = document.getElementById("admin-news-date");
+    const newsActiveChk = document.getElementById("admin-news-active");
+    const saveNewsBtn = document.getElementById("btn-save-admin-news");
+    const clearNewsBtn = document.getElementById("btn-cancel-admin-news");
+    const newsListEl = document.getElementById("admin-news-list");
+    if (newsDateInp && !newsDateInp.value) newsDateInp.value = getTodayLocalDateStr();
+
+    const clearNewsForm = () => {
+      if (newsIdInp) newsIdInp.value = "";
+      if (newsTitleInp) newsTitleInp.value = "";
+      if (newsMsgInp) newsMsgInp.value = "";
+      if (newsDateInp) newsDateInp.value = getTodayLocalDateStr();
+      if (newsActiveChk) newsActiveChk.checked = true;
+    };
+    if (clearNewsBtn) clearNewsBtn.onclick = clearNewsForm;
+
+    const renderAdminNewsList = () => {
+      if (!newsListEl) return;
+      newsListEl.innerHTML = "";
+      if (!newsCache.length) {
+        newsListEl.innerHTML = '<div style="opacity:0.7;">No hay noticias registradas aún.</div>';
+        return;
+      }
+      newsCache.forEach((item) => {
+        const card = document.createElement("div");
+        card.className = "admin-item-card";
+        card.style.opacity = item.active === false ? "0.6" : "1";
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; gap:6px;">
+            <strong style="font-size:0.84rem;">${item.active === false ? "○" : "●"} ${escapeHtml(item.title || "Sin título")}</strong>
+            <span style="font-size:0.72rem; color:#fbbf24;">${escapeHtml(item.date || "")}</span>
+          </div>
+          <div style="font-size:0.78rem; opacity:0.85; white-space:pre-wrap;">${escapeHtml(item.message || "")}</div>
+        `;
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-secondary";
+        editBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
+        editBtn.textContent = "Editar";
+        editBtn.onclick = () => {
+          if (newsIdInp) newsIdInp.value = item.id;
+          if (newsTitleInp) newsTitleInp.value = item.title || "";
+          if (newsMsgInp) newsMsgInp.value = item.message || "";
+          if (newsDateInp) newsDateInp.value = item.date || getTodayLocalDateStr();
+          if (newsActiveChk) newsActiveChk.checked = item.active !== false;
+        };
+
+        const toggleBtn = document.createElement("button");
+        toggleBtn.type = "button";
+        toggleBtn.className = "btn btn-secondary";
+        toggleBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
+        toggleBtn.textContent = item.active === false ? "Activar" : "Ocultar";
+        toggleBtn.onclick = async () => {
+          const updated = Object.assign({}, item, { active: item.active === false, updatedAt: new Date().toISOString() });
+          newsCache = newsCache.map((n) => (n.id === item.id ? updated : n));
+          saveLocalJson(NEWS_STORAGE_KEY, newsCache);
+          updateNewsDot();
+          renderAdminNewsList();
+          if (endpoint) {
+            await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "save_news", pin: barberMode.pin, item: updated }),
+            }).catch(() => {});
+          }
+          showFb("Estado de noticia actualizado.");
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-secondary";
+        delBtn.style.cssText = "padding:3px 8px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+        delBtn.textContent = "Borrar";
+        delBtn.onclick = async () => {
+          if (!confirm(`¿Eliminar la noticia "${item.title || ""}"?`)) return;
+          newsCache = newsCache.filter((n) => n.id !== item.id);
+          saveLocalJson(NEWS_STORAGE_KEY, newsCache);
+          updateNewsDot();
+          renderAdminNewsList();
+          if (endpoint) {
+            await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "delete_news", pin: barberMode.pin, id: item.id }),
+            }).catch(() => {});
+          }
+          showFb("Noticia eliminada.");
+        };
+
+        acts.appendChild(editBtn);
+        acts.appendChild(toggleBtn);
+        acts.appendChild(delBtn);
+        card.appendChild(acts);
+        newsListEl.appendChild(card);
+      });
+    };
+    renderAdminNewsList();
+    fetchNewsList().then(() => renderAdminNewsList());
+
+    if (saveNewsBtn) {
+      saveNewsBtn.onclick = async () => {
+        const title = (newsTitleInp?.value || "").trim();
+        const message = (newsMsgInp?.value || "").trim();
+        if (!title && !message) {
+          showFb("Escribe un título o mensaje para la noticia.");
+          return;
+        }
+        const item = {
+          id: (newsIdInp?.value || "").trim() || `news-${Date.now()}`,
+          title,
+          message,
+          date: (newsDateInp?.value || getTodayLocalDateStr()).trim(),
+          active: Boolean(newsActiveChk?.checked),
+          updatedAt: new Date().toISOString(),
+        };
+        const exists = newsCache.some((n) => n.id === item.id);
+        newsCache = exists ? newsCache.map((n) => (n.id === item.id ? item : n)) : [item, ...newsCache];
+        saveLocalJson(NEWS_STORAGE_KEY, newsCache);
+        updateNewsDot();
+        renderAdminNewsList();
+        clearNewsForm();
+
+        if (endpoint) {
+          try {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "save_news", pin: barberMode.pin, item }),
+            });
+            const data = await res.json();
+            if (data && data.ok && Array.isArray(data.news)) {
+              newsCache = data.news;
+              saveLocalJson(NEWS_STORAGE_KEY, newsCache);
+              updateNewsDot();
+              renderAdminNewsList();
+            }
+            showFb((data && data.message) || "Noticia guardada en Google Sheets.");
+          } catch (err) {
+            showFb("Noticia guardada localmente (sin conexión).");
+          }
+        } else {
+          showFb("Noticia guardada localmente.");
+        }
+      };
+    }
+
+    // --- Tab Avisos emergentes (Modal VIP + Overlays promos.json) ---
+    const popupsEnabledChk = document.getElementById("admin-popups-enabled");
+    const popupListEl = document.getElementById("admin-popup-notices-list");
+    const addPopupBtn = document.getElementById("btn-add-popup-notice");
+    const savePopupsBtn = document.getElementById("btn-save-admin-popups");
+    const promoOverlaysListEl = document.getElementById("admin-promo-overlays-list");
+    const savePromoOverlaysBtn = document.getElementById("btn-save-admin-promo-overlays");
+
+    const curPopupOv = state.adminPopupNoticesOverride || {};
+    const basePopupList = Array.isArray(curPopupOv.notices)
+      ? curPopupOv.notices
+      : Array.isArray(state.config?.loyaltyPromo?.notices)
+      ? state.config.loyaltyPromo.notices
+      : [];
+    let workingPopups = basePopupList.map((n, i) => ({
+      id: n.id || `notice-${i + 1}`,
+      badge: n.badge || "AVISO",
+      title: n.title || "",
+      subtitle: n.subtitle || "",
+      buttonText: n.buttonText || "Entendido",
+      linkUrl: n.linkUrl || "",
+      durationSeconds: Number(n.durationSeconds) || 0,
+      active: n.active !== false,
+    }));
+    if (popupsEnabledChk) {
+      popupsEnabledChk.checked = typeof curPopupOv.enabled === "boolean"
+        ? curPopupOv.enabled
+        : state.config?.loyaltyPromo?.showPopupOnOpen !== false;
+    }
+
+    const renderPopupsEditor = () => {
+      if (!popupListEl) return;
+      popupListEl.innerHTML = "";
+      if (!workingPopups.length) {
+        popupListEl.innerHTML = '<div style="opacity:0.7;">Sin avisos configurados.</div>';
+        return;
+      }
+      workingPopups.forEach((n, idx) => {
+        const card = document.createElement("div");
+        card.className = "admin-item-card";
+        card.style.opacity = n.active === false ? "0.6" : "1";
+        card.innerHTML = `<div style="display:flex; justify-content:space-between; align-items:center; gap:6px;"><strong style="font-size:0.8rem;">Aviso #${idx + 1} (${n.active === false ? "Oculto" : "Activo"})</strong></div>`;
+
+        const makeInp = (ph, val, onChange, type = "text") => {
+          const inp = document.createElement("input");
+          inp.type = type;
+          inp.className = "form-input";
+          inp.style.cssText = "font-size:0.76rem; padding:4px 7px;";
+          inp.placeholder = ph;
+          inp.value = val;
+          inp.oninput = () => onChange(inp.value);
+          return inp;
+        };
+
+        card.appendChild(makeInp("Etiqueta (badge)", n.badge, (v) => { workingPopups[idx].badge = v; }));
+        card.appendChild(makeInp("Título", n.title, (v) => { workingPopups[idx].title = v; }));
+        card.appendChild(makeInp("Mensaje / subtítulo", n.subtitle, (v) => { workingPopups[idx].subtitle = v; }));
+        const row2 = document.createElement("div");
+        row2.style.cssText = "display:grid; grid-template-columns:1fr 90px; gap:5px;";
+        row2.appendChild(makeInp("Enlace opcional (https://...)", n.linkUrl, (v) => { workingPopups[idx].linkUrl = v; }));
+        row2.appendChild(makeInp("Seg.", String(n.durationSeconds || ""), (v) => { workingPopups[idx].durationSeconds = Number(v) || 0; }, "number"));
+        card.appendChild(row2);
+        card.appendChild(makeInp("Texto del botón", n.buttonText, (v) => { workingPopups[idx].buttonText = v; }));
+
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
+        const togBtn = document.createElement("button");
+        togBtn.type = "button";
+        togBtn.className = "btn btn-secondary";
+        togBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
+        togBtn.textContent = n.active === false ? "Activar" : "Desactivar / Ocultar";
+        togBtn.onclick = () => {
+          workingPopups[idx].active = n.active === false;
+          renderPopupsEditor();
+        };
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-secondary";
+        delBtn.style.cssText = "padding:3px 8px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+        delBtn.textContent = "Eliminar";
+        delBtn.onclick = () => {
+          workingPopups.splice(idx, 1);
+          renderPopupsEditor();
+        };
+        acts.appendChild(togBtn);
+        acts.appendChild(delBtn);
+        card.appendChild(acts);
+        popupListEl.appendChild(card);
+      });
+    };
+    renderPopupsEditor();
+
+    if (addPopupBtn) {
+      addPopupBtn.onclick = () => {
+        workingPopups.push({
+          id: `notice-${Date.now()}`,
+          badge: "NOVEDAD",
+          title: "Nuevo aviso",
+          subtitle: "",
+          buttonText: "Entendido",
+          linkUrl: "",
+          durationSeconds: 0,
+          active: true,
+        });
+        renderPopupsEditor();
+      };
+    }
+
+    if (savePopupsBtn) {
+      savePopupsBtn.onclick = async () => {
+        const payload = {
+          enabled: Boolean(popupsEnabledChk?.checked),
+          notices: workingPopups.map((n) => Object.assign({}, n)),
+        };
+        state.adminPopupNoticesOverride = payload;
+        await saveAdminSection("popupNotices", payload, feedbackEl);
+      };
+    }
+
+    // Overlays de promos.json
+    let workingPromos = [];
+    if (Array.isArray(state.adminPromosOverride)) {
+      workingPromos = state.adminPromosOverride.map((p) => Object.assign({}, p));
+    } else {
+      try {
+        const prRes = await fetch(`./promos.json?t=${Date.now()}`, { cache: "no-store" });
+        if (prRes.ok) {
+          const prJson = await prRes.json();
+          workingPromos = Array.isArray(prJson?.ads) ? prJson.ads.map((p) => Object.assign({}, p)) : [];
+        }
+      } catch (e) {}
+    }
+
+    const renderPromosOverlaysEditor = () => {
+      if (!promoOverlaysListEl) return;
+      promoOverlaysListEl.innerHTML = "";
+      if (!workingPromos.length) {
+        promoOverlaysListEl.innerHTML = '<div style="opacity:0.7;">Sin overlays promocionales.</div>';
+        return;
+      }
+      workingPromos.forEach((p, idx) => {
+        const card = document.createElement("div");
+        card.className = "admin-item-card";
+        card.style.opacity = p.active === false ? "0.6" : "1";
+        card.innerHTML = `<strong style="font-size:0.8rem;">${p.active === false ? "○" : "●"} ${escapeHtml(p.business || p.id || "Overlay")}</strong>`;
+
+        const makeInp = (ph, val, onChange, type = "text") => {
+          const inp = document.createElement("input");
+          inp.type = type;
+          inp.className = "form-input";
+          inp.style.cssText = "font-size:0.76rem; padding:4px 7px;";
+          inp.placeholder = ph;
+          inp.value = val;
+          inp.oninput = () => onChange(inp.value);
+          return inp;
+        };
+        card.appendChild(makeInp("Título / negocio", p.business || "", (v) => { workingPromos[idx].business = v; }));
+        card.appendChild(makeInp("Texto botón (ctaText)", p.ctaText || "", (v) => { workingPromos[idx].ctaText = v; }));
+        card.appendChild(makeInp("Enlace (url)", p.url || "", (v) => { workingPromos[idx].url = v; }));
+        const row2 = document.createElement("div");
+        row2.style.cssText = "display:grid; grid-template-columns:1fr 1fr; gap:5px;";
+        row2.appendChild(makeInp("Duración (seg)", String(p.durationSeconds || 10), (v) => { workingPromos[idx].durationSeconds = Math.max(1, Number(v) || 10); }, "number"));
+        row2.appendChild(makeInp("Espera cerrar (seg)", String(p.skipDelaySeconds ?? 5), (v) => { workingPromos[idx].skipDelaySeconds = Math.max(0, Number(v) || 0); }, "number"));
+        card.appendChild(row2);
+
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
+        const togBtn = document.createElement("button");
+        togBtn.type = "button";
+        togBtn.className = "btn btn-secondary";
+        togBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
+        togBtn.textContent = p.active === false ? "Activar" : "Desactivar / Ocultar";
+        togBtn.onclick = () => {
+          workingPromos[idx].active = p.active === false;
+          renderPromosOverlaysEditor();
+        };
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-secondary";
+        delBtn.style.cssText = "padding:3px 8px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+        delBtn.textContent = "Eliminar";
+        delBtn.onclick = () => {
+          workingPromos.splice(idx, 1);
+          renderPromosOverlaysEditor();
+        };
+        acts.appendChild(togBtn);
+        acts.appendChild(delBtn);
+        card.appendChild(acts);
+        promoOverlaysListEl.appendChild(card);
+      });
+    };
+    renderPromosOverlaysEditor();
+
+    if (savePromoOverlaysBtn) {
+      savePromoOverlaysBtn.onclick = async () => {
+        state.adminPromosOverride = workingPromos.map((p) => Object.assign({}, p));
+        await saveAdminSection("promosOverride", state.adminPromosOverride, feedbackEl);
+      };
+    }
+
+    // --- Tab Cazaturnos ---
+    const wlListEl = document.getElementById("admin-waitlist-list");
+    const wlRefreshBtn = document.getElementById("btn-refresh-waitlist");
+    const loadAndRenderWaitlist = async () => {
+      if (!wlListEl) return;
+      wlListEl.innerHTML = '<div style="opacity:0.7;">Cargando lista de espera...</div>';
+      const list = await fetchWaitlistForBarber("", "");
+      wlListEl.innerHTML = "";
+      if (!list.length) {
+        wlListEl.innerHTML = '<div style="opacity:0.7;">No hay clientes en Cazaturnos por ahora.</div>';
+        return;
+      }
+      list.forEach((entry) => {
+        const card = document.createElement("div");
+        card.className = "admin-item-card";
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+            <strong>${escapeHtml(entry.clientName || "Cliente")}</strong>
+            <span style="font-size:0.72rem; color:#fbbf24;">${escapeHtml(entry.day || "")} · ${entry.block === "manana" ? "Mañana" : "Tarde"}</span>
+          </div>
+          <div style="font-size:0.76rem; opacity:0.8;">${escapeHtml(entry.clientPhone || "")} · Estado: ${escapeHtml(entry.status || "waiting")}</div>
+        `;
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
+        const waPhone = formatVeWhatsappPhone(entry.clientPhone || "");
+        const waBtn = document.createElement("button");
+        waBtn.type = "button";
+        waBtn.className = "btn btn-primary";
+        waBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+        waBtn.textContent = "💬 Avisar cupo";
+        waBtn.disabled = !waPhone;
+        waBtn.onclick = () => {
+          const msg = `¡Hola ${entry.clientName || ""}! Se liberó un cupo en ManuBarbershop el ${entry.day || ""} (${getBlockLabel(entry.block)}). ¿Te lo aparto?`;
+          if (waPhone) window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+        };
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-secondary";
+        delBtn.style.cssText = "padding:4px 8px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+        delBtn.textContent = "Quitar";
+        delBtn.onclick = async () => {
+          if (endpoint) {
+            await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "update_waitlist_status", pin: barberMode.pin, id: entry.id, status: "deleted" }),
+            }).catch(() => {});
+          }
+          const local = loadLocalJson(WAITLIST_STORAGE_KEY, []).filter((x) => x.id !== entry.id);
+          saveLocalJson(WAITLIST_STORAGE_KEY, local);
+          loadAndRenderWaitlist();
+        };
+        acts.appendChild(waBtn);
+        acts.appendChild(delBtn);
+        card.appendChild(acts);
+        wlListEl.appendChild(card);
+      });
+    };
+    if (wlRefreshBtn) wlRefreshBtn.onclick = loadAndRenderWaitlist;
+    loadAndRenderWaitlist();
+
+    // --- Tab Pasaporte de Estilo ---
+    const pPhone = document.getElementById("admin-passport-phone");
+    const pName = document.getElementById("admin-passport-name");
+    const pStyle = document.getElementById("admin-passport-style");
+    const pFade = document.getElementById("admin-passport-fade");
+    const pDate = document.getElementById("admin-passport-date");
+    const pNotes = document.getElementById("admin-passport-notes");
+    const pSaveBtn = document.getElementById("btn-save-admin-passport");
+    const pRefreshBtn = document.getElementById("btn-refresh-passports");
+    const pSearch = document.getElementById("admin-passport-search");
+    const pListEl = document.getElementById("admin-passport-list");
+    if (pDate && !pDate.value) pDate.value = getTodayLocalDateStr();
+
+    let allPassports = [];
+    const fillPassportForm = (entry) => {
+      if (pPhone) pPhone.value = entry.phone || "";
+      if (pName) pName.value = entry.clientName || "";
+      if (pStyle) pStyle.value = entry.lastStyle || "";
+      if (pFade) pFade.value = entry.fadeLevel || "";
+      if (pDate) pDate.value = entry.lastDate || getTodayLocalDateStr();
+      if (pNotes) pNotes.value = entry.barberNotes || "";
+    };
+
+    const renderPassportList = () => {
+      if (!pListEl) return;
+      const q = (pSearch?.value || "").trim().toLowerCase();
+      const filtered = allPassports.filter((e) => {
+        if (!q) return true;
+        return `${e.clientName || ""} ${e.phone || ""} ${e.lastStyle || ""}`.toLowerCase().includes(q);
+      });
+      pListEl.innerHTML = "";
+      if (!filtered.length) {
+        pListEl.innerHTML = '<div style="opacity:0.7;">Sin registros de Pasaporte de Estilo.</div>';
+        return;
+      }
+      filtered.forEach((e) => {
+        const card = document.createElement("div");
+        card.className = "admin-item-card";
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; gap:6px;">
+            <strong>${escapeHtml(e.clientName || "Cliente")}</strong>
+            <span style="font-size:0.72rem; color:#fbbf24;">${escapeHtml(e.lastDate || "")}</span>
+          </div>
+          <div style="font-size:0.76rem; opacity:0.85;">${escapeHtml(e.phone || "")} · ${escapeHtml(e.lastStyle || "—")} ${e.fadeLevel ? `(${escapeHtml(e.fadeLevel)})` : ""}</div>
+          ${e.barberNotes ? `<div style="font-size:0.74rem; color:#93c5fd;">🔒 ${escapeHtml(e.barberNotes)}</div>` : ""}
+        `;
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-secondary";
+        editBtn.style.cssText = "padding:3px 8px; font-size:0.72rem; align-self:flex-start;";
+        editBtn.textContent = "Editar";
+        editBtn.onclick = () => fillPassportForm(e);
+        card.appendChild(editBtn);
+        pListEl.appendChild(card);
+      });
+    };
+
+    const loadAllPassports = async () => {
+      const localMap = loadLocalJson(PASSPORT_STORAGE_KEY, {});
+      allPassports = Object.values(localMap);
+      if (endpoint && barberMode.active && barberMode.pin) {
+        try {
+          const sep = endpoint.includes("?") ? "&" : "?";
+          const res = await fetch(`${endpoint}${sep}action=stylepassport_all&pin=${encodeURIComponent(barberMode.pin)}&t=${Date.now()}`, { redirect: "follow" });
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.entries)) {
+            allPassports = data.entries;
+            const nextMap = {};
+            data.entries.forEach((item) => { if (item.phone) nextMap[item.phone] = item; });
+            saveLocalJson(PASSPORT_STORAGE_KEY, nextMap);
+          }
+        } catch (err) {
+          console.warn("Usando respaldo local de Pasaporte_Estilo:", err);
+        }
+      }
+      renderPassportList();
+      if (passportPrefill && passportPrefill.phone) {
+        const match = allPassports.find((x) => normalizeVePhone(x.phone) === normalizeVePhone(passportPrefill.phone));
+        fillPassportForm(match || passportPrefill);
+      }
+    };
+
+    if (pSearch) pSearch.oninput = renderPassportList;
+    if (pRefreshBtn) pRefreshBtn.onclick = loadAllPassports;
+    loadAllPassports();
+
+    if (pSaveBtn) {
+      pSaveBtn.onclick = async () => {
+        const phone = (pPhone?.value || "").trim();
+        if (!phone) {
+          showFb("Escribe el WhatsApp del cliente.");
+          return;
+        }
+        const entry = {
+          phone: normalizeVePhone(phone),
+          clientName: (pName?.value || "").trim(),
+          lastStyle: (pStyle?.value || "").trim(),
+          fadeLevel: (pFade?.value || "").trim(),
+          lastDate: (pDate?.value || getTodayLocalDateStr()).trim(),
+          barberNotes: (pNotes?.value || "").trim(),
+        };
+        const localMap = loadLocalJson(PASSPORT_STORAGE_KEY, {});
+        localMap[entry.phone] = entry;
+        saveLocalJson(PASSPORT_STORAGE_KEY, localMap);
+
+        if (endpoint) {
+          try {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify(Object.assign({ action: "save_style_passport", pin: barberMode.pin }, entry)),
+            });
+            const data = await res.json();
+            showFb((data && data.message) || "Pasaporte de Estilo guardado.");
+          } catch (err) {
+            showFb("Guardado localmente (sin conexión).");
+          }
+        } else {
+          showFb("Pasaporte de Estilo guardado localmente.");
+        }
+        loadAllPassports();
       };
     }
   }
