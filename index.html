@@ -13,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=7" />
-  <script src="app.js?v=7" defer></script>
+  <link rel="stylesheet" href="style.css?v=8" />
+  <script src="app.js?v=8" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -719,6 +719,12 @@
               <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Atendiendo corrido" style="padding:4px 8px; font-size:0.74rem;">Atendiendo corrido</button>
               <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Últimos cupos hoy" style="padding:4px 8px; font-size:0.74rem;">Últimos cupos hoy</button>
             </div>
+            <label class="admin-lbl">Estado de la barbería (Abierto / Cerrado)</label>
+            <select id="admin-live-status-override" class="form-input" style="font-size:0.8rem; margin-bottom:8px;">
+              <option value="auto">Automático (según horario)</option>
+              <option value="open">Forzar Abierto</option>
+              <option value="closed">Forzar Cerrado</option>
+            </select>
             <label class="admin-lbl">Vencimiento opcional</label>
             <input id="admin-banner-expires" type="datetime-local" class="form-input" style="font-size:0.8rem;" />
           </div>

@@ -487,7 +487,9 @@
 
     const now = new Date();
     const nowMinutes = now.getHours() * 60 + now.getMinutes();
-    const isClosed = nowMinutes > 20 * 60 + 30 || nowMinutes < 6 * 60;
+    const override = state.adminLiveStatusOverride || "auto";
+    const autoClosed = nowMinutes > 20 * 60 + 30 || nowMinutes < 6 * 60;
+    const isClosed = override === "closed" ? true : override === "open" ? false : autoClosed;
     const isAfternoon = nowMinutes >= 15 * 60 + 30 && nowMinutes <= 20 * 60 + 30;
     const isMorningOpen = nowMinutes >= 6 * 60 && nowMinutes <= 12 * 60;
 
@@ -4172,6 +4174,9 @@
     if (Array.isArray(adminCfg.extraSlots)) {
       state.adminExtraSlots = adminCfg.extraSlots.slice();
     }
+    if (typeof adminCfg.liveStatusOverride === "string") {
+      state.adminLiveStatusOverride = adminCfg.liveStatusOverride;
+    }
     if (adminCfg.scheduleBlocks && typeof adminCfg.scheduleBlocks === "object") {
       state.adminScheduleBlocks = Object.assign({}, adminCfg.scheduleBlocks);
     }
@@ -4396,6 +4401,8 @@
     const bannerInp = document.getElementById("admin-banner-text");
     const bannerEnabledChk = document.getElementById("admin-banner-enabled");
     const bannerExpiresInp = document.getElementById("admin-banner-expires");
+    const liveOverrideSel = document.getElementById("admin-live-status-override");
+    if (liveOverrideSel) liveOverrideSel.value = state.adminLiveStatusOverride || "auto";
     const curBanner = state.adminBannerConfig || {};
     if (bannerInp) bannerInp.value = curBanner.text ?? state.config?.business?.scheduleNotice ?? "";
     if (bannerEnabledChk) bannerEnabledChk.checked = curBanner.enabled !== false && Boolean(bannerInp?.value);
@@ -4539,6 +4546,7 @@
             true
           );
           await saveAdminSection("extraSlots", workingExtraSlots, feedbackEl, true);
+          await saveAdminSection("liveStatusOverride", liveOverrideSel?.value || "auto", feedbackEl, true);
           await saveAdminSection("schedule", schedulePayload, feedbackEl, true);
           await saveAdminSection("scheduleBlocks", blocksPayload, feedbackEl, true);
           applyThemeAndBusiness();
