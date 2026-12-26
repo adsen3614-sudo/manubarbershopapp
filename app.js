@@ -3744,8 +3744,97 @@
         actions.appendChild(reschedBtn);
         actions.appendChild(noShowBtn);
 
+        const templatesRow = document.createElement("div");
+        templatesRow.style.cssText = "display:flex; gap:5px; flex-wrap:wrap; margin-top:2px;";
+
+        const makeWaTplBtn = (label, msgText) => {
+          const bTpl = document.createElement("button");
+          bTpl.type = "button";
+          bTpl.className = "btn btn-secondary";
+          bTpl.style.cssText = "padding:4px 7px; font-size:0.7rem;";
+          bTpl.textContent = label;
+          if (!waPhone) bTpl.disabled = true;
+          bTpl.onclick = () => {
+            if (waPhone) window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msgText)}`, "_blank", "noopener");
+          };
+          return bTpl;
+        };
+
+        templatesRow.appendChild(
+          makeWaTplBtn("⏰ 1h", `Hola ${displayName}, te recordamos tu cita en ManuBarbershop hoy a las ${b.slot || ""}. ¡Te esperamos!`)
+        );
+        templatesRow.appendChild(
+          makeWaTplBtn("⏳ Retraso", `Hola ${displayName}, vamos con un pequeño retraso de 10-15 min para tu cita de las ${b.slot || ""}. Gracias por tu paciencia.`)
+        );
+        templatesRow.appendChild(
+          makeWaTplBtn("🔄 Reprog", `Hola ${displayName}, ¿podemos reprogramar tu cita de las ${b.slot || ""}? Escríbeme para coordinar nueva hora.`)
+        );
+
+        const copyLinkBtn = document.createElement("button");
+        copyLinkBtn.type = "button";
+        copyLinkBtn.className = "btn btn-secondary";
+        copyLinkBtn.style.cssText = "padding:4px 7px; font-size:0.7rem;";
+        copyLinkBtn.textContent = "🔗 Enlace";
+        copyLinkBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText("https://manubarbershop.vercel.app");
+            copyLinkBtn.textContent = "¡Copiado!";
+            setTimeout(() => { copyLinkBtn.textContent = "🔗 Enlace"; }, 1400);
+          } catch (e) {}
+        };
+        templatesRow.appendChild(copyLinkBtn);
+
+        const reviewKey = `${b.day || ""}|${b.slot || ""}`;
+        const noteKey = String(phone || displayName).replace(/\D/g, "") || displayName;
+        const curReview = (state.adminPaymentReviews || {})[reviewKey] || "";
+        const curNote = (state.adminClientNotes || {})[noteKey] || "";
+
+        const reviewRow = document.createElement("div");
+        reviewRow.style.cssText = "display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-top:4px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08);";
+        const approveBtn = document.createElement("button");
+        approveBtn.type = "button";
+        approveBtn.className = curReview === "aprobado" ? "btn btn-primary" : "btn btn-secondary";
+        approveBtn.style.cssText = "padding:4px 8px; font-size:0.7rem;";
+        approveBtn.textContent = "✅ Aprobar Pago";
+        approveBtn.onclick = async () => {
+          const next = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: "aprobado" });
+          state.adminPaymentReviews = next;
+          await saveAdminSection("paymentReviews", next, null, true);
+          renderFilteredBookings();
+        };
+
+        const doubtBtn = document.createElement("button");
+        doubtBtn.type = "button";
+        doubtBtn.className = curReview === "dudoso" ? "btn btn-primary" : "btn btn-secondary";
+        doubtBtn.style.cssText = "padding:4px 8px; font-size:0.7rem; color:#fde68a;";
+        doubtBtn.textContent = "⚠️ Dudoso";
+        doubtBtn.onclick = async () => {
+          const next = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: "dudoso" });
+          state.adminPaymentReviews = next;
+          await saveAdminSection("paymentReviews", next, null, true);
+          renderFilteredBookings();
+        };
+
+        const noteInp = document.createElement("input");
+        noteInp.type = "text";
+        noteInp.className = "form-input";
+        noteInp.placeholder = "Nota interna cliente...";
+        noteInp.value = curNote;
+        noteInp.style.cssText = "flex:1; min-width:120px; padding:4px 7px; font-size:0.72rem;";
+        noteInp.onchange = async () => {
+          const nextNotes = Object.assign({}, state.adminClientNotes || {}, { [noteKey]: noteInp.value.trim() });
+          state.adminClientNotes = nextNotes;
+          await saveAdminSection("clientNotes", nextNotes, null, true);
+        };
+
+        reviewRow.appendChild(approveBtn);
+        reviewRow.appendChild(doubtBtn);
+        reviewRow.appendChild(noteInp);
+
         card.appendChild(info);
         card.appendChild(actions);
+        card.appendChild(templatesRow);
+        card.appendChild(reviewRow);
         listEl.appendChild(card);
       });
     };
@@ -4193,13 +4282,26 @@
     if (adminCfg.ads) {
       state.adminAdsOverride = adminCfg.ads;
     }
+    if (typeof adminCfg.promosPaused === "boolean") {
+      state.adminPromosPaused = adminCfg.promosPaused;
+    }
+    if (adminCfg.paymentReviews && typeof adminCfg.paymentReviews === "object") {
+      state.adminPaymentReviews = adminCfg.paymentReviews;
+    }
+    if (adminCfg.clientNotes && typeof adminCfg.clientNotes === "object") {
+      state.adminClientNotes = adminCfg.clientNotes;
+    }
     if (adminCfg.gallery) {
       state.adminGalleryOverride = adminCfg.gallery;
       if (Array.isArray(adminCfg.gallery.works) && adminCfg.gallery.works.length > 0) {
-        state.config.completedWorks = adminCfg.gallery.works.filter((w) => w.enabled !== false);
+        state.config.completedWorks = adminCfg.gallery.works
+          .filter((w) => w.enabled !== false)
+          .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
       }
       if (Array.isArray(adminCfg.gallery.styles) && adminCfg.gallery.styles.length > 0) {
-        state.config.cutStyles = adminCfg.gallery.styles.filter((s) => s.enabled !== false);
+        state.config.cutStyles = adminCfg.gallery.styles
+          .filter((s) => s.enabled !== false)
+          .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)));
       }
     }
   }
@@ -4468,6 +4570,17 @@
     }
 
     const diagEl = document.getElementById("barber-sync-diagnostics");
+    const backupBtn = document.getElementById("btn-copy-admin-backup");
+    if (backupBtn) {
+      backupBtn.onclick = async () => {
+        try {
+          const raw = localStorage.getItem(ADMIN_CONFIG_STORAGE_KEY) || "{}";
+          await navigator.clipboard.writeText(JSON.stringify(JSON.parse(raw), null, 2));
+          backupBtn.textContent = "¡Backup copiado!";
+          setTimeout(() => { backupBtn.textContent = "📋 Copiar backup"; }, 1600);
+        } catch (e) {}
+      };
+    }
     if (diagEl) {
       const fmtTime = (dt) => (dt ? dt.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "—");
       diagEl.innerHTML = `
@@ -4479,6 +4592,8 @@
     const blkAfternoon = document.getElementById("admin-block-afternoon");
     const blkExtension = document.getElementById("admin-block-extension");
     const closeTodayChk = document.getElementById("admin-close-today");
+    const promosPausedChk = document.getElementById("admin-promos-paused");
+    if (promosPausedChk) promosPausedChk.checked = Boolean(state.adminPromosPaused);
     const curBlocks = state.adminScheduleBlocks || {};
     const todayStr = getTodayLocalDateStr();
     if (blkMorning) blkMorning.checked = curBlocks.blockMorning !== undefined ? Boolean(curBlocks.blockMorning) : Boolean(SCHEDULE_BLOCK_CONFIG.blockMorning);
@@ -4546,6 +4661,7 @@
             true
           );
           await saveAdminSection("extraSlots", workingExtraSlots, feedbackEl, true);
+          await saveAdminSection("promosPaused", Boolean(promosPausedChk?.checked), feedbackEl, true);
           await saveAdminSection("liveStatusOverride", liveOverrideSel?.value || "auto", feedbackEl, true);
           await saveAdminSection("schedule", schedulePayload, feedbackEl, true);
           await saveAdminSection("scheduleBlocks", blocksPayload, feedbackEl, true);
