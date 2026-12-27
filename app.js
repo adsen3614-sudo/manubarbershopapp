@@ -4123,9 +4123,9 @@
     if (pinClose) pinClose.addEventListener("click", closePinModal);
 
     const bookingsBtn = document.getElementById("btn-barber-bookings");
-    if (bookingsBtn) bookingsBtn.addEventListener("click", openBarberBookingsListModal);
+    if (bookingsBtn) bookingsBtn.addEventListener("click", () => openBarberBookingsListModal());
     const panelBtn = document.getElementById("btn-barber-panel");
-    if (panelBtn) panelBtn.addEventListener("click", openBarberAdminModal);
+    if (panelBtn) panelBtn.addEventListener("click", () => openBarberAdminModal());
 
     if (pinBtn) {
       pinBtn.addEventListener("click", async () => {
@@ -4586,6 +4586,9 @@
       modal.setAttribute("aria-hidden", "true");
     };
     if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
 
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
@@ -4594,17 +4597,20 @@
       feedbackEl.textContent = "";
     }
 
-    // Tabs
+    // Tabs (ignora cualquier Event pasado por error y siempre muestra un tab válido)
     const tabs = modal.querySelectorAll(".barber-admin-tab");
     const panes = modal.querySelectorAll(".admin-tab-pane");
     const activateTab = (target) => {
+      const requested = typeof target === "string" ? target.trim() : "";
+      const safeTarget =
+        requested && document.getElementById(`admin-tab-${requested}`) ? requested : "ads";
       tabs.forEach((b) => {
-        const isAct = b.getAttribute("data-tab") === target;
+        const isAct = b.getAttribute("data-tab") === safeTarget;
         b.classList.toggle("btn-primary", isAct);
         b.classList.toggle("btn-secondary", !isAct);
       });
       panes.forEach((p) => {
-        p.hidden = p.id !== `admin-tab-${target}`;
+        p.hidden = p.id !== `admin-tab-${safeTarget}`;
       });
     };
     tabs.forEach((t) => {
@@ -4612,21 +4618,9 @@
         activateTab(t.getAttribute("data-tab"));
       };
     });
-    if (initialTab) {
-      activateTab(initialTab);
-    }
+    activateTab(typeof initialTab === "string" ? initialTab : "ads");
 
-    // 1. Publicidad
-    let baseAd = state.adminAdsOverride || {};
-    try {
-      const adsRes = await fetch(`./ads.json?t=${Date.now()}`, { cache: "no-store" });
-      if (adsRes.ok) {
-        const adsJson = await adsRes.json();
-        const firstAd = Array.isArray(adsJson.ads) ? adsJson.ads[0] : adsJson;
-        baseAd = Object.assign({}, firstAd || {}, state.adminAdsOverride || {});
-      }
-    } catch (e) {}
-
+    // 1. Publicidad (enlaza botones de inmediato sin bloquear con fetch)
     const adEnabled = document.getElementById("admin-ad-enabled");
     const adBusiness = document.getElementById("admin-ad-business");
     const adCta = document.getElementById("admin-ad-cta");
@@ -4637,15 +4631,28 @@
     const adInterval = document.getElementById("admin-ad-interval");
     const adDuration = document.getElementById("admin-ad-duration");
 
-    if (adEnabled) adEnabled.checked = baseAd.enabled !== false;
-    if (adBusiness) adBusiness.value = baseAd.business || "";
-    if (adCta) adCta.value = baseAd.ctaText || "";
-    if (adUrl) adUrl.value = baseAd.url || "";
-    if (adMediaType) adMediaType.value = baseAd.mediaType || "image";
-    if (adPlacement) adPlacement.value = baseAd.placement || "home";
-    if (adMediaSrc) adMediaSrc.value = baseAd.mediaSrc || baseAd.image || baseAd.video || "";
-    if (adInterval) adInterval.value = baseAd.intervalValue || 1;
-    if (adDuration) adDuration.value = baseAd.durationSeconds || 8;
+    const fillAdInputs = (adObj) => {
+      const src = adObj || {};
+      if (adEnabled) adEnabled.checked = src.enabled !== false;
+      if (adBusiness) adBusiness.value = src.business || "";
+      if (adCta) adCta.value = src.ctaText || "";
+      if (adUrl) adUrl.value = src.url || "";
+      if (adMediaType) adMediaType.value = src.mediaType || "image";
+      if (adPlacement) adPlacement.value = src.placement || "home";
+      if (adMediaSrc) adMediaSrc.value = src.mediaSrc || src.image || src.video || "";
+      if (adInterval) adInterval.value = src.intervalValue || 1;
+      if (adDuration) adDuration.value = src.durationSeconds || 8;
+    };
+
+    fillAdInputs(state.adminAdsOverride || {});
+    fetch(`./ads.json?t=${Date.now()}`, { cache: "no-store" })
+      .then((adsRes) => (adsRes.ok ? adsRes.json() : null))
+      .then((adsJson) => {
+        if (!adsJson) return;
+        const firstAd = Array.isArray(adsJson.ads) ? adsJson.ads[0] : adsJson;
+        fillAdInputs(Object.assign({}, firstAd || {}, state.adminAdsOverride || {}));
+      })
+      .catch(() => {});
 
     const saveAdsBtn = document.getElementById("btn-save-admin-ads");
     const getAdPayloadFromInputs = () => ({
@@ -5115,7 +5122,11 @@
     }
 
     // 4. Tabs nuevos en Panel Barbero: Noticias, Avisos, Cazaturnos y Pasaporte de Estilo
-    await initBarberAdminNewTabs(feedbackEl, passportPrefill);
+    try {
+      await initBarberAdminNewTabs(feedbackEl, passportPrefill);
+    } catch (err) {
+      console.warn("Error inicializando tabs nuevos del panel barbero:", err);
+    }
   }
 
   // =========================================================================
