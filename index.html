@@ -13,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=11" />
-  <script src="app.js?v=11" defer></script>
+  <link rel="stylesheet" href="style.css?v=12" />
+  <script src="app.js?v=12" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -683,7 +683,7 @@
         <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="today" style="padding:5px 10px; font-size:0.76rem;">Hoy</button>
         <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="pending" style="padding:5px 10px; font-size:0.76rem;">Pendientes de confirmar</button>
       </div>
-      <div id="barber-bookings-list" style="overflow-y: auto; text-align: left; margin-top: 12px; display: flex; flex-direction: column; gap: 10px; max-height: 60vh;"></div>
+      <div id="barber-bookings-list" style="overflow-y: auto; text-align: left; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; width: 100%;"></div>
     </div>
   </div>
 
@@ -694,7 +694,7 @@
       <div class="loyalty-modal-badge">Modo Barbero</div>
       <h3 id="barber-admin-title" class="loyalty-modal-title">Panel de Gestión</h3>
 
-      <div style="display: flex; gap: 6px; margin: 10px 0 12px; flex-wrap: wrap; justify-content: center;">
+      <div id="barber-admin-tabs" style="display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; justify-content: center;">
         <button type="button" class="btn btn-primary barber-admin-tab" data-tab="ads" style="padding: 6px 12px; font-size: 0.8rem;">Publicidad</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="pricing" style="padding: 6px 12px; font-size: 0.8rem;">Precios y Horarios</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="gallery" style="padding: 6px 12px; font-size: 0.8rem;">Galería</button>
@@ -704,7 +704,7 @@
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="passport" style="padding: 6px 12px; font-size: 0.8rem;">Pasaporte</button>
       </div>
 
-      <div id="barber-admin-body" style="overflow-y: auto; text-align: left; max-height: 58vh; width: 100%; box-sizing: border-box; font-size: 0.86rem;">
+      <div id="barber-admin-body" style="overflow-y: auto; text-align: left; width: 100%; box-sizing: border-box; font-size: 0.86rem;">
         <!-- Tab Publicidad -->
         <div id="admin-tab-ads" class="admin-tab-pane">
           <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">

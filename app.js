@@ -1083,7 +1083,7 @@
         startMin !== null &&
         startMin <= nowCaracas.minutes;
       const hasOccupiedBlock = requiredSlots.some(
-        (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s)
+        (s) => occupiedSet.has(s) || isSlotBlockedBySchedule(s, dayObj.day)
       );
       const isOccupied = exceedsClose || isPastToday || hasOccupiedBlock;
       if (!isOccupied) availableSlotsCount += 1;
@@ -2953,7 +2953,7 @@
     const btnAddCalendar = document.getElementById("btn-add-calendar");
     if (btnAddCalendar) {
       btnAddCalendar.addEventListener("click", () => {
-        const dateKey = state.selectedDay?.dateKey || "";
+        const dateKey = state.selectedDay?.day || state.selectedDay?.dateKey || "";
         const slotStr = state.selectedSlot || "09:00";
         const [y, m, d] = dateKey.split("-").map(Number);
         const match = slotStr.match(/(\d{1,2}):(\d{2})/);
@@ -3006,20 +3006,6 @@
         const slot = state.selectedSlot || "";
         const msg = `Hola ManuBarbershop, soy ${name}. Necesito reprogramar o avisar un retraso para mi cita del ${day} a las ${slot}.`;
         openWhatsApp(getWhatsappNumber(), msg);
-
-        const normalizedPhone = normalizeVePhone(phone);
-        setVipSpinPending(normalizedPhone, false);
-        setVipPrizePending(normalizedPhone, null);
-        if (state.loyalty) {
-          state.loyalty.cutsCount = 0;
-          state.loyalty.isFreeCut = false;
-          state.loyalty.wonFreeCut = false;
-          state.loyalty.wheelSpun = false;
-        }
-        if (els.btnWheelWhatsapp) els.btnWheelWhatsapp.hidden = true;
-        if (els.loyaltyWheelResult) els.loyaltyWheelResult.hidden = true;
-        renderLoyaltyCard(false);
-        updateSummary();
       });
     }
 
@@ -3253,7 +3239,7 @@
     if (els.btnShareCutPhoto) {
       els.btnShareCutPhoto.addEventListener("click", () => {
         if (selectedCutStyle?.image) {
-          shareCutPhoto(selectedCutStyle.image, buildWhatsappMessage());
+          shareCutPhoto(selectedCutStyle.image, buildBookingMessage());
         }
       });
     }
@@ -3725,6 +3711,7 @@
   }
 
   let barberInactivityTimer = null;
+  let barberHiddenAt = 0;
   const BARBER_INACTIVITY_MS = 5 * 60 * 1000;
 
   function lockBarberMode() {
@@ -3773,23 +3760,25 @@
       modal.setAttribute("aria-hidden", "true");
     };
     if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
 
     modal.hidden = false;
     modal.setAttribute("aria-hidden", "false");
     listEl.innerHTML = '<div style="opacity:0.75; font-size:0.9rem;">Cargando citas agendadas...</div>';
 
-    const endpoint = state.config?.bookings?.endpointUrl?.trim();
-    if (!endpoint) {
-      listEl.innerHTML = '<div style="color:#fecaca;">No hay endpoint configurado.</div>';
-      return;
-    }
-
     let activeFilter = "all";
     let allBookings = [];
 
+    const getReviewKey = (b) => `${b.day || ""}|${b.slot || ""}`;
+
     const isBookingVerified = (b) => {
       const val = String(b.Capture_Verificado ?? b.captureVerified ?? "").trim().toLowerCase();
-      return val === "si" || val === "sí" || val === "true" || val === "1" || val === "verificado";
+      if (val === "si" || val === "sí" || val === "true" || val === "1" || val === "verificado") {
+        return true;
+      }
+      return (state.adminPaymentReviews || {})[getReviewKey(b)] === "aprobado";
     };
 
     const renderFilteredBookings = () => {
@@ -3819,9 +3808,13 @@
         const displayName = b.clientName || b.name || b.nombre || b.cliente || "Cliente";
         const phone = b.clientPhone || b.phone || b.telefono || "";
         const serviceLabel = b.serviceId || "Servicio";
+        const reviewKey = getReviewKey(b);
+        const curReview = (state.adminPaymentReviews || {})[reviewKey] || "";
         const verified = isBookingVerified(b);
         const statusBadge = verified
           ? '<span style="color:#86efac; font-size:0.75rem; font-weight:700;">✅ Capture Verificado</span>'
+          : curReview === "dudoso"
+          ? '<span style="color:#fca5a5; font-size:0.75rem; font-weight:700;">⚠️ Pago dudoso</span>'
           : '<span style="color:#fde68a; font-size:0.75rem; font-weight:700;">⏳ Pendiente confirmar</span>';
 
         const retouchInfo = computeRetouchInfo(b.serviceId, b.day);
@@ -3847,12 +3840,12 @@
         copyBtn.style.cssText = "padding:6px 9px; font-size:0.74rem;";
         copyBtn.textContent = "📋 Copiar";
         copyBtn.onclick = async () => {
-          const summary = `📅 ${b.day || ""} ⏰ ${b.slot || ""} | ✂️ ${serviceLabel} | 👤 ${displayName} | Pago: ${verified ? "Capture Verificado ✅" : "Pendiente ⏳"}`;
-          try {
-            await navigator.clipboard.writeText(summary);
+          const summary = `📅 ${b.day || ""} ⏰ ${b.slot || ""} | ✂️ ${serviceLabel} | 👤 ${displayName} | Pago: ${verified ? "Capture Verificado ✅" : curReview === "dudoso" ? "Dudoso ⚠️" : "Pendiente ⏳"}`;
+          const ok = await copyTextWithFallback(summary);
+          if (ok) {
             copyBtn.textContent = "¡Copiado!";
             setTimeout(() => { copyBtn.textContent = "📋 Copiar"; }, 1500);
-          } catch (e) {}
+          }
         };
 
         const waBtn = document.createElement("button");
@@ -3969,17 +3962,15 @@
         copyLinkBtn.style.cssText = "padding:4px 7px; font-size:0.7rem;";
         copyLinkBtn.textContent = "🔗 Enlace";
         copyLinkBtn.onclick = async () => {
-          try {
-            await navigator.clipboard.writeText("https://manubarbershop.vercel.app");
+          const ok = await copyTextWithFallback("https://manubarbershopapp.vercel.app");
+          if (ok) {
             copyLinkBtn.textContent = "¡Copiado!";
             setTimeout(() => { copyLinkBtn.textContent = "🔗 Enlace"; }, 1400);
-          } catch (e) {}
+          }
         };
         templatesRow.appendChild(copyLinkBtn);
 
-        const reviewKey = `${b.day || ""}|${b.slot || ""}`;
         const noteKey = String(phone || displayName).replace(/\D/g, "") || displayName;
-        const curReview = (state.adminPaymentReviews || {})[reviewKey] || "";
         const curNote = (state.adminClientNotes || {})[noteKey] || "";
 
         const reviewRow = document.createElement("div");
@@ -3990,9 +3981,13 @@
         approveBtn.style.cssText = "padding:4px 8px; font-size:0.7rem;";
         approveBtn.textContent = "✅ Aprobar Pago";
         approveBtn.onclick = async () => {
+          approveBtn.disabled = true;
           const next = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: "aprobado" });
           state.adminPaymentReviews = next;
-          await saveAdminSection("paymentReviews", next, null, true);
+          const saveRes = await saveAdminSection("paymentReviews", next, null, true);
+          if (saveRes && saveRes.ok === false && saveRes.message) {
+            alert(saveRes.message);
+          }
           renderFilteredBookings();
         };
 
@@ -4002,9 +3997,13 @@
         doubtBtn.style.cssText = "padding:4px 8px; font-size:0.7rem; color:#fde68a;";
         doubtBtn.textContent = "⚠️ Dudoso";
         doubtBtn.onclick = async () => {
+          doubtBtn.disabled = true;
           const next = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: "dudoso" });
           state.adminPaymentReviews = next;
-          await saveAdminSection("paymentReviews", next, null, true);
+          const saveRes = await saveAdminSection("paymentReviews", next, null, true);
+          if (saveRes && saveRes.ok === false && saveRes.message) {
+            alert(saveRes.message);
+          }
           renderFilteredBookings();
         };
 
@@ -4017,7 +4016,10 @@
         noteInp.onchange = async () => {
           const nextNotes = Object.assign({}, state.adminClientNotes || {}, { [noteKey]: noteInp.value.trim() });
           state.adminClientNotes = nextNotes;
-          await saveAdminSection("clientNotes", nextNotes, null, true);
+          const saveRes = await saveAdminSection("clientNotes", nextNotes, null, true);
+          if (saveRes && saveRes.ok === false && saveRes.message) {
+            alert(saveRes.message);
+          }
         };
 
         reviewRow.appendChild(approveBtn);
@@ -4043,6 +4045,12 @@
         renderFilteredBookings();
       };
     });
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) {
+      listEl.innerHTML = '<div style="color:#fecaca;">No hay endpoint configurado.</div>';
+      return;
+    }
 
     try {
       const sep = endpoint.includes("?") ? "&" : "?";
@@ -4121,6 +4129,17 @@
 
     if (pinBackdrop) pinBackdrop.addEventListener("click", closePinModal);
     if (pinClose) pinClose.addEventListener("click", closePinModal);
+    pinModal.addEventListener("click", (e) => {
+      if (e.target === pinModal) closePinModal();
+    });
+    if (pinInput) {
+      pinInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && pinBtn && !pinBtn.disabled) {
+          e.preventDefault();
+          pinBtn.click();
+        }
+      });
+    }
 
     const bookingsBtn = document.getElementById("btn-barber-bookings");
     if (bookingsBtn) bookingsBtn.addEventListener("click", () => openBarberBookingsListModal());
@@ -4183,8 +4202,15 @@
     }
 
     document.addEventListener("visibilitychange", () => {
-      if (document.hidden && barberMode.active) {
+      if (!barberMode.active) return;
+      if (document.hidden) {
+        barberHiddenAt = Date.now();
+      } else if (barberHiddenAt && Date.now() - barberHiddenAt >= BARBER_INACTIVITY_MS) {
+        barberHiddenAt = 0;
         lockBarberMode();
+      } else {
+        barberHiddenAt = 0;
+        resetBarberInactivityTimer();
       }
     });
     ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
@@ -4223,6 +4249,9 @@
 
     if (backdrop) backdrop.onclick = closeModal;
     if (closeBtn) closeBtn.onclick = closeModal;
+    modal.onclick = (e) => {
+      if (e.target === modal) closeModal();
+    };
 
     const clientName = booking.clientName || booking.name || booking.nombre || booking.cliente || "Cliente";
     const clientPhone = booking.clientPhone || booking.phone || booking.telefono || booking.whatsapp || "No registrado";
@@ -4248,7 +4277,7 @@
 
     let days = [];
     try {
-      days = getAvailableDays().filter((d) => d.enabled !== false);
+      days = buildUpcomingDates().filter((d) => d.enabled !== false);
     } catch (e) {
       days = [];
     }
@@ -4273,7 +4302,13 @@
       const barberId = booking.barberId || state.selectedBarber?.id || "manu";
       const { occupiedSet } = await fetchBookedSlots(barberId, dayObj.day);
       const interval = getSlotIntervalMinutes();
-      const allSlots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+      const baseSlots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "19:00", interval);
+      const extraForDay = (state.adminExtraSlots || [])
+        .filter((item) => item && item.day === dayObj.day && item.slot)
+        .map((item) => normalizeSlot(item.slot));
+      const slotSet = new Set(baseSlots.map((s) => normalizeSlot(s)));
+      extraForDay.forEach((s) => slotSet.add(s));
+      const allSlots = Array.from(slotSet).sort((a, b) => (timeToMinutes(a) ?? 0) - (timeToMinutes(b) ?? 0));
       const nowCaracas = dayObj.isToday ? getCaracasNowInfo() : null;
 
       slotSelect.innerHTML = "";
@@ -4282,7 +4317,7 @@
         const norm = normalizeSlot(s);
         const startMin = timeToMinutes(norm);
         const isPast = Boolean(nowCaracas) && startMin !== null && startMin <= nowCaracas.minutes;
-        if (!occupiedSet.has(norm) && !isSlotBlockedBySchedule(norm) && !isPast) {
+        if (!occupiedSet.has(norm) && !isSlotBlockedBySchedule(norm, dayObj.day) && !isPast) {
           const opt = document.createElement("option");
           opt.value = norm;
           opt.textContent = s;
@@ -4441,6 +4476,7 @@
       adminCfg.services.forEach((override) => {
         const target = (state.config.services || []).find((s) => s.id === override.id);
         if (target && Number.isFinite(Number(override.priceUsd))) {
+          target.price = Number(override.priceUsd);
           target.priceUsd = Number(override.priceUsd);
         }
       });
@@ -4464,12 +4500,23 @@
       state.adminScheduleBlocks = Object.assign({}, adminCfg.scheduleBlocks);
     }
     if (Array.isArray(adminCfg.schedule) && state.config.schedule) {
+      const daysArr = Array.isArray(state.config.schedule.days) ? state.config.schedule.days : null;
       adminCfg.schedule.forEach((ov) => {
-        const dayCfg = state.config.schedule[ov.key];
-        if (dayCfg) {
-          dayCfg.enabled = Boolean(ov.enabled);
-          if (ov.open) dayCfg.open = ov.open;
-          if (ov.close) dayCfg.close = ov.close;
+        if (!ov || !ov.key) return;
+        if (daysArr) {
+          const dayCfg = daysArr.find((d) => normalizeText(d.day) === normalizeText(ov.key));
+          if (dayCfg) {
+            dayCfg.enabled = Boolean(ov.enabled);
+            if (ov.open) dayCfg.open = ov.open;
+            if (ov.close) dayCfg.close = ov.close;
+            return;
+          }
+        }
+        const legacyDayCfg = state.config.schedule[ov.key];
+        if (legacyDayCfg && typeof legacyDayCfg === "object" && !Array.isArray(legacyDayCfg)) {
+          legacyDayCfg.enabled = Boolean(ov.enabled);
+          if (ov.open) legacyDayCfg.open = ov.open;
+          if (ov.close) legacyDayCfg.close = ov.close;
         }
       });
     }
@@ -4550,7 +4597,14 @@
       applyAdminConfigObject(current);
     } catch (e) {}
 
-    if (!endpoint) return;
+    if (!endpoint) {
+      const msg = "Guardado localmente (sin endpoint configurado).";
+      if (feedbackEl) {
+        feedbackEl.hidden = false;
+        feedbackEl.textContent = msg;
+      }
+      return { ok: true, localOnly: true, message: msg };
+    }
     try {
       const res = await fetch(endpoint, {
         method: "POST",
@@ -4563,15 +4617,20 @@
         }),
       });
       const resJson = await res.json();
+      const ok = Boolean(resJson && resJson.ok);
+      const msg = ok ? "Guardado en Google Sheets." : ((resJson && resJson.message) || "Error al guardar.");
       if (feedbackEl) {
         feedbackEl.hidden = false;
-        feedbackEl.textContent = (resJson && resJson.ok) ? "Guardado en Google Sheets." : ((resJson && resJson.message) || "Error al guardar.");
+        feedbackEl.textContent = msg;
       }
+      return { ok, localOnly: false, message: msg };
     } catch (err) {
+      const msg = "Guardado localmente (sin conexión al servidor).";
       if (feedbackEl) {
         feedbackEl.hidden = false;
-        feedbackEl.textContent = "Guardado localmente (sin conexión al servidor).";
+        feedbackEl.textContent = msg;
       }
+      return { ok: true, localOnly: true, message: msg };
     }
   }
 
@@ -4598,12 +4657,14 @@
     }
 
     // Tabs (ignora cualquier Event pasado por error y siempre muestra un tab válido)
+    let currentActiveTab = "ads";
     const tabs = modal.querySelectorAll(".barber-admin-tab");
     const panes = modal.querySelectorAll(".admin-tab-pane");
     const activateTab = (target) => {
       const requested = typeof target === "string" ? target.trim() : "";
       const safeTarget =
         requested && document.getElementById(`admin-tab-${requested}`) ? requested : "ads";
+      currentActiveTab = safeTarget;
       tabs.forEach((b) => {
         const isAct = b.getAttribute("data-tab") === safeTarget;
         b.classList.toggle("btn-primary", isAct);
@@ -4631,24 +4692,33 @@
     const adInterval = document.getElementById("admin-ad-interval");
     const adDuration = document.getElementById("admin-ad-duration");
 
+    let adInputsDirty = false;
+    [adEnabled, adBusiness, adCta, adUrl, adMediaType, adPlacement, adMediaSrc, adInterval, adDuration].forEach((el) => {
+      if (!el) return;
+      el.oninput = () => { adInputsDirty = true; };
+      el.onchange = () => { adInputsDirty = true; };
+    });
+
     const fillAdInputs = (adObj) => {
       const src = adObj || {};
-      if (adEnabled) adEnabled.checked = src.enabled !== false;
+      if (adEnabled) {
+        adEnabled.checked = src.enabled !== undefined ? Boolean(src.enabled) : src.active !== false;
+      }
       if (adBusiness) adBusiness.value = src.business || "";
       if (adCta) adCta.value = src.ctaText || "";
       if (adUrl) adUrl.value = src.url || "";
-      if (adMediaType) adMediaType.value = src.mediaType || "image";
+      if (adMediaType) adMediaType.value = src.mediaType || src.type || "image";
       if (adPlacement) adPlacement.value = src.placement || "home";
-      if (adMediaSrc) adMediaSrc.value = src.mediaSrc || src.image || src.video || "";
-      if (adInterval) adInterval.value = src.intervalValue || 1;
-      if (adDuration) adDuration.value = src.durationSeconds || 8;
+      if (adMediaSrc) adMediaSrc.value = src.mediaSrc || src.mediaUrl || src.image || src.video || "";
+      if (adInterval) adInterval.value = src.intervalValue ?? 1;
+      if (adDuration) adDuration.value = src.durationSeconds ?? 8;
     };
 
     fillAdInputs(state.adminAdsOverride || {});
     fetch(`./ads.json?t=${Date.now()}`, { cache: "no-store" })
       .then((adsRes) => (adsRes.ok ? adsRes.json() : null))
       .then((adsJson) => {
-        if (!adsJson) return;
+        if (!adsJson || adInputsDirty) return;
         const firstAd = Array.isArray(adsJson.ads) ? adsJson.ads[0] : adsJson;
         fillAdInputs(Object.assign({}, firstAd || {}, state.adminAdsOverride || {}));
       })
@@ -4667,16 +4737,29 @@
       durationSeconds: Number(adDuration?.value || 8),
     });
     if (saveAdsBtn) {
-      saveAdsBtn.onclick = () => {
-        saveAdminSection("ads", getAdPayloadFromInputs(), feedbackEl);
+      saveAdsBtn.onclick = async () => {
+        saveAdsBtn.disabled = true;
+        saveAdsBtn.textContent = "Guardando...";
+        try {
+          await saveAdminSection("ads", getAdPayloadFromInputs(), feedbackEl);
+        } finally {
+          saveAdsBtn.disabled = false;
+          saveAdsBtn.textContent = "Guardar Publicidad";
+        }
       };
     }
 
     const toggleAdBtn = document.getElementById("btn-toggle-ad-active");
     if (toggleAdBtn) {
-      toggleAdBtn.onclick = () => {
-        if (adEnabled) adEnabled.checked = !adEnabled.checked;
-        saveAdminSection("ads", getAdPayloadFromInputs(), feedbackEl);
+      toggleAdBtn.onclick = async () => {
+        toggleAdBtn.disabled = true;
+        try {
+          if (adEnabled) adEnabled.checked = !adEnabled.checked;
+          adInputsDirty = true;
+          await saveAdminSection("ads", getAdPayloadFromInputs(), feedbackEl);
+        } finally {
+          toggleAdBtn.disabled = false;
+        }
       };
     }
 
@@ -4773,11 +4856,21 @@
       addExtraBtn.onclick = () => {
         const d = (extraDateInp?.value || "").trim();
         const t = (extraTimeInp?.value || "").trim();
-        if (!d || !t) return;
+        if (!d || !t) {
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "Selecciona fecha y hora para el cupo extra.";
+          }
+          return;
+        }
         const normT = normalizeSlot(t);
         if (!workingExtraSlots.some((x) => x.day === d && normalizeSlot(x.slot) === normT)) {
           workingExtraSlots.push({ day: d, slot: normT });
           renderExtraSlotsList();
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = `Cupo extra agregado (${d} · ${normT}). Presiona Guardar Precios y Horarios para aplicar.`;
+          }
         }
       };
     }
@@ -4788,9 +4881,14 @@
       backupBtn.onclick = async () => {
         try {
           const raw = localStorage.getItem(ADMIN_CONFIG_STORAGE_KEY) || "{}";
-          await navigator.clipboard.writeText(JSON.stringify(JSON.parse(raw), null, 2));
-          backupBtn.textContent = "¡Backup copiado!";
-          setTimeout(() => { backupBtn.textContent = "📋 Copiar backup"; }, 1600);
+          const ok = await copyTextWithFallback(JSON.stringify(JSON.parse(raw), null, 2));
+          if (ok) {
+            backupBtn.textContent = "¡Backup copiado!";
+            setTimeout(() => { backupBtn.textContent = "📋 Copiar backup"; }, 1600);
+          } else if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "No se pudo copiar el backup.";
+          }
         } catch (e) {}
       };
     }
@@ -4817,13 +4915,18 @@
     const schedList = document.getElementById("admin-schedule-list");
     if (schedList && state.config?.schedule) {
       schedList.innerHTML = "";
-      Object.keys(state.config.schedule).forEach((k) => {
-        const d = state.config.schedule[k];
-        if (!d || typeof d !== "object") return;
+      const schedDays = Array.isArray(state.config.schedule.days)
+        ? state.config.schedule.days
+        : Object.keys(state.config.schedule)
+            .filter((k) => state.config.schedule[k] && typeof state.config.schedule[k] === "object" && !Array.isArray(state.config.schedule[k]))
+            .map((k) => Object.assign({ day: k }, state.config.schedule[k]));
+      schedDays.forEach((d) => {
+        const k = String(d.day || "").trim();
+        if (!k) return;
         const row = document.createElement("div");
         row.style.cssText = "display:flex; align-items:center; gap:6px; font-size:0.8rem;";
         row.innerHTML = `
-          <label style="min-width:78px; display:flex; align-items:center; gap:4px;">
+          <label style="min-width:92px; display:flex; align-items:center; gap:4px;">
             <input type="checkbox" data-sched-enabled="${escapeHtml(k)}" ${d.enabled !== false ? "checked" : ""} /> ${escapeHtml(k)}
           </label>
           <input type="text" class="form-input" data-sched-open="${escapeHtml(k)}" value="${escapeHtml(d.open || "09:00")}" style="width:72px; padding:4px 6px;" />
@@ -4862,29 +4965,41 @@
             blockExtension: Boolean(blkExtension?.checked),
             closedTodayDate: closeTodayChk?.checked ? getTodayLocalDateStr() : "",
           };
-          await saveAdminSection("services", servicesPayload, feedbackEl);
-          await saveAdminSection(
+          const results = [];
+          results.push(await saveAdminSection("services", servicesPayload, null));
+          results.push(await saveAdminSection(
             "banner",
             {
               text: (bannerInp?.value || "").trim(),
               enabled: Boolean(bannerEnabledChk?.checked),
               expiresAt: (bannerExpiresInp?.value || "").trim(),
             },
-            feedbackEl,
+            null,
             true
-          );
-          await saveAdminSection("extraSlots", workingExtraSlots, feedbackEl, true);
-          await saveAdminSection("promosPaused", Boolean(promosPausedChk?.checked), feedbackEl, true);
-          await saveAdminSection("liveStatusOverride", liveOverrideSel?.value || "auto", feedbackEl, true);
-          await saveAdminSection("schedule", schedulePayload, feedbackEl, true);
-          await saveAdminSection("scheduleBlocks", blocksPayload, feedbackEl, true);
+          ));
+          results.push(await saveAdminSection("extraSlots", workingExtraSlots, null, true));
+          results.push(await saveAdminSection("promosPaused", Boolean(promosPausedChk?.checked), null, true));
+          results.push(await saveAdminSection("liveStatusOverride", liveOverrideSel?.value || "auto", null, true));
+          results.push(await saveAdminSection("schedule", schedulePayload, null, true));
+          results.push(await saveAdminSection("scheduleBlocks", blocksPayload, null, true));
           applyThemeAndBusiness();
+          renderServices();
+          renderDays();
+          updateSummary();
           if (state.selectedDay) {
             await renderSlots(state.selectedDay);
           }
+          const failed = results.find((r) => r && r.ok === false);
+          const localOnly = results.some((r) => r && r.localOnly);
           if (feedbackEl) {
             feedbackEl.hidden = false;
-            feedbackEl.textContent = "✅ Cambios guardados correctamente.";
+            if (failed) {
+              feedbackEl.textContent = `⚠️ ${failed.message || "Algunos cambios no se guardaron en Google Sheets."}`;
+            } else if (localOnly) {
+              feedbackEl.textContent = "Guardado localmente (sin conexión al servidor).";
+            } else {
+              feedbackEl.textContent = "✅ Cambios guardados correctamente.";
+            }
           }
         } finally {
           savePricingBtn.disabled = false;
@@ -4893,10 +5008,20 @@
       };
     }
 
-    // 3. Galería
+    // 3. Galería (prioriza adminGalleryOverride para no perder ítems pausados)
+    const rawWorks = Array.isArray(state.adminGalleryOverride?.works) && state.adminGalleryOverride.works.length > 0
+      ? state.adminGalleryOverride.works
+      : Array.isArray(state.config?.completedWorks)
+      ? state.config.completedWorks
+      : [];
+    const rawStyles = Array.isArray(state.adminGalleryOverride?.styles) && state.adminGalleryOverride.styles.length > 0
+      ? state.adminGalleryOverride.styles
+      : Array.isArray(state.config?.cutStyles)
+      ? state.config.cutStyles
+      : [];
     const galleryState = {
-      works: Array.isArray(state.config?.completedWorks) ? state.config.completedWorks.map((w) => Object.assign({}, w)) : [],
-      styles: Array.isArray(state.config?.cutStyles) ? state.config.cutStyles.map((s) => Object.assign({}, s)) : [],
+      works: rawWorks.map((w) => Object.assign({}, w)),
+      styles: rawStyles.map((s) => Object.assign({}, s)),
     };
     const galleryList = document.getElementById("admin-gallery-list");
     const renderAdminGalleryList = () => {
@@ -5052,7 +5177,13 @@
         const target = targetSelect?.value === "styles" ? "styles" : "works";
         const title = (document.getElementById("admin-gallery-title")?.value || "").trim();
         const path = buildGalleryAssetPath(folderSelect?.value, filenameInput?.value);
-        if (!path) return;
+        if (!path) {
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "Escribe el nombre del archivo o URL de imagen.";
+          }
+          return;
+        }
         galleryState[target].push({
           title: title || (target === "works" ? "Trabajo realizado" : "Nuevo estilo"),
           image: path,
@@ -5061,15 +5192,26 @@
         });
         if (filenameInput) filenameInput.value = "";
         renderAdminGalleryList();
+        if (feedbackEl) {
+          feedbackEl.hidden = false;
+          feedbackEl.textContent = "Ítem agregado. Presiona Guardar Galería para confirmar.";
+        }
       };
     }
 
     const saveGalleryBtn = document.getElementById("btn-save-admin-gallery");
     if (saveGalleryBtn) {
       saveGalleryBtn.onclick = async () => {
-        await saveAdminSection("gallery", galleryState, feedbackEl);
-        if (typeof renderGallery === "function" && els.worksModal && !els.worksModal.hidden) {
-          renderGallery(currentGallerySection);
+        saveGalleryBtn.disabled = true;
+        saveGalleryBtn.textContent = "Guardando...";
+        try {
+          await saveAdminSection("gallery", galleryState, feedbackEl);
+          if (typeof renderGallery === "function" && els.worksModal && !els.worksModal.hidden) {
+            renderGallery(currentGallerySection);
+          }
+        } finally {
+          saveGalleryBtn.disabled = false;
+          saveGalleryBtn.textContent = "Guardar Galería";
         }
       };
     }
@@ -5111,7 +5253,7 @@
             feedbackEl.hidden = false;
             feedbackEl.textContent = "Último cambio deshecho y restaurado.";
           }
-          openBarberAdminModal();
+          openBarberAdminModal(currentActiveTab);
         } catch (err) {
           if (feedbackEl) {
             feedbackEl.hidden = false;
@@ -5723,13 +5865,20 @@
           updateNewsDot();
           renderAdminNewsList();
           if (endpoint) {
-            await fetch(endpoint, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({ action: "save_news", pin: barberMode.pin, item: updated }),
-            }).catch(() => {});
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "save_news", pin: barberMode.pin, item: updated }),
+              });
+              const data = await res.json();
+              showFb((data && data.message) || (data && data.ok ? "Estado de noticia actualizado." : "No se pudo actualizar en Google Sheets."));
+            } catch (err) {
+              showFb("Estado actualizado localmente (sin conexión).");
+            }
+          } else {
+            showFb("Estado de noticia actualizado.");
           }
-          showFb("Estado de noticia actualizado.");
         };
 
         const delBtn = document.createElement("button");
@@ -5744,13 +5893,20 @@
           updateNewsDot();
           renderAdminNewsList();
           if (endpoint) {
-            await fetch(endpoint, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({ action: "delete_news", pin: barberMode.pin, id: item.id }),
-            }).catch(() => {});
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "delete_news", pin: barberMode.pin, id: item.id }),
+              });
+              const data = await res.json();
+              showFb((data && data.message) || (data && data.ok ? "Noticia eliminada." : "No se pudo eliminar en Google Sheets."));
+            } catch (err) {
+              showFb("Noticia eliminada localmente (sin conexión).");
+            }
+          } else {
+            showFb("Noticia eliminada.");
           }
-          showFb("Noticia eliminada.");
         };
 
         acts.appendChild(editBtn);
@@ -5920,27 +6076,25 @@
 
     if (savePopupsBtn) {
       savePopupsBtn.onclick = async () => {
-        const payload = {
-          enabled: Boolean(popupsEnabledChk?.checked),
-          notices: workingPopups.map((n) => Object.assign({}, n)),
-        };
-        state.adminPopupNoticesOverride = payload;
-        await saveAdminSection("popupNotices", payload, feedbackEl);
+        savePopupsBtn.disabled = true;
+        try {
+          const payload = {
+            enabled: Boolean(popupsEnabledChk?.checked),
+            notices: workingPopups.map((n) => Object.assign({}, n)),
+          };
+          state.adminPopupNoticesOverride = payload;
+          await saveAdminSection("popupNotices", payload, feedbackEl);
+        } finally {
+          savePopupsBtn.disabled = false;
+        }
       };
     }
 
-    // Overlays de promos.json
+    // Overlays de promos.json (no bloquea los tabs Cazaturnos ni Pasaporte)
     let workingPromos = [];
+    let promosDirty = false;
     if (Array.isArray(state.adminPromosOverride)) {
       workingPromos = state.adminPromosOverride.map((p) => Object.assign({}, p));
-    } else {
-      try {
-        const prRes = await fetch(`./promos.json?t=${Date.now()}`, { cache: "no-store" });
-        if (prRes.ok) {
-          const prJson = await prRes.json();
-          workingPromos = Array.isArray(prJson?.ads) ? prJson.ads.map((p) => Object.assign({}, p)) : [];
-        }
-      } catch (e) {}
     }
 
     const renderPromosOverlaysEditor = () => {
@@ -5963,7 +6117,7 @@
           inp.style.cssText = "font-size:0.76rem; padding:4px 7px;";
           inp.placeholder = ph;
           inp.value = val;
-          inp.oninput = () => onChange(inp.value);
+          inp.oninput = () => { promosDirty = true; onChange(inp.value); };
           return inp;
         };
         card.appendChild(makeInp("Título / negocio", p.business || "", (v) => { workingPromos[idx].business = v; }));
@@ -5983,6 +6137,7 @@
         togBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
         togBtn.textContent = p.active === false ? "Activar" : "Desactivar / Ocultar";
         togBtn.onclick = () => {
+          promosDirty = true;
           workingPromos[idx].active = p.active === false;
           renderPromosOverlaysEditor();
         };
@@ -5992,6 +6147,7 @@
         delBtn.style.cssText = "padding:3px 8px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
         delBtn.textContent = "Eliminar";
         delBtn.onclick = () => {
+          promosDirty = true;
           workingPromos.splice(idx, 1);
           renderPromosOverlaysEditor();
         };
@@ -6003,10 +6159,26 @@
     };
     renderPromosOverlaysEditor();
 
+    if (!Array.isArray(state.adminPromosOverride)) {
+      fetch(`./promos.json?t=${Date.now()}`, { cache: "no-store" })
+        .then((prRes) => (prRes.ok ? prRes.json() : null))
+        .then((prJson) => {
+          if (!prJson || promosDirty) return;
+          workingPromos = Array.isArray(prJson?.ads) ? prJson.ads.map((p) => Object.assign({}, p)) : [];
+          renderPromosOverlaysEditor();
+        })
+        .catch(() => {});
+    }
+
     if (savePromoOverlaysBtn) {
       savePromoOverlaysBtn.onclick = async () => {
-        state.adminPromosOverride = workingPromos.map((p) => Object.assign({}, p));
-        await saveAdminSection("promosOverride", state.adminPromosOverride, feedbackEl);
+        savePromoOverlaysBtn.disabled = true;
+        try {
+          state.adminPromosOverride = workingPromos.map((p) => Object.assign({}, p));
+          await saveAdminSection("promosOverride", state.adminPromosOverride, feedbackEl);
+        } finally {
+          savePromoOverlaysBtn.disabled = false;
+        }
       };
     }
 
@@ -6051,16 +6223,31 @@
         delBtn.style.cssText = "padding:4px 8px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
         delBtn.textContent = "Quitar";
         delBtn.onclick = async () => {
+          delBtn.disabled = true;
+          let removedRemote = true;
           if (endpoint) {
-            await fetch(endpoint, {
-              method: "POST",
-              headers: { "Content-Type": "text/plain;charset=utf-8" },
-              body: JSON.stringify({ action: "update_waitlist_status", pin: barberMode.pin, id: entry.id, status: "deleted" }),
-            }).catch(() => {});
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "update_waitlist_status", pin: barberMode.pin, id: entry.id, status: "deleted" }),
+              });
+              const data = await res.json();
+              if (data && data.ok === false) {
+                removedRemote = false;
+                showFb(data.message || "No se pudo quitar de Google Sheets.");
+              }
+            } catch (err) {
+              showFb("Quitado localmente (sin conexión).");
+            }
           }
-          const local = loadLocalJson(WAITLIST_STORAGE_KEY, []).filter((x) => x.id !== entry.id);
-          saveLocalJson(WAITLIST_STORAGE_KEY, local);
-          loadAndRenderWaitlist();
+          if (removedRemote) {
+            const local = loadLocalJson(WAITLIST_STORAGE_KEY, []).filter((x) => x.id !== entry.id);
+            saveLocalJson(WAITLIST_STORAGE_KEY, local);
+            loadAndRenderWaitlist();
+          } else {
+            delBtn.disabled = false;
+          }
         };
         acts.appendChild(waBtn);
         acts.appendChild(delBtn);

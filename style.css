@@ -2849,3 +2849,114 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   font-weight: 700;
   margin-top: 2px;
 }
+
+/* ==========================================================================
+   Modo Barbero: botones compactos, botón cerrar y scroll real del panel
+   ========================================================================== */
+.loyalty-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.92);
+  color: #f8fafc;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.loyalty-modal-close:hover {
+  background: rgba(234, 88, 12, 0.28);
+  border-color: rgba(251, 146, 60, 0.75);
+}
+
+.loyalty-modal-close:active {
+  transform: scale(0.94);
+}
+
+#barber-pin-modal .loyalty-modal-card,
+#barber-reschedule-modal .loyalty-modal-card,
+#barber-bookings-list-modal .loyalty-modal-card,
+#barber-admin-modal .loyalty-modal-card,
+#news-modal .loyalty-modal-card,
+#waitlist-notify-modal .loyalty-modal-card {
+  padding-top: 22px;
+}
+
+/* Evita que las reglas globales de .btn (width: 100%; min-height: 52px) aplasten el panel */
+#barber-admin-modal .loyalty-modal-card > *,
+#barber-bookings-list-modal .loyalty-modal-card > *,
+#waitlist-notify-modal .loyalty-modal-card > * {
+  flex-shrink: 0;
+}
+
+#barber-admin-modal #barber-admin-body,
+#barber-bookings-list-modal #barber-bookings-list,
+#waitlist-notify-modal #waitlist-notify-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+}
+
+#barber-admin-modal .barber-admin-tab,
+#barber-bookings-list-modal .barber-booking-filter,
+#barber-admin-modal .admin-banner-preset {
+  width: auto !important;
+  min-height: 32px !important;
+  padding: 6px 10px !important;
+  font-size: 0.76rem !important;
+  border-radius: 10px !important;
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+#barber-admin-modal #barber-admin-body .btn:not(.loyalty-modal-btn),
+#barber-admin-modal #btn-undo-admin-change,
+#barber-admin-modal #btn-copy-admin-backup,
+#barber-bookings-list-modal #barber-bookings-list .btn,
+#waitlist-notify-modal #waitlist-notify-list .btn {
+  width: auto;
+  min-height: 32px;
+  font-size: 0.74rem;
+  border-radius: 9px;
+}
+
+#barber-admin-modal .admin-tab-pane {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+/* Quitar adornos flotantes sobre el botón de cerrar en modales administrativos */
+body[class*="theme-"] #barber-pin-modal .loyalty-modal-card::after,
+body[class*="theme-"] #barber-reschedule-modal .loyalty-modal-card::after,
+body[class*="theme-"] #barber-bookings-list-modal .loyalty-modal-card::after,
+body[class*="theme-"] #barber-admin-modal .loyalty-modal-card::after,
+body[class*="theme-"] #news-modal .loyalty-modal-card::after,
+body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::after {
+  content: none;
+}
+
+#barber-admin-modal #barber-admin-tabs,
+#barber-bookings-list-modal #barber-bookings-filters {
+  width: 100%;
+  gap: 6px;
+}
+
+#barber-admin-modal .loyalty-modal-card {
+  gap: 8px !important;
+}
+
+#barber-admin-modal #barber-admin-body {
+  padding-right: 2px;
+}

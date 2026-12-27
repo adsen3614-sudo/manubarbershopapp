@@ -378,6 +378,10 @@ function readBookings_(sheet) {
       });
       const nameIdx = nameKey !== undefined ? map[nameKey] : undefined;
       const phoneIdx = phoneKey !== undefined ? map[phoneKey] : undefined;
+      const verifiedKey = headerKeys.find(function (k) {
+        return k === "capture_verificado" || k === "captureverificado" || k === "verificado";
+      });
+      const verifiedIdx = verifiedKey !== undefined ? map[verifiedKey] : undefined;
       return {
         barberId: map.barberid !== undefined ? String(row[map.barberid]).trim() : "",
         serviceId: map.serviceid !== undefined ? String(row[map.serviceid]).trim() : "",
@@ -386,6 +390,7 @@ function readBookings_(sheet) {
         clientName: nameIdx !== undefined ? String(row[nameIdx]).trim() : "",
         clientPhone: phoneIdx !== undefined ? String(row[phoneIdx]).trim() : "",
         createdAt: map.createdat !== undefined ? String(row[map.createdat]).trim() : "",
+        Capture_Verificado: verifiedIdx !== undefined ? String(row[verifiedIdx]).trim() : "",
       };
     })
     .filter(function (b) {
