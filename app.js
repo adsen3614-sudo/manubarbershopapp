@@ -1952,6 +1952,9 @@
           base64: compressed.base64,
           clientName: els.clientName?.value.trim() || "",
           clientPhone: els.clientPhone?.value.trim() || "",
+          paymentRef: (els.pagoMovilRef?.value || paymentState.reference || "").trim(),
+          day: state.selectedDay?.day || "",
+          slot: state.selectedSlot || "",
         }),
       });
       if (!res.ok) return "";
@@ -3720,6 +3723,8 @@
     if (!barberMode.active) return;
     barberMode.active = false;
     barberMode.pin = "";
+    stopBarberAlertsPolling();
+    hideBarberAlertToast();
     clearTimeout(barberInactivityTimer);
     barberInactivityTimer = null;
     updateBarberModeUI();
@@ -3744,10 +3749,13 @@
   function updateBarberModeUI() {
     const bookingsBtn = document.getElementById("btn-barber-bookings");
     const panelBtn = document.getElementById("btn-barber-panel");
+    const alertsBtn = document.getElementById("btn-barber-alerts");
     const badge = document.getElementById("barber-mode-badge");
     if (bookingsBtn) bookingsBtn.hidden = !barberMode.active;
     if (panelBtn) panelBtn.hidden = !barberMode.active;
+    if (alertsBtn) alertsBtn.hidden = !barberMode.active;
     if (badge) badge.hidden = !barberMode.active;
+    updateBarberAlertsBadges();
   }
 
   async function openBarberBookingsListModal() {
@@ -4147,6 +4155,8 @@
         if (barberMode.active) {
           barberMode.active = false;
           barberMode.pin = "";
+          stopBarberAlertsPolling();
+          hideBarberAlertToast();
           updateBarberModeUI();
           if (state.selectedDay) renderSlots(state.selectedDay);
           alert("Modo barbero desactivado.");
@@ -4174,6 +4184,8 @@
     if (bookingsBtn) bookingsBtn.addEventListener("click", () => openBarberBookingsListModal());
     const panelBtn = document.getElementById("btn-barber-panel");
     if (panelBtn) panelBtn.addEventListener("click", () => openBarberAdminModal());
+    const alertsBtn = document.getElementById("btn-barber-alerts");
+    if (alertsBtn) alertsBtn.addEventListener("click", () => openBarberAdminModal("alerts"));
 
     if (pinBtn) {
       pinBtn.addEventListener("click", async () => {
@@ -4208,6 +4220,7 @@
             barberMode.pin = pin;
             updateBarberModeUI();
             resetBarberInactivityTimer();
+            startBarberAlertsPolling();
             closePinModal();
             if (state.selectedDay) {
               await renderSlots(state.selectedDay);
@@ -4240,6 +4253,7 @@
       } else {
         barberHiddenAt = 0;
         resetBarberInactivityTimer();
+        pollBarberNotificationsIncremental(false);
       }
     });
     ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
@@ -6460,6 +6474,9 @@
 
     // --- Tab Bonos / Paquetes Prepagos ---
     await initBarberBonosTab(showFb, passportPrefill);
+
+    // --- Tab Alertas / Notificaciones (Modo Barbero) ---
+    await initBarberAlertsTab(showFb);
   }
 
   // =========================================================================
@@ -7434,6 +7451,484 @@
 
     await fetchAllBonosForBarber();
     renderBonosList();
+  }
+
+  // =========================================================================
+  // SISTEMA DE NOTIFICACIONES EN 3 CAPAS (Modo Barbero)
+  // - Bandeja in-app con badge, sonido suave opcional, deduplicación por event_id
+  // - Lectura incremental (since / lastEventId) desde Notificaciones_Log
+  // - Acciones rápidas de 1 toque en WhatsApp (sin envío automático)
+  // =========================================================================
+  const NOTIFICATIONS_STORAGE_KEY = "manubarbershop_notifications_v1";
+  const NOTIFICATIONS_PREFS_KEY = "manubarbershop_notifications_prefs_v1";
+  const NOTIFICATIONS_POLL_MS = 45000;
+  const MAX_SEEN_EVENT_IDS = 500;
+
+  let alertsPollingTimer = null;
+  let alertsToastTimer = null;
+  let alertsBootstrapDone = false;
+  let alertsUserInteracted = false;
+  let alertsBackendAvailable = true;
+  let alertsRenderHook = null;
+
+  ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
+    document.addEventListener(evt, () => { alertsUserInteracted = true; }, { passive: true, once: true });
+  });
+
+  function loadNotificationsStore() {
+    const raw = loadLocalJson(NOTIFICATIONS_STORAGE_KEY, null);
+    if (!raw || typeof raw !== "object") {
+      return { items: [], seenIds: [], lastEventId: "", lastTimestamp: "" };
+    }
+    return {
+      items: Array.isArray(raw.items) ? raw.items : [],
+      seenIds: Array.isArray(raw.seenIds) ? raw.seenIds : [],
+      lastEventId: String(raw.lastEventId || ""),
+      lastTimestamp: String(raw.lastTimestamp || ""),
+    };
+  }
+
+  function saveNotificationsStore(store) {
+    const safeSeen = Array.isArray(store.seenIds)
+      ? store.seenIds.slice(-MAX_SEEN_EVENT_IDS)
+      : [];
+    const safeItems = Array.isArray(store.items) ? store.items.slice(0, 200) : [];
+    saveLocalJson(NOTIFICATIONS_STORAGE_KEY, {
+      items: safeItems,
+      seenIds: safeSeen,
+      lastEventId: String(store.lastEventId || ""),
+      lastTimestamp: String(store.lastTimestamp || ""),
+    });
+  }
+
+  function loadNotificationsPrefs() {
+    const raw = loadLocalJson(NOTIFICATIONS_PREFS_KEY, null);
+    return {
+      dnd: Boolean(raw?.dnd),
+      // Silenciado por defecto hasta que el barbero lo active explícitamente
+      soundEnabled: Boolean(raw?.soundEnabled),
+    };
+  }
+
+  function saveNotificationsPrefs(prefs) {
+    saveLocalJson(NOTIFICATIONS_PREFS_KEY, {
+      dnd: Boolean(prefs?.dnd),
+      soundEnabled: Boolean(prefs?.soundEnabled),
+    });
+  }
+
+  function getUnreadAlertsCount() {
+    const store = loadNotificationsStore();
+    return store.items.filter((n) => n && !n.read).length;
+  }
+
+  function updateBarberAlertsBadges() {
+    const count = barberMode.active ? getUnreadAlertsCount() : 0;
+    const text = count > 99 ? "99+" : String(count);
+    ["barber-alerts-badge", "barber-alerts-tab-badge"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.textContent = text;
+      el.hidden = count <= 0;
+    });
+  }
+
+  function playSoftAlertChime() {
+    const prefs = loadNotificationsPrefs();
+    if (!prefs.soundEnabled || prefs.dnd || !alertsUserInteracted) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const now = ctx.currentTime;
+      [1046.5, 1318.5].forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.09);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.09);
+        gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.09 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.09 + 0.24);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now + idx * 0.09);
+        osc.stop(now + idx * 0.09 + 0.26);
+      });
+      setTimeout(() => { try { ctx.close(); } catch (_) {} }, 600);
+    } catch (_) {
+      // Audio no bloqueante
+    }
+  }
+
+  function hideBarberAlertToast() {
+    clearTimeout(alertsToastTimer);
+    alertsToastTimer = null;
+    const toast = document.getElementById("barber-alert-toast");
+    if (toast) toast.hidden = true;
+  }
+
+  function showBarberAlertToast(alertItem) {
+    const prefs = loadNotificationsPrefs();
+    if (!barberMode.active || prefs.dnd || !alertItem) return;
+    const toast = document.getElementById("barber-alert-toast");
+    const openBtn = document.getElementById("barber-alert-toast-open");
+    const closeBtn = document.getElementById("barber-alert-toast-close");
+    const titleEl = document.getElementById("barber-alert-toast-title");
+    const msgEl = document.getElementById("barber-alert-toast-msg");
+    if (!toast) return;
+
+    if (titleEl) titleEl.textContent = `🔔 ${alertItem.title || "Nueva alerta"}`;
+    if (msgEl) msgEl.textContent = alertItem.message || "";
+    if (openBtn) {
+      openBtn.onclick = () => {
+        hideBarberAlertToast();
+        openBarberAdminModal("alerts");
+      };
+    }
+    if (closeBtn) closeBtn.onclick = hideBarberAlertToast;
+
+    toast.hidden = false;
+    clearTimeout(alertsToastTimer);
+    alertsToastTimer = setTimeout(hideBarberAlertToast, 6000);
+  }
+
+  function getAlertTypeMeta(type) {
+    switch (type) {
+      case "new_booking":
+        return { label: "Nueva reserva", icon: "📅" };
+      case "payment_pending":
+        return { label: "Pago Móvil", icon: "💳" };
+      case "slot_freed":
+        return { label: "Cupo liberado", icon: "🕳️" };
+      case "bono_retouch":
+        return { label: "Bono / Retoque", icon: "🎟️" };
+      default:
+        return { label: "Alerta", icon: "🔔" };
+    }
+  }
+
+  function formatAlertRelativeTime(isoStr) {
+    const ms = isoStr ? Date.parse(isoStr) : NaN;
+    if (!Number.isFinite(ms)) return "";
+    const diffMin = Math.max(0, Math.floor((Date.now() - ms) / 60000));
+    if (diffMin < 1) return "Ahora";
+    if (diffMin < 60) return `Hace ${diffMin}m`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `Hace ${diffHr}h`;
+    const dt = new Date(ms);
+    return dt.toLocaleDateString("es-VE", { day: "2-digit", month: "2-digit" });
+  }
+
+  async function pollBarberNotificationsIncremental(forceFull) {
+    if (!barberMode.active || !barberMode.pin || document.hidden) return { ok: false, added: 0 };
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint) return { ok: false, added: 0 };
+
+    const store = loadNotificationsStore();
+    const sep = endpoint.includes("?") ? "&" : "?";
+    let url = `${endpoint}${sep}action=notifications&pin=${encodeURIComponent(barberMode.pin)}&limit=60&t=${Date.now()}`;
+    if (!forceFull && store.lastEventId) {
+      url += `&lastEventId=${encodeURIComponent(store.lastEventId)}`;
+    } else if (!forceFull && store.lastTimestamp) {
+      url += `&since=${encodeURIComponent(store.lastTimestamp)}`;
+    }
+
+    try {
+      const res = await fetch(url, { redirect: "follow" });
+      const data = await res.json();
+      if (!data || data.ok !== true || !Array.isArray(data.notifications)) {
+        alertsBackendAvailable = false;
+        return { ok: false, added: 0 };
+      }
+      alertsBackendAvailable = true;
+
+      const seenSet = new Set(store.seenIds);
+      const existingMap = new Map(store.items.map((x) => [x.event_id, x]));
+      const newlyArrived = [];
+
+      data.notifications.forEach((n) => {
+        if (!n || !n.event_id) return;
+        const alreadySeen = seenSet.has(n.event_id) || existingMap.has(n.event_id);
+        if (!alreadySeen) {
+          newlyArrived.push({ ...n, read: Boolean(n.read) });
+          seenSet.add(n.event_id);
+        }
+      });
+
+      if (newlyArrived.length) {
+        store.items = [...newlyArrived, ...store.items]
+          .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+          .slice(0, 200);
+      }
+      store.seenIds = Array.from(seenSet).slice(-MAX_SEEN_EVENT_IDS);
+      if (data.latestEventId) store.lastEventId = data.latestEventId;
+      if (data.latestTimestamp) store.lastTimestamp = data.latestTimestamp;
+      saveNotificationsStore(store);
+
+      updateBarberAlertsBadges();
+      if (typeof alertsRenderHook === "function") alertsRenderHook();
+
+      const unreadNew = newlyArrived.filter((n) => !n.read);
+      if (alertsBootstrapDone && unreadNew.length > 0) {
+        showBarberAlertToast(unreadNew[0]);
+        playSoftAlertChime();
+      }
+      alertsBootstrapDone = true;
+      return { ok: true, added: newlyArrived.length };
+    } catch (err) {
+      console.warn("[Alertas] No se pudo consultar Notificaciones_Log:", err);
+      return { ok: false, added: 0 };
+    }
+  }
+
+  function startBarberAlertsPolling() {
+    stopBarberAlertsPolling();
+    alertsBootstrapDone = false;
+    updateBarberAlertsBadges();
+    pollBarberNotificationsIncremental(false);
+    alertsPollingTimer = setInterval(() => {
+      if (!barberMode.active) {
+        stopBarberAlertsPolling();
+        return;
+      }
+      pollBarberNotificationsIncremental(false);
+    }, NOTIFICATIONS_POLL_MS);
+  }
+
+  function stopBarberAlertsPolling() {
+    if (alertsPollingTimer) {
+      clearInterval(alertsPollingTimer);
+      alertsPollingTimer = null;
+    }
+    alertsBootstrapDone = false;
+  }
+
+  async function initBarberAlertsTab(showFb) {
+    const listEl = document.getElementById("admin-alerts-list");
+    const statusEl = document.getElementById("admin-alerts-status");
+    const dndToggle = document.getElementById("alerts-dnd-toggle");
+    const soundToggle = document.getElementById("alerts-sound-toggle");
+    const refreshBtn = document.getElementById("btn-refresh-alerts");
+    const markAllBtn = document.getElementById("btn-mark-all-alerts-read");
+    const clearReadBtn = document.getElementById("btn-clear-read-alerts");
+    const filterBtns = document.querySelectorAll(".admin-alert-filter");
+    if (!listEl) return;
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    const prefs = loadNotificationsPrefs();
+    if (dndToggle) {
+      dndToggle.checked = prefs.dnd;
+      dndToggle.onchange = () => {
+        const next = { ...loadNotificationsPrefs(), dnd: dndToggle.checked };
+        saveNotificationsPrefs(next);
+        if (next.dnd) hideBarberAlertToast();
+        showFb(next.dnd ? "No molestar activado (se mantiene el historial)." : "No molestar desactivado.");
+      };
+    }
+    if (soundToggle) {
+      soundToggle.checked = prefs.soundEnabled;
+      soundToggle.onchange = () => {
+        alertsUserInteracted = true;
+        const next = { ...loadNotificationsPrefs(), soundEnabled: soundToggle.checked };
+        saveNotificationsPrefs(next);
+        if (next.soundEnabled && !next.dnd) playSoftAlertChime();
+        showFb(next.soundEnabled ? "Sonido suave activado." : "Alertas silenciadas.");
+      };
+    }
+
+    let activeFilter = "all";
+
+    const buildAlertWaAction = (n) => {
+      const waPhone = formatVeWhatsappPhone(n.clientPhone || "");
+      const name = n.clientName || "Cliente";
+      if (!waPhone) return null;
+
+      if (n.type === "payment_pending") {
+        const ref = n.meta?.paymentRef || "";
+        const msg = ref
+          ? `¡Hola ${name}! Recibimos tu Pago Móvil en ManuBarbershop (Ref: ${ref}). En breve verificamos el comprobante y te confirmamos. ✅`
+          : `¡Hola ${name}! Recibimos tu solicitud en ManuBarbershop${n.day && n.slot ? ` (${n.day} ${n.slot})` : ""}. ¿Nos confirmas el capture/referencia de tu Pago Móvil para validar tu turno? 💳`;
+        return { label: "💬 Confirmar Pago Móvil", msg };
+      }
+      if (n.type === "new_booking") {
+        const msg = `¡Hola ${name}! Confirmamos tu cita en ManuBarbershop${n.day && n.slot ? ` para el ${n.day} a las ${n.slot}` : ""}. Por favor llega 5 min antes. ¡Te esperamos! ✂️`;
+        return { label: "💬 Recordatorio cita", msg };
+      }
+      if (n.type === "slot_freed") {
+        const msg = `¡Hola ${name}! Liberamos tu turno${n.day && n.slot ? ` del ${n.day} a las ${n.slot}` : ""}. Cuando gustes reagendar puedes escribirme o entrar a https://manubarbershop.vercel.app ✂️`;
+        return { label: "💬 Reagendar WA", msg };
+      }
+      if (n.type === "bono_retouch") {
+        const pkg = n.meta?.packageName || "Bono ManuBarbershop";
+        const rem = n.meta?.remainingSessions;
+        const tot = n.meta?.totalSessions;
+        const msg = rem !== undefined && tot !== undefined
+          ? `¡Hola ${name}! Actualización de tu ${pkg}: te quedan *${rem} de ${tot}* sesiones disponibles. ¡Gracias por preferir ManuBarbershop! 🎟️`
+          : `¡Hola ${name}! Te escribimos de ManuBarbershop para tu próximo retoque o consulta de bono. Agenda en https://manubarbershop.vercel.app ✂️`;
+        return { label: "💬 WhatsApp cliente", msg };
+      }
+      return {
+        label: "💬 WhatsApp",
+        msg: `¡Hola ${name}! Te escribimos de ManuBarbershop.`,
+      };
+    };
+
+    const renderAlertsList = () => {
+      const store = loadNotificationsStore();
+      const filtered = store.items.filter((n) => {
+        if (!n) return false;
+        if (activeFilter !== "all" && n.type !== activeFilter) return false;
+        return true;
+      });
+
+      if (statusEl) {
+        const unread = store.items.filter((n) => !n.read).length;
+        statusEl.textContent = alertsBackendAvailable
+          ? `${unread} sin leer · ${store.items.length} en historial`
+          : "Publica la nueva versión de google-apps-script.gs para activar Notificaciones_Log en vivo.";
+      }
+
+      listEl.innerHTML = "";
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="opacity:0.72; font-size:0.84rem;">No hay alertas en esta categoría.</div>';
+        return;
+      }
+
+      filtered.forEach((n) => {
+        const meta = getAlertTypeMeta(n.type);
+        const card = document.createElement("div");
+        card.className = `alert-card ${n.read ? "is-read" : "is-unread"}`;
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            <span class="alert-type-pill type-${escapeHtml(n.type)}">${meta.icon} ${escapeHtml(meta.label)}</span>
+            <span style="font-size:0.7rem; opacity:0.75;">${escapeHtml(formatAlertRelativeTime(n.createdAt))}</span>
+          </div>
+          <div style="font-weight:700; font-size:0.84rem; color:#f8fafc;">${escapeHtml(n.title || "Alerta")}</div>
+          <div style="font-size:0.78rem; opacity:0.88; line-height:1.38;">${escapeHtml(n.message || "")}</div>
+        `;
+
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
+
+        // Capa 3: Botón rápido para Cazaturnos en No show / Cupo liberado
+        if (n.type === "slot_freed" && n.day && n.slot) {
+          const wlBtn = document.createElement("button");
+          wlBtn.type = "button";
+          wlBtn.className = "btn btn-primary";
+          wlBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+          wlBtn.textContent = "📣 Avisar Cazaturnos";
+          wlBtn.onclick = () => openWaitlistNotifyModal(n.day, n.slot);
+          acts.appendChild(wlBtn);
+        }
+
+        // Capa 3: Acción rápida de WhatsApp con mensaje prellenado (sin envío automático)
+        const waAction = buildAlertWaAction(n);
+        if (waAction) {
+          const waPhone = formatVeWhatsappPhone(n.clientPhone || "");
+          const waBtn = document.createElement("button");
+          waBtn.type = "button";
+          waBtn.className = n.type === "slot_freed" ? "btn btn-secondary" : "btn btn-primary";
+          waBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+          waBtn.textContent = waAction.label;
+          waBtn.onclick = () => {
+            window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(waAction.msg)}`, "_blank", "noopener");
+          };
+          acts.appendChild(waBtn);
+        }
+
+        if (!n.read) {
+          const readBtn = document.createElement("button");
+          readBtn.type = "button";
+          readBtn.className = "btn btn-secondary";
+          readBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+          readBtn.textContent = "Marcar leída";
+          readBtn.onclick = () => {
+            const st = loadNotificationsStore();
+            st.items = st.items.map((x) => (x.event_id === n.event_id ? { ...x, read: true } : x));
+            saveNotificationsStore(st);
+            updateBarberAlertsBadges();
+            renderAlertsList();
+            if (endpoint && barberMode.pin) {
+              fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "mark_notification_read", pin: barberMode.pin, event_id: n.event_id }),
+              }).catch(() => {});
+            }
+          };
+          acts.appendChild(readBtn);
+        }
+
+        card.appendChild(acts);
+        listEl.appendChild(card);
+      });
+    };
+
+    alertsRenderHook = renderAlertsList;
+
+    filterBtns.forEach((btn) => {
+      btn.onclick = () => {
+        activeFilter = btn.dataset.filter || "all";
+        filterBtns.forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("btn-primary", isAct);
+          b.classList.toggle("btn-secondary", !isAct);
+        });
+        renderAlertsList();
+      };
+    });
+
+    if (refreshBtn) {
+      refreshBtn.onclick = async () => {
+        const res = await pollBarberNotificationsIncremental(false);
+        renderAlertsList();
+        showFb(res.ok ? (res.added ? `${res.added} alerta(s) nueva(s).` : "Alertas al día.") : "Sin conexión con Notificaciones_Log.");
+      };
+    }
+
+    if (markAllBtn) {
+      markAllBtn.onclick = () => {
+        const st = loadNotificationsStore();
+        st.items = st.items.map((x) => ({ ...x, read: true }));
+        saveNotificationsStore(st);
+        updateBarberAlertsBadges();
+        renderAlertsList();
+        if (endpoint && barberMode.pin) {
+          fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "mark_notification_read", pin: barberMode.pin, markAll: true }),
+          }).catch(() => {});
+        }
+        showFb("Todas las alertas marcadas como leídas.");
+      };
+    }
+
+    if (clearReadBtn) {
+      clearReadBtn.onclick = () => {
+        const st = loadNotificationsStore();
+        const readIds = st.items.filter((x) => x.read).map((x) => x.event_id);
+        if (!readIds.length) {
+          showFb("No hay alertas leídas para limpiar.");
+          return;
+        }
+        st.items = st.items.filter((x) => !x.read);
+        saveNotificationsStore(st);
+        updateBarberAlertsBadges();
+        renderAlertsList();
+        if (endpoint && barberMode.pin) {
+          fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({ action: "clear_read_notifications", pin: barberMode.pin, readIds }),
+          }).catch(() => {});
+        }
+        showFb(`${readIds.length} alerta(s) leída(s) eliminada(s).`);
+      };
+    }
+
+    renderAlertsList();
+    pollBarberNotificationsIncremental(false);
   }
 
   document.addEventListener("DOMContentLoaded", () => {

@@ -184,7 +184,31 @@ function cancelBooking_(body) {
     const rowSlot = normalizeSlot_(row[map.slot], timeZone);
     const barberMatches = !rowBarber || normalizeText_(rowBarber) === normalizeText_(barberId);
     if (barberMatches && normalizeText_(rowDay) === normalizeText_(day) && rowSlot === slot) {
+      const headerKeys = Object.keys(map);
+      const nameKey = headerKeys.find(function (k) {
+        return k === "clientname" || k === "nombre" || k === "cliente" || k === "name" ||
+          (k.indexOf("nombre") !== -1 && k.indexOf("refer") === -1) ||
+          (k.indexOf("client") !== -1 && k.indexOf("name") !== -1);
+      });
+      const phoneKey = headerKeys.find(function (k) {
+        return k === "clientphone" || k === "telefono" || k === "phone" || k === "whatsapp" ||
+          k.indexOf("tel") !== -1 || k.indexOf("phone") !== -1 || k.indexOf("cel") !== -1;
+      });
+      const freedName = nameKey !== undefined ? String(row[map[nameKey]] || "").trim() : "";
+      const freedPhone = phoneKey !== undefined ? String(row[map[phoneKey]] || "").trim() : "";
+      const freedService = map.serviceid !== undefined ? String(row[map.serviceid] || "").trim() : "";
       sheet.deleteRow(i + 2);
+      logNotificationEvent_({
+        type: "slot_freed",
+        title: "Cupo liberado / No show",
+        message: "Se liberó el turno del " + day + " a las " + slot + (freedName ? " (" + freedName + ")" : "") + ".",
+        clientName: freedName,
+        clientPhone: freedPhone,
+        day: day,
+        slot: slot,
+        refId: day + "|" + slot,
+        meta: { barberId: barberId, serviceId: freedService },
+      });
       return { ok: true, message: "Cupo liberado (No show registrado)." };
     }
   }
@@ -1324,7 +1348,17 @@ function saveBono_(body) {
           prev.createdAt || now, now, JSON.stringify(history.slice(-30)),
         ];
         sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
-        return { ok: true, message: "Bono actualizado.", bono: parseBonoRow_(rowValues) };
+        const updatedBono = parseBonoRow_(rowValues);
+        logNotificationEvent_({
+          type: verified ? "bono_retouch" : "payment_pending",
+          title: verified ? "Bono actualizado (verificado)" : "Bono pendiente de Pago Móvil",
+          message: clientName + " — " + packageName + " (" + remaining + "/" + totalSessions + " ses., $" + priceUsd + " USD)" + (paymentRef ? " · Ref: " + paymentRef : ""),
+          clientName: clientName,
+          clientPhone: phone,
+          refId: id,
+          meta: { packageName: packageName, remainingSessions: remaining, totalSessions: totalSessions, verified: verified, paymentRef: paymentRef },
+        });
+        return { ok: true, message: "Bono actualizado.", bono: updatedBono };
       }
     }
   }
@@ -1339,7 +1373,17 @@ function saveBono_(body) {
     now, now, JSON.stringify(history),
   ];
   sheet.appendRow(rowValues);
-  return { ok: true, message: "Bono registrado correctamente.", bono: parseBonoRow_(rowValues) };
+  const createdBono = parseBonoRow_(rowValues);
+  logNotificationEvent_({
+    type: verified ? "bono_retouch" : "payment_pending",
+    title: verified ? "Nuevo bono activo" : "Pago Móvil pendiente (Bono)",
+    message: clientName + " — " + packageName + " (" + totalSessions + " ses., $" + priceUsd + " USD)" + (paymentRef ? " · Ref: " + paymentRef : ""),
+    clientName: clientName,
+    clientPhone: phone,
+    refId: id,
+    meta: { packageName: packageName, remainingSessions: remaining, totalSessions: totalSessions, verified: verified, paymentRef: paymentRef },
+  });
+  return { ok: true, message: "Bono registrado correctamente.", bono: createdBono };
 }
 
 function verifyBonoPayment_(body) {
@@ -1371,10 +1415,20 @@ function verifyBonoPayment_(body) {
         prev.createdAt || now, now, JSON.stringify(history.slice(-30)),
       ];
       sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
+      const verifiedBono = parseBonoRow_(rowValues);
+      logNotificationEvent_({
+        type: verified ? "bono_retouch" : "payment_pending",
+        title: verified ? "Pago Móvil de bono verificado" : "Bono marcado pendiente",
+        message: prev.clientName + " — " + prev.packageName + (nextRef ? " · Ref: " + nextRef : ""),
+        clientName: prev.clientName,
+        clientPhone: prev.phone,
+        refId: prev.id,
+        meta: { packageName: prev.packageName, remainingSessions: prev.remainingSessions, totalSessions: prev.totalSessions, verified: verified, paymentRef: nextRef },
+      });
       return {
         ok: true,
         message: verified ? "Pago Móvil verificado. Bono activado." : "Bono marcado como pendiente de verificación.",
-        bono: parseBonoRow_(rowValues),
+        bono: verifiedBono,
       };
     }
   }
@@ -1432,13 +1486,23 @@ function redeemBonoSession_(body) {
     prev.createdAt || now, now, JSON.stringify(history.slice(-30)),
   ];
   sheet.getRange(targetIdx + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
+  const redeemedBono = parseBonoRow_(rowValues);
+  logNotificationEvent_({
+    type: "bono_retouch",
+    title: nextRemaining > 0 ? "Sesión de bono descontada" : "Bono agotado",
+    message: prev.clientName + " — " + prev.packageName + ". Quedan " + nextRemaining + " de " + prev.totalSessions + " sesiones.",
+    clientName: prev.clientName,
+    clientPhone: prev.phone,
+    refId: prev.id,
+    meta: { packageName: prev.packageName, remainingSessions: nextRemaining, totalSessions: prev.totalSessions, note: note },
+  });
 
   return {
     ok: true,
     message: nextRemaining > 0
       ? "Sesión descontada. Quedan " + nextRemaining + " de " + prev.totalSessions + "."
       : "Última sesión descontada. Bono agotado.",
-    bono: parseBonoRow_(rowValues),
+    bono: redeemedBono,
   };
 }
 
@@ -1461,6 +1525,325 @@ function deleteBono_(body) {
     }
   }
   return { ok: false, message: "No se encontró el bono." };
+}
+
+// --- 3. Sistema de Notificaciones (pestaña dedicada: Notificaciones_Log) ---
+const NOTIFICATIONS_SHEET_NAME = "Notificaciones_Log";
+const NOTIFICATIONS_HEADERS = [
+  "event_id",
+  "type",
+  "title",
+  "message",
+  "clientName",
+  "clientPhone",
+  "day",
+  "slot",
+  "refId",
+  "metaJson",
+  "createdAt",
+  "read",
+];
+
+function getNotificationsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(NOTIFICATIONS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(NOTIFICATIONS_SHEET_NAME);
+    sheet.appendRow(NOTIFICATIONS_HEADERS);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(NOTIFICATIONS_HEADERS);
+  }
+  return sheet;
+}
+
+function dispatchExternalNotification_(entry) {
+  try {
+    const props = PropertiesService.getScriptProperties();
+    const tgToken = String(props.getProperty("TELEGRAM_BOT_TOKEN") || "").trim();
+    const tgChatId = String(props.getProperty("TELEGRAM_CHAT_ID") || "").trim();
+    const webhookUrl = String(props.getProperty("NOTIFY_WEBHOOK_URL") || "").trim();
+
+    if (tgToken && tgChatId) {
+      const text = [
+        "💈 ManuBarbershop — " + entry.title,
+        entry.message,
+        entry.clientPhone ? "Tel: " + entry.clientPhone : "",
+      ].filter(Boolean).join("\n");
+      UrlFetchApp.fetch("https://api.telegram.org/bot" + tgToken + "/sendMessage", {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify({
+          chat_id: tgChatId,
+          text: text,
+          disable_web_page_preview: true,
+        }),
+        muteHttpExceptions: true,
+      });
+    }
+
+    if (webhookUrl && /^https?:\/\//i.test(webhookUrl)) {
+      UrlFetchApp.fetch(webhookUrl, {
+        method: "post",
+        contentType: "application/json",
+        payload: JSON.stringify({
+          source: "ManuBarbershop",
+          event: entry,
+          content: "💈 " + entry.title + ": " + entry.message,
+        }),
+        muteHttpExceptions: true,
+      });
+    }
+  } catch (err) {
+    Logger.log("Aviso externo opcional falló (no bloqueante): " + err);
+  }
+}
+
+function logNotificationEvent_(evt) {
+  try {
+    const now = new Date().toISOString();
+    const eventId = String(evt.event_id || ("evt-" + Date.now() + "-" + Math.floor(Math.random() * 10000))).trim();
+    const type = normalizeText_(evt.type || "new_booking");
+    const title = String(evt.title || "Alerta").trim().slice(0, 120);
+    const message = String(evt.message || "").trim().slice(0, 500);
+    const clientName = String(evt.clientName || "").trim().slice(0, 100);
+    const clientPhone = String(evt.clientPhone || "").trim().slice(0, 30);
+    const day = String(evt.day || "").trim().slice(0, 20);
+    const slot = String(evt.slot || "").trim().slice(0, 20);
+    const refId = String(evt.refId || "").trim().slice(0, 120);
+    const metaObj = evt.meta && typeof evt.meta === "object" ? evt.meta : {};
+    const metaJson = JSON.stringify(metaObj);
+
+    const sheet = getNotificationsSheet_();
+    sheet.appendRow([
+      eventId,
+      type,
+      title,
+      message,
+      clientName,
+      clientPhone,
+      day,
+      slot,
+      refId,
+      metaJson,
+      now,
+      "NO",
+    ]);
+
+    const entry = {
+      event_id: eventId,
+      type: type,
+      title: title,
+      message: message,
+      clientName: clientName,
+      clientPhone: clientPhone,
+      day: day,
+      slot: slot,
+      refId: refId,
+      meta: metaObj,
+      createdAt: now,
+      read: false,
+    };
+    dispatchExternalNotification_(entry);
+    return entry;
+  } catch (err) {
+    Logger.log("Error registrando notificación: " + err);
+    return null;
+  }
+}
+
+function parseNotificationRow_(r) {
+  let meta = {};
+  try {
+    meta = JSON.parse(String(r[9] || "{}"));
+  } catch (e) {
+    meta = {};
+  }
+  const readRaw = normalizeText_(r[11]);
+  const isRead = readRaw === "si" || readRaw === "sí" || readRaw === "true" || readRaw === "1";
+  return {
+    event_id: String(r[0] || "").trim(),
+    type: normalizeText_(r[1] || "new_booking"),
+    title: String(r[2] || "").trim(),
+    message: String(r[3] || "").trim(),
+    clientName: String(r[4] || "").trim(),
+    clientPhone: String(r[5] || "").trim(),
+    day: String(r[6] || "").trim(),
+    slot: String(r[7] || "").trim(),
+    refId: String(r[8] || "").trim(),
+    meta: meta,
+    createdAt: String(r[10] || "").trim(),
+    read: isRead,
+  };
+}
+
+function getNotifications_(params) {
+  const pinCheck = verifyBarberPin_(params.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const sheet = getNotificationsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    return {
+      ok: true,
+      notifications: [],
+      latestEventId: "",
+      latestTimestamp: "",
+      totalCount: 0,
+      incremental: Boolean(params.since || params.lastEventId),
+    };
+  }
+
+  const limit = Math.max(1, Math.min(200, Number(params.limit) || 60));
+  const sinceStr = String(params.since || "").trim();
+  const sinceMs = sinceStr ? Date.parse(sinceStr) : NaN;
+  const lastEventId = String(params.lastEventId || "").trim();
+  const typeFilter = normalizeText_(params.type || "");
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, NOTIFICATIONS_HEADERS.length).getValues();
+  let startIdx = 0;
+  let incremental = false;
+
+  if (lastEventId) {
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (String(rows[i][0] || "").trim() === lastEventId) {
+        startIdx = i + 1;
+        incremental = true;
+        break;
+      }
+    }
+  }
+
+  let items = [];
+  for (let i = startIdx; i < rows.length; i++) {
+    const item = parseNotificationRow_(rows[i]);
+    if (!item.event_id) continue;
+    if (!incremental && Number.isFinite(sinceMs)) {
+      const itemMs = item.createdAt ? Date.parse(item.createdAt) : NaN;
+      if (Number.isFinite(itemMs) && itemMs <= sinceMs) continue;
+      incremental = true;
+    }
+    if (typeFilter && typeFilter !== "all" && item.type !== typeFilter) continue;
+    items.push(item);
+  }
+
+  const lastRowParsed = parseNotificationRow_(rows[rows.length - 1]);
+  // Si no es incremental, devolver solo los últimos `limit` eventos más recientes primero
+  if (!incremental && items.length > limit) {
+    items = items.slice(items.length - limit);
+  }
+  items.reverse();
+
+  return {
+    ok: true,
+    notifications: items,
+    latestEventId: lastRowParsed.event_id || "",
+    latestTimestamp: lastRowParsed.createdAt || "",
+    totalCount: rows.length,
+    incremental: incremental,
+  };
+}
+
+function markNotificationRead_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const sheet = getNotificationsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, updated: 0 };
+
+  const markAll = Boolean(body.markAll);
+  const eventId = String(body.event_id || body.eventId || "").trim();
+  const readVal = body.read === false ? "NO" : "SI";
+
+  if (markAll) {
+    const range = sheet.getRange(2, 12, lastRow - 1, 1);
+    const vals = range.getValues().map(function () { return ["SI"]; });
+    range.setValues(vals);
+    return { ok: true, updated: vals.length };
+  }
+  if (!eventId) return { ok: false, message: "Falta event_id." };
+
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || "").trim() === eventId) {
+      sheet.getRange(i + 2, 12).setValue(readVal);
+      return { ok: true, event_id: eventId, read: readVal === "SI", updated: 1 };
+    }
+  }
+  return { ok: false, message: "Notificación no encontrada." };
+}
+
+function clearReadNotifications_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const sheet = getNotificationsSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, deleted: 0 };
+
+  const readIds = Array.isArray(body.readIds) ? body.readIds.map(function (x) { return String(x || "").trim(); }) : [];
+  const rows = sheet.getRange(2, 1, lastRow - 1, NOTIFICATIONS_HEADERS.length).getValues();
+  let deleted = 0;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const id = String(rows[i][0] || "").trim();
+    const readRaw = normalizeText_(rows[i][11]);
+    const isRead = readRaw === "si" || readRaw === "sí" || readRaw === "true" || readRaw === "1";
+    if (isRead || (id && readIds.indexOf(id) !== -1)) {
+      sheet.deleteRow(i + 2);
+      deleted++;
+    }
+  }
+  return { ok: true, deleted: deleted, message: "Alertas leídas limpiadas." };
+}
+
+function handleUploadCapture_(body) {
+  let fileUrl = "";
+  let uploadError = "";
+  if (body.base64) {
+    try {
+      const folderName = "ManuBarbershop_Captures";
+      const folders = DriveApp.getFoldersByName(folderName);
+      const folder = folders.hasNext() ? folders.next() : DriveApp.createFolder(folderName);
+      const bytes = Utilities.base64Decode(String(body.base64));
+      const blob = Utilities.newBlob(
+        bytes,
+        String(body.mimeType || "image/jpeg"),
+        String(body.fileName || "capture.jpg")
+      );
+      const file = folder.createFile(blob);
+      file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+      fileUrl = file.getUrl();
+    } catch (err) {
+      uploadError = String(err);
+      Logger.log("Error subiendo capture a Drive (se registra igual la alerta): " + err);
+    }
+  }
+
+  const clientName = String(body.clientName || "").trim() || "Cliente";
+  const clientPhone = String(body.clientPhone || "").trim();
+  const paymentRef = String(body.paymentRef || "").trim();
+  const day = String(body.day || "").trim();
+  const slot = String(body.slot || "").trim();
+
+  const evt = logNotificationEvent_({
+    type: "payment_pending",
+    title: "Pago Móvil pendiente (Capture)",
+    message: clientName + " adjuntó comprobante de Pago Móvil" + (day && slot ? " para " + day + " " + slot : "") + (paymentRef ? " · Ref: " + paymentRef : "") + ".",
+    clientName: clientName,
+    clientPhone: clientPhone,
+    day: day,
+    slot: slot,
+    refId: paymentRef || fileUrl || "",
+    meta: { captureUrl: fileUrl, paymentRef: paymentRef },
+  });
+
+  return {
+    ok: Boolean(fileUrl) || !body.base64,
+    url: fileUrl,
+    logged: Boolean(evt),
+    event_id: evt ? evt.event_id : "",
+    message: fileUrl ? "Capture subido y alerta registrada." : (uploadError || "Alerta de Pago Móvil registrada."),
+  };
 }
 
 function doGet(e) {
@@ -1499,6 +1882,9 @@ function doGet(e) {
     }
     if (normalizeText_(params.action) === "bonos_all") {
       return jsonResponse_(getAllBonos_(params.pin));
+    }
+    if (normalizeText_(params.action) === "notifications") {
+      return jsonResponse_(getNotifications_(params));
     }
 
     const barberId = normalizeText_(params.barberId);
@@ -1638,6 +2024,15 @@ function doPost(e) {
     if (normalizeText_(body.action) === "delete_bono") {
       return jsonResponse_(deleteBono_(body));
     }
+    if (normalizeText_(body.action) === "uploadcapture") {
+      return jsonResponse_(handleUploadCapture_(body));
+    }
+    if (normalizeText_(body.action) === "mark_notification_read") {
+      return jsonResponse_(markNotificationRead_(body));
+    }
+    if (normalizeText_(body.action) === "clear_read_notifications") {
+      return jsonResponse_(clearReadNotifications_(body));
+    }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();
     const day = String(body.day || "").trim();
@@ -1699,6 +2094,17 @@ function doPost(e) {
     });
 
     const loyalty = updateLoyaltyOnBooking_(clientPhone, clientName, body.requiredCuts, body.referralName);
+    logNotificationEvent_({
+      type: "new_booking",
+      title: "Nueva reserva",
+      message: (clientName || "Cliente") + " reservó " + (serviceId || "servicio") + " para " + day + " · " + slots.join(", ") + ".",
+      clientName: clientName,
+      clientPhone: clientPhone,
+      day: day,
+      slot: slots[0] || slot,
+      refId: day + "|" + (slots[0] || slot),
+      meta: { barberId: barberId, serviceId: serviceId, slots: slots },
+    });
     return jsonResponse_({ ok: true, loyalty: loyalty, slotsBooked: slots });
   } catch (err) {
     return jsonResponse_({ ok: false, error: String(err) });

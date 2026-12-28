@@ -13,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=13" />
-  <script src="app.js?v=13" defer></script>
+  <link rel="stylesheet" href="style.css?v=14" />
+  <script src="app.js?v=14" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -151,6 +151,10 @@
         </button>
         <button id="btn-barber-panel" type="button" class="btn btn-secondary" hidden style="margin-top: 8px;">
           ⚙️ Panel Barbero
+        </button>
+        <button id="btn-barber-alerts" type="button" class="btn btn-secondary barber-alerts-entry-btn" hidden style="margin-top: 8px;">
+          <span>🔔 Alertas</span>
+          <span id="barber-alerts-badge" class="alerts-count-badge" hidden>0</span>
         </button>
         <div id="barber-mode-badge" hidden style="margin-top: 8px; font-size: 0.78rem; color: #fbbf24; font-weight: 700; letter-spacing: 0.04em;">
           ✂️ Modo Barbero activo (toca 3 veces el logo para salir)
@@ -705,6 +709,7 @@
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="passport" style="padding: 6px 12px; font-size: 0.8rem;">Pasaporte</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="radar" style="padding: 6px 12px; font-size: 0.8rem;">Radar</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="bonos" style="padding: 6px 12px; font-size: 0.8rem;">Bonos</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="alerts" style="padding: 6px 12px; font-size: 0.8rem;">Alertas <span id="barber-alerts-tab-badge" class="alerts-tab-badge" hidden>0</span></button>
       </div>
 
       <div id="barber-admin-body" style="overflow-y: auto; text-align: left; width: 100%; box-sizing: border-box; font-size: 0.86rem;">
@@ -1028,6 +1033,37 @@
           <input id="admin-bono-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
           <div id="admin-bonos-list" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
+
+        <!-- Tab Alertas / Notificaciones (Modo Barbero) -->
+        <div id="admin-tab-alerts" class="admin-tab-pane" hidden>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <div style="font-weight:700; color:#fbbf24;">Bandeja de alertas</div>
+            <button id="btn-refresh-alerts" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          </div>
+          <div class="alerts-controls-bar">
+            <label class="alerts-toggle-pill">
+              <input id="alerts-dnd-toggle" type="checkbox" />
+              <span>No molestar</span>
+            </label>
+            <label class="alerts-toggle-pill">
+              <input id="alerts-sound-toggle" type="checkbox" />
+              <span>Sonido suave</span>
+            </label>
+          </div>
+          <div id="admin-alerts-filters" style="display:flex; gap:5px; flex-wrap:wrap; margin:8px 0;">
+            <button type="button" class="btn btn-primary admin-alert-filter" data-filter="all" style="padding:4px 8px; font-size:0.72rem;">Todas</button>
+            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="new_booking" style="padding:4px 8px; font-size:0.72rem;">Nueva reserva</button>
+            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="payment_pending" style="padding:4px 8px; font-size:0.72rem;">Pago Móvil</button>
+            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="slot_freed" style="padding:4px 8px; font-size:0.72rem;">Cupo liberado</button>
+            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="bono_retouch" style="padding:4px 8px; font-size:0.72rem;">Bono / Retoque</button>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            <button id="btn-mark-all-alerts-read" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.72rem;">Marcar todas leídas</button>
+            <button id="btn-clear-read-alerts" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);">Limpiar leídas</button>
+          </div>
+          <div id="admin-alerts-status" style="font-size:0.72rem; opacity:0.75; margin-bottom:6px;"></div>
+          <div id="admin-alerts-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
       </div>
 
       <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
@@ -1059,6 +1095,15 @@
       <p id="waitlist-notify-subtitle" class="loyalty-modal-subtitle"></p>
       <div id="waitlist-notify-list" style="overflow-y:auto; text-align:left; margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
     </div>
+  </div>
+
+  <!-- Toast discreto de alertas en Modo Barbero -->
+  <div id="barber-alert-toast" class="barber-alert-toast" role="status" aria-live="polite" hidden>
+    <button id="barber-alert-toast-open" type="button" class="barber-alert-toast-body">
+      <strong id="barber-alert-toast-title">Nueva alerta</strong>
+      <span id="barber-alert-toast-msg"></span>
+    </button>
+    <button id="barber-alert-toast-close" type="button" class="barber-alert-toast-close" aria-label="Cerrar aviso">✕</button>
   </div>
 </body>
 </html>
