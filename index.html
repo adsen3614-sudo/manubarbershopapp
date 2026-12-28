@@ -13,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=12" />
-  <script src="app.js?v=12" defer></script>
+  <link rel="stylesheet" href="style.css?v=13" />
+  <script src="app.js?v=13" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -335,6 +335,7 @@
               </button>
             </div>
           </div>
+          <div id="client-bono-banner" class="client-bono-banner" hidden></div>
           <div id="companion-name-group" class="form-group" hidden>
             <label for="companion-name" class="form-label">Nombre(s) de acompañante / hijo (opcional)</label>
             <input id="companion-name" name="companionName" type="text" class="form-input" placeholder="Ej. Mateo (hijo)" />
@@ -702,6 +703,8 @@
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="popups" style="padding: 6px 12px; font-size: 0.8rem;">Avisos</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="waitlist" style="padding: 6px 12px; font-size: 0.8rem;">Cazaturnos</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="passport" style="padding: 6px 12px; font-size: 0.8rem;">Pasaporte</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="radar" style="padding: 6px 12px; font-size: 0.8rem;">Radar</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="bonos" style="padding: 6px 12px; font-size: 0.8rem;">Bonos</button>
       </div>
 
       <div id="barber-admin-body" style="overflow-y: auto; text-align: left; width: 100%; box-sizing: border-box; font-size: 0.86rem;">
@@ -935,6 +938,95 @@
           </div>
           <input id="admin-passport-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
           <div id="admin-passport-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- Tab Radar de Clientes Inactivos -->
+        <div id="admin-tab-radar" class="admin-tab-pane" hidden>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <div style="font-weight:700; color:#fbbf24;">Radar de clientes inactivos</div>
+            <button id="btn-refresh-radar" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          </div>
+          <div id="admin-radar-next-slots" class="radar-next-slots" hidden></div>
+          <div id="admin-radar-summary" class="radar-summary-grid"></div>
+          <div id="admin-radar-filters" style="display:flex; gap:5px; flex-wrap:wrap; margin:8px 0;">
+            <button type="button" class="btn btn-primary admin-radar-filter" data-bucket="all" style="padding:4px 8px; font-size:0.72rem;">Todos</button>
+            <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="40" style="padding:4px 8px; font-size:0.72rem;">40+ días</button>
+            <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="30" style="padding:4px 8px; font-size:0.72rem;">30–39 días</button>
+            <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="21" style="padding:4px 8px; font-size:0.72rem;">21–29 días</button>
+          </div>
+          <input id="admin-radar-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
+          <div id="admin-radar-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- Tab Bonos / Paquetes Prepagos -->
+        <div id="admin-tab-bonos" class="admin-tab-pane" hidden>
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Registrar / editar bono prepago</div>
+          <input id="admin-bono-id" type="hidden" />
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+            <div>
+              <label class="admin-lbl">WhatsApp del cliente</label>
+              <input id="admin-bono-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+            </div>
+            <div>
+              <label class="admin-lbl">Nombre</label>
+              <input id="admin-bono-name" type="text" class="form-input" placeholder="Nombre del cliente" />
+            </div>
+          </div>
+          <label class="admin-lbl">Paquete prepago</label>
+          <select id="admin-bono-package" class="form-input" style="margin-bottom:6px;"></select>
+          <div style="display:grid; grid-template-columns:1.5fr 0.7fr 0.8fr; gap:6px; margin-bottom:6px;">
+            <div>
+              <label class="admin-lbl">Nombre paquete</label>
+              <input id="admin-bono-pkg-name" type="text" class="form-input" placeholder="3 Cortes Clásicos" />
+            </div>
+            <div>
+              <label class="admin-lbl">Sesiones</label>
+              <input id="admin-bono-sessions" type="number" min="1" max="20" value="3" class="form-input" />
+            </div>
+            <div>
+              <label class="admin-lbl">Precio USD</label>
+              <input id="admin-bono-price" type="number" min="0" step="0.5" value="15" class="form-input" />
+            </div>
+          </div>
+          <div id="admin-bono-pm-box" class="bono-pm-box">
+            <div class="bono-pm-row">
+              <span id="admin-bono-bs-preview">Monto BCV: —</span>
+              <button id="btn-copy-bono-pagomovil" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.72rem;">Copiar Pago Móvil</button>
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr auto; gap:6px; margin-bottom:6px; align-items:end;">
+            <div>
+              <label class="admin-lbl">Referencia Pago Móvil</label>
+              <input id="admin-bono-ref" type="text" class="form-input" placeholder="Ej. 123456" maxlength="60" />
+            </div>
+            <div>
+              <input id="admin-bono-capture-input" type="file" accept="image/*" hidden />
+              <button id="btn-admin-bono-capture" type="button" class="btn btn-secondary" style="padding:10px 10px; font-size:0.74rem; white-space:nowrap;">📎 Capture</button>
+            </div>
+          </div>
+          <div id="admin-bono-capture-status" style="font-size:0.72rem; color:#93c5fd; margin-bottom:6px;" hidden></div>
+          <label class="admin-lbl">URL de capture (opcional)</label>
+          <input id="admin-bono-capture-url" type="url" class="form-input" placeholder="https://drive.google.com/..." style="margin-bottom:6px; font-size:0.78rem;" />
+          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; font-weight:700; color:#86efac; margin-bottom:8px;">
+            <input id="admin-bono-verified" type="checkbox" /> Capture_Verificado (Pago Móvil validado)
+          </label>
+          <div style="display:flex; gap:6px; margin-bottom:12px;">
+            <button id="btn-save-admin-bono" type="button" class="btn btn-primary" style="flex:1; padding:8px 12px; font-size:0.82rem;">Guardar Bono</button>
+            <button id="btn-clear-admin-bono" type="button" class="btn btn-secondary" style="padding:8px 12px; font-size:0.82rem;">Limpiar</button>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
+            <div style="font-weight:700; color:#fbbf24;">Bonos registrados</div>
+            <button id="btn-refresh-bonos" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          </div>
+          <div id="admin-bono-filters" style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px;">
+            <button type="button" class="btn btn-primary admin-bono-filter" data-filter="all" style="padding:4px 8px; font-size:0.72rem;">Todos</button>
+            <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="active" style="padding:4px 8px; font-size:0.72rem;">Activos</button>
+            <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="pending" style="padding:4px 8px; font-size:0.72rem;">Por verificar</button>
+            <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="exhausted" style="padding:4px 8px; font-size:0.72rem;">Agotados</button>
+          </div>
+          <input id="admin-bono-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
+          <div id="admin-bonos-list" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
       </div>
 

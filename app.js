@@ -1534,6 +1534,7 @@
     }
     renderLoyaltyCard(false);
     updateSummary();
+    fetchAndRenderClientBonoBanner(normalized);
   }
 
   let loyaltyRotateTimer = null;
@@ -3085,6 +3086,7 @@
           state.loyalty = { cutsCount: 0, freeCutsEarned: 0, isFreeCut: false, loaded: false, phone: "" };
           renderLoyaltyCard(false);
           updateSummary();
+          fetchAndRenderClientBonoBanner("");
         }
       });
     }
@@ -3818,6 +3820,13 @@
           : '<span style="color:#fde68a; font-size:0.75rem; font-weight:700;">⏳ Pendiente confirmar</span>';
 
         const retouchInfo = computeRetouchInfo(b.serviceId, b.day);
+        const clientBono = getActiveVerifiedBonoForPhone(phone);
+        const pendingBono = !clientBono ? getPendingBonoForPhone(phone) : null;
+        const bonoHtml = clientBono
+          ? `<div style="margin-top:4px;"><span class="bono-pill">🎟️ Bono: ${clientBono.remainingSessions}/${clientBono.totalSessions} restantes (${escapeHtml(clientBono.packageName || "Prepago")})</span></div>`
+          : pendingBono
+          ? `<div style="margin-top:4px;"><span class="bono-pill is-pending">⏳ Bono por verificar (${escapeHtml(pendingBono.packageName || "Prepago")})</span></div>`
+          : "";
         const info = document.createElement("div");
         info.style.cssText = "font-size: 0.85rem; line-height: 1.4;";
         info.innerHTML = `
@@ -3829,6 +3838,7 @@
           <div style="opacity:0.8;">${escapeHtml(phone || "Sin teléfono")}</div>
           <div style="opacity:0.7; font-size:0.78rem;">${escapeHtml(serviceLabel)}</div>
           ${retouchInfo ? `<div style="margin-top:4px;"><span class="retouch-pill ${retouchInfo.isDue ? "is-due" : ""}">🔁 ${escapeHtml(retouchInfo.label)}</span></div>` : ""}
+          ${bonoHtml}
         `;
 
         const actions = document.createElement("div");
@@ -3956,6 +3966,22 @@
         };
         templatesRow.appendChild(passportJumpBtn);
 
+        if (clientBono) {
+          const redeemBtn = document.createElement("button");
+          redeemBtn.type = "button";
+          redeemBtn.className = "btn btn-primary";
+          redeemBtn.style.cssText = "padding:4px 8px; font-size:0.7rem; background:#16a34a; border-color:#22c55e;";
+          redeemBtn.textContent = `🎟️ -1 sesión (${clientBono.remainingSessions})`;
+          redeemBtn.onclick = async () => {
+            if (!confirm(`¿Descontar 1 sesión del bono "${clientBono.packageName}" de ${displayName}? (Quedarán ${clientBono.remainingSessions - 1}/${clientBono.totalSessions})`)) return;
+            redeemBtn.disabled = true;
+            const res = await redeemBonoSessionAction(clientBono.id, phone, `Asistió a cita ${b.day || ""} ${b.slot || ""}`);
+            alert(res.message || (res.ok ? "Sesión descontada." : "No se pudo descontar la sesión."));
+            renderFilteredBookings();
+          };
+          templatesRow.appendChild(redeemBtn);
+        }
+
         const copyLinkBtn = document.createElement("button");
         copyLinkBtn.type = "button";
         copyLinkBtn.className = "btn btn-secondary";
@@ -4072,6 +4098,9 @@
     } catch (err) {
       listEl.innerHTML = '<div style="color:#fecaca;">Error al cargar las citas. Intenta de nuevo.</div>';
     }
+    fetchAllBonosForBarber().then(() => {
+      if (allBookings.length && !modal.hidden) renderFilteredBookings();
+    }).catch(() => {});
   }
 
   // --- MODO BARBERO OCULTO (3 toques en el logo) ---
@@ -5776,17 +5805,23 @@
       btn.disabled = false;
       btn.textContent = "Consultar";
 
-      if (!entry) {
+      // Vista pública: solo último estilo, nivel de degradado, fecha y saldo de bono (NUNCA notas internas del barbero)
+      const bonoLookup = await fetchClientBonosPublic(phone);
+      const bonoHtml = buildPublicBonosHtml(bonoLookup);
+
+      if (!entry && !bonoHtml) {
         resEl.textContent = "Aún no encontramos registros para ese número. ¡Aparecerá después de tu primera cita!";
         return;
       }
-      // Vista pública: solo último estilo, nivel de degradado y fecha (NUNCA notas internas del barbero)
-      resEl.innerHTML = `
-        <div><strong>${escapeHtml(entry.clientName || "Cliente")}</strong></div>
-        <div>✂️ Último estilo: <strong>${escapeHtml(entry.lastStyle || "Sin especificar")}</strong></div>
-        ${entry.fadeLevel ? `<div>📏 Largo / degradado: ${escapeHtml(entry.fadeLevel)}</div>` : ""}
-        <div>📅 Última visita: ${escapeHtml(entry.lastDate || "—")}</div>
-      `;
+      resEl.innerHTML = entry
+        ? `
+          <div><strong>${escapeHtml(entry.clientName || "Cliente")}</strong></div>
+          <div>✂️ Último estilo: <strong>${escapeHtml(entry.lastStyle || "Sin especificar")}</strong></div>
+          ${entry.fadeLevel ? `<div>📏 Largo / degradado: ${escapeHtml(entry.fadeLevel)}</div>` : ""}
+          <div>📅 Última visita: ${escapeHtml(entry.lastDate || "—")}</div>
+          ${bonoHtml}
+        `
+        : bonoHtml;
     };
   }
 
@@ -6296,6 +6331,13 @@
       filtered.forEach((e) => {
         const card = document.createElement("div");
         card.className = "admin-item-card";
+        const activeBono = getActiveVerifiedBonoForPhone(e.phone);
+        const pendingBono = !activeBono ? getPendingBonoForPhone(e.phone) : null;
+        const bonoLine = activeBono
+          ? `<div style="margin-top:2px;"><span class="bono-pill">🎟️ Bono: ${activeBono.remainingSessions}/${activeBono.totalSessions} sesiones (${escapeHtml(activeBono.packageName || "Prepago")})</span></div>`
+          : pendingBono
+          ? `<div style="margin-top:2px;"><span class="bono-pill is-pending">⏳ Bono por verificar Pago Móvil</span></div>`
+          : "";
         card.innerHTML = `
           <div style="display:flex; justify-content:space-between; gap:6px;">
             <strong>${escapeHtml(e.clientName || "Cliente")}</strong>
@@ -6303,14 +6345,45 @@
           </div>
           <div style="font-size:0.76rem; opacity:0.85;">${escapeHtml(e.phone || "")} · ${escapeHtml(e.lastStyle || "—")} ${e.fadeLevel ? `(${escapeHtml(e.fadeLevel)})` : ""}</div>
           ${e.barberNotes ? `<div style="font-size:0.74rem; color:#93c5fd;">🔒 ${escapeHtml(e.barberNotes)}</div>` : ""}
+          ${bonoLine}
         `;
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
         const editBtn = document.createElement("button");
         editBtn.type = "button";
         editBtn.className = "btn btn-secondary";
-        editBtn.style.cssText = "padding:3px 8px; font-size:0.72rem; align-self:flex-start;";
+        editBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
         editBtn.textContent = "Editar";
         editBtn.onclick = () => fillPassportForm(e);
-        card.appendChild(editBtn);
+        acts.appendChild(editBtn);
+
+        if (activeBono) {
+          const redeemBtn = document.createElement("button");
+          redeemBtn.type = "button";
+          redeemBtn.className = "btn btn-primary";
+          redeemBtn.style.cssText = "padding:3px 8px; font-size:0.72rem; background:#16a34a; border-color:#22c55e;";
+          redeemBtn.textContent = `🎟️ -1 sesión (${activeBono.remainingSessions})`;
+          redeemBtn.onclick = async () => {
+            if (!confirm(`¿Descontar 1 sesión del bono "${activeBono.packageName}" de ${e.clientName || "Cliente"}? (Quedarán ${activeBono.remainingSessions - 1}/${activeBono.totalSessions})`)) return;
+            redeemBtn.disabled = true;
+            const res = await redeemBonoSessionAction(activeBono.id, e.phone, "Asistió (desde Pasaporte)");
+            showFb(res.message || (res.ok ? "Sesión descontada." : "Error al descontar sesión."));
+            renderPassportList();
+          };
+          acts.appendChild(redeemBtn);
+        }
+
+        const bonoJumpBtn = document.createElement("button");
+        bonoJumpBtn.type = "button";
+        bonoJumpBtn.className = "btn btn-secondary";
+        bonoJumpBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
+        bonoJumpBtn.textContent = activeBono ? "Ver bono" : "🎟️ Crear bono";
+        bonoJumpBtn.onclick = () => {
+          openBarberAdminModal("bonos", { phone: e.phone, clientName: e.clientName || "" });
+        };
+        acts.appendChild(bonoJumpBtn);
+
+        card.appendChild(acts);
         pListEl.appendChild(card);
       });
     };
@@ -6381,6 +6454,986 @@
         loadAllPassports();
       };
     }
+
+    // --- Tab Radar de Clientes Inactivos ---
+    await initBarberRadarTab(showFb);
+
+    // --- Tab Bonos / Paquetes Prepagos ---
+    await initBarberBonosTab(showFb, passportPrefill);
+  }
+
+  // =========================================================================
+  // MÓDULOS NUEVOS:
+  // A. Radar de clientes inactivos (Modo Barbero)
+  // B. Bonos / paquetes prepagos simples (compatibles con Pago Móvil)
+  // =========================================================================
+  const BONOS_STORAGE_KEY = "manubarbershop_bonos_v1";
+  let bonosCache = loadLocalJson(BONOS_STORAGE_KEY, []);
+
+  function isBonoVerified(bono) {
+    if (!bono) return false;
+    const raw = bono.Capture_Verificado ?? bono.captureVerified ?? "";
+    const s = normalizeText(raw);
+    return raw === true || s === "si" || s === "sí" || s === "true" || s === "1" || s === "verificado";
+  }
+
+  function normalizeBonoObj(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const total = Math.max(1, Number(raw.totalSessions) || 1);
+    const used = Math.max(0, Math.min(total, Number(raw.usedSessions) || 0));
+    const remaining = Math.max(0, total - used);
+    const verified = isBonoVerified(raw);
+    const status =
+      raw.status === "cancelled"
+        ? "cancelled"
+        : remaining <= 0
+        ? "exhausted"
+        : verified
+        ? "active"
+        : "pending_verification";
+    return {
+      id: String(raw.id || "").trim(),
+      phone: normalizeVePhone(raw.phone || ""),
+      clientName: String(raw.clientName || "Cliente").trim(),
+      packageId: String(raw.packageId || "custom").trim(),
+      packageName: String(raw.packageName || "Bono prepago").trim(),
+      totalSessions: total,
+      usedSessions: used,
+      remainingSessions: remaining,
+      priceUsd: Number(raw.priceUsd) || 0,
+      paymentRef: String(raw.paymentRef || "").trim(),
+      captureUrl: String(raw.captureUrl || "").trim(),
+      Capture_Verificado: verified ? "SI" : "NO",
+      status,
+      createdAt: String(raw.createdAt || "").trim(),
+      updatedAt: String(raw.updatedAt || "").trim(),
+      history: Array.isArray(raw.history) ? raw.history : [],
+    };
+  }
+
+  function getBonoPackages() {
+    const services = state.config?.services || [];
+    const classic = services.find((s) => s.id === "corte-clasico");
+    const combo = services.find((s) => s.id === "corte-barba");
+    const classicPrice = Number(classic?.price ?? 5) || 5;
+    const comboPrice = Number(combo?.price ?? 6) || 6;
+    return [
+      { id: "bono-3-clasico", name: "3 Cortes Clásicos", sessions: 3, priceUsd: classicPrice * 3 },
+      { id: "bono-4-clasico", name: "4 Cortes Clásicos", sessions: 4, priceUsd: classicPrice * 4 },
+      { id: "bono-3-combo", name: "3 Combos Corte + Barba", sessions: 3, priceUsd: comboPrice * 3 },
+      { id: "bono-4-combo", name: "4 Combos Corte + Barba", sessions: 4, priceUsd: comboPrice * 4 },
+      { id: "custom", name: "Personalizado", sessions: 3, priceUsd: classicPrice * 3 },
+    ];
+  }
+
+  function getActiveVerifiedBonoForPhone(phone, list) {
+    const norm = normalizeVePhone(phone);
+    if (!norm) return null;
+    const src = Array.isArray(list) ? list : bonosCache;
+    return (
+      src
+        .map(normalizeBonoObj)
+        .find((b) => b && b.phone === norm && isBonoVerified(b) && b.remainingSessions > 0 && b.status !== "cancelled") ||
+      null
+    );
+  }
+
+  function getPendingBonoForPhone(phone, list) {
+    const norm = normalizeVePhone(phone);
+    if (!norm) return null;
+    const src = Array.isArray(list) ? list : bonosCache;
+    return (
+      src
+        .map(normalizeBonoObj)
+        .find((b) => b && b.phone === norm && !isBonoVerified(b) && b.remainingSessions > 0 && b.status !== "cancelled") ||
+      null
+    );
+  }
+
+  async function fetchAllBonosForBarber() {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (endpoint && barberMode.active && barberMode.pin) {
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const res = await fetch(`${endpoint}${sep}action=bonos_all&pin=${encodeURIComponent(barberMode.pin)}&t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.bonos)) {
+          bonosCache = data.bonos.map(normalizeBonoObj).filter(Boolean);
+          saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+          return bonosCache;
+        }
+      } catch (err) {
+        console.warn("[Bonos] Usando respaldo local:", err);
+      }
+    }
+    bonosCache = loadLocalJson(BONOS_STORAGE_KEY, []).map(normalizeBonoObj).filter(Boolean);
+    return bonosCache;
+  }
+
+  async function fetchClientBonosPublic(phone) {
+    const norm = normalizeVePhone(phone);
+    if (!norm) return { bonos: [], totalRemainingSessions: 0 };
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (endpoint) {
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const res = await fetch(`${endpoint}${sep}action=bonos&phone=${encodeURIComponent(norm)}&t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.bonos)) {
+          const bonos = data.bonos.map(normalizeBonoObj).filter(Boolean);
+          return {
+            bonos,
+            totalRemainingSessions: Number(data.totalRemainingSessions) || bonos.reduce((s, b) => s + (isBonoVerified(b) ? b.remainingSessions : 0), 0),
+          };
+        }
+      } catch (err) {
+        console.warn("[Bonos] Consulta pública con respaldo local:", err);
+      }
+    }
+    const localBonos = loadLocalJson(BONOS_STORAGE_KEY, [])
+      .map(normalizeBonoObj)
+      .filter((b) => b && b.phone === norm && b.status !== "cancelled");
+    return {
+      bonos: localBonos,
+      totalRemainingSessions: localBonos.reduce((s, b) => s + (isBonoVerified(b) ? b.remainingSessions : 0), 0),
+    };
+  }
+
+  function buildPublicBonosHtml(bonoLookup) {
+    const list = (bonoLookup && Array.isArray(bonoLookup.bonos) ? bonoLookup.bonos : []).filter(
+      (b) => b && b.remainingSessions > 0 && b.status !== "cancelled"
+    );
+    if (!list.length) return "";
+    const active = list.filter((b) => isBonoVerified(b));
+    const pending = list.filter((b) => !isBonoVerified(b));
+    const rows = [];
+    active.forEach((b) => {
+      rows.push(
+        `<div><span class="bono-pill">🎟️ Bono activo</span> <strong>${escapeHtml(b.packageName)}</strong> — Te quedan <strong>${b.remainingSessions} de ${b.totalSessions}</strong> sesiones.</div>`
+      );
+    });
+    pending.forEach((b) => {
+      rows.push(
+        `<div><span class="bono-pill is-pending">⏳ Por verificar</span> <strong>${escapeHtml(b.packageName)}</strong> (${b.totalSessions} sesiones) — pendiente validar Pago Móvil.</div>`
+      );
+    });
+    return `<div class="passport-bono-box">${rows.join("")}</div>`;
+  }
+
+  async function fetchAndRenderClientBonoBanner(phone) {
+    const banner = document.getElementById("client-bono-banner");
+    if (!banner) return;
+    const norm = normalizeVePhone(phone);
+    if (norm.length !== 11) {
+      banner.hidden = true;
+      banner.innerHTML = "";
+      return;
+    }
+    const lookup = await fetchClientBonosPublic(norm);
+    const active = lookup.bonos.find((b) => isBonoVerified(b) && b.remainingSessions > 0 && b.status !== "cancelled");
+    const pending = !active ? lookup.bonos.find((b) => !isBonoVerified(b) && b.remainingSessions > 0 && b.status !== "cancelled") : null;
+    if (active) {
+      banner.classList.remove("is-pending");
+      banner.innerHTML = `🎟️ <strong>Bono prepago activo:</strong> ${escapeHtml(active.packageName)} — te quedan <strong>${active.remainingSessions} de ${active.totalSessions}</strong> sesiones. Manu puede descontar 1 sesión al asistir.`;
+      banner.hidden = false;
+    } else if (pending) {
+      banner.classList.add("is-pending");
+      banner.innerHTML = `⏳ <strong>Bono registrado:</strong> ${escapeHtml(pending.packageName)} (${pending.totalSessions} sesiones) — pendiente de verificar capture de Pago Móvil.`;
+      banner.hidden = false;
+    } else {
+      banner.hidden = true;
+      banner.innerHTML = "";
+    }
+  }
+
+  async function redeemBonoSessionAction(bonoId, phone, note) {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    const localList = loadLocalJson(BONOS_STORAGE_KEY, []).map(normalizeBonoObj).filter(Boolean);
+    const targetLocal = localList.find((b) => (bonoId && b.id === bonoId) || (!bonoId && b.phone === normalizeVePhone(phone) && isBonoVerified(b) && b.remainingSessions > 0));
+
+    if (endpoint && barberMode.active && barberMode.pin) {
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "redeem_bono_session",
+            pin: barberMode.pin,
+            id: bonoId || "",
+            phone: phone || "",
+            note: note || "Asistió a cita",
+          }),
+        });
+        const data = await res.json();
+        if (data && data.ok && data.bono) {
+          const updated = normalizeBonoObj(data.bono);
+          bonosCache = bonosCache.some((x) => x.id === updated.id)
+            ? bonosCache.map((x) => (x.id === updated.id ? updated : x))
+            : [updated, ...bonosCache];
+          saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+          return { ok: true, message: data.message, bono: updated };
+        }
+        if (data && data.ok === false) {
+          return { ok: false, message: data.message || "No se pudo descontar la sesión." };
+        }
+      } catch (err) {
+        console.warn("[Bonos] Sin conexión al descontar sesión, usando respaldo local:", err);
+      }
+    }
+
+    if (!targetLocal) {
+      return { ok: false, message: "No se encontró un bono activo." };
+    }
+    if (!isBonoVerified(targetLocal)) {
+      return { ok: false, message: "Primero verifica el capture de Pago Móvil (Capture_Verificado)." };
+    }
+    if (targetLocal.remainingSessions <= 0) {
+      return { ok: false, message: "Este bono ya no tiene sesiones disponibles." };
+    }
+    const nextUsed = targetLocal.usedSessions + 1;
+    const nextRem = Math.max(0, targetLocal.totalSessions - nextUsed);
+    const updatedLocal = {
+      ...targetLocal,
+      usedSessions: nextUsed,
+      remainingSessions: nextRem,
+      status: nextRem <= 0 ? "exhausted" : "active",
+      updatedAt: new Date().toISOString(),
+    };
+    bonosCache = localList.map((x) => (x.id === updatedLocal.id ? updatedLocal : x));
+    saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+    return {
+      ok: true,
+      message: nextRem > 0
+        ? `Sesión descontada (local). Quedan ${nextRem} de ${updatedLocal.totalSessions}.`
+        : "Última sesión descontada (local). Bono agotado.",
+      bono: updatedLocal,
+    };
+  }
+
+  function formatSlot12h(slotStr) {
+    const norm = normalizeSlot(slotStr || "");
+    const m = norm.match(/^(\d{2}):(\d{2})$/);
+    if (!m) return slotStr || "";
+    let h = Number(m[1]);
+    const min = m[2];
+    const ampm = h >= 12 ? "PM" : "AM";
+    h = h % 12;
+    if (h === 0) h = 12;
+    return `${h}:${min} ${ampm}`;
+  }
+
+  function computeDaysBetweenDates(fromDateStr, toDateStr) {
+    const m1 = String(fromDateStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const m2 = String(toDateStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m1 || !m2) return null;
+    const d1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]), 12, 0, 0);
+    const d2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]), 12, 0, 0);
+    return Math.floor((d2 - d1) / 86400000);
+  }
+
+  function getNextTwoFreeSlots(bookingsList) {
+    const upcomingDays = buildUpcomingDates().filter((d) => d.enabled !== false);
+    const caracasNow = getCaracasNowInfo();
+    const interval = getSlotIntervalMinutes();
+    const occupiedMap = {};
+    (Array.isArray(bookingsList) ? bookingsList : []).forEach((b) => {
+      const d = String(b.day || "").trim();
+      const s = normalizeSlot(b.slot || "");
+      if (d && s) {
+        if (!occupiedMap[d]) occupiedMap[d] = new Set();
+        occupiedMap[d].add(s);
+      }
+    });
+
+    const picks = [];
+    for (let i = 0; i < upcomingDays.length && picks.length < 2; i++) {
+      const dayObj = upcomingDays[i];
+      const baseSlots = generateTimeSlots(dayObj.open || "09:00", dayObj.close || "20:30", interval);
+      const extraForDay = (state.adminExtraSlots || [])
+        .filter((item) => item && item.day === dayObj.day && item.slot)
+        .map((item) => normalizeSlot(item.slot));
+      const slotSet = new Set(baseSlots.map((s) => normalizeSlot(s)));
+      extraForDay.forEach((s) => slotSet.add(s));
+      const allSlots = Array.from(slotSet).sort((a, b) => (timeToMinutes(a) ?? 0) - (timeToMinutes(b) ?? 0));
+      const occ = occupiedMap[dayObj.day] || new Set();
+
+      let dayPickMin = -999;
+      for (let j = 0; j < allSlots.length && picks.length < 2; j++) {
+        const s = allSlots[j];
+        const min = timeToMinutes(s);
+        if (min === null) continue;
+        if (dayObj.isToday && min <= caracasNow.minutes + 15) continue;
+        if (occ.has(s) || isSlotBlockedBySchedule(s, dayObj.day)) continue;
+        if (picks.length === 1 && picks[0].day === dayObj.day && min - dayPickMin < 60) continue;
+
+        const dayPrefix = dayObj.isToday
+          ? "Hoy"
+          : i === 1
+          ? `Mañana (${dayObj.shortLabel})`
+          : dayObj.shortLabel;
+        picks.push({
+          day: dayObj.day,
+          slot: s,
+          label: `${dayPrefix} a las ${formatSlot12h(s)}`,
+        });
+        dayPickMin = min;
+      }
+    }
+    return picks;
+  }
+
+  async function initBarberRadarTab(showFb) {
+    const refreshBtn = document.getElementById("btn-refresh-radar");
+    const summaryEl = document.getElementById("admin-radar-summary");
+    const nextSlotsEl = document.getElementById("admin-radar-next-slots");
+    const listEl = document.getElementById("admin-radar-list");
+    const searchInp = document.getElementById("admin-radar-search");
+    const filterBtns = document.querySelectorAll(".admin-radar-filter");
+    if (!listEl) return;
+
+    let activeBucket = "all";
+    let radarClients = [];
+    let radarBookings = [];
+    let suggestedSlots = [];
+
+    const renderRadar = () => {
+      const q = (searchInp?.value || "").trim().toLowerCase();
+      const withoutUpcoming = radarClients.filter((c) => !c.hasUpcomingBooking && c.daysInactive !== null && c.daysInactive >= 21);
+      const count40 = withoutUpcoming.filter((c) => c.daysInactive >= 40).length;
+      const count30 = withoutUpcoming.filter((c) => c.daysInactive >= 30 && c.daysInactive < 40).length;
+      const count21 = withoutUpcoming.filter((c) => c.daysInactive >= 21 && c.daysInactive < 30).length;
+
+      if (summaryEl) {
+        summaryEl.innerHTML = `
+          <div class="radar-stat-card is-critical">
+            <div class="radar-stat-num">${count40}</div>
+            <div class="radar-stat-label">40+ días</div>
+          </div>
+          <div class="radar-stat-card is-warning">
+            <div class="radar-stat-num">${count30}</div>
+            <div class="radar-stat-label">30–39 días</div>
+          </div>
+          <div class="radar-stat-card is-retouch">
+            <div class="radar-stat-num">${count21}</div>
+            <div class="radar-stat-label">21–29 días</div>
+          </div>
+        `;
+      }
+
+      suggestedSlots = getNextTwoFreeSlots(radarBookings);
+      if (nextSlotsEl) {
+        if (suggestedSlots.length) {
+          nextSlotsEl.innerHTML = `🗓️ <strong>Próximos 2 horarios libres sugeridos para WhatsApp:</strong><br/>1) ${escapeHtml(suggestedSlots[0].label)}${suggestedSlots[1] ? `<br/>2) ${escapeHtml(suggestedSlots[1].label)}` : ""}`;
+          nextSlotsEl.hidden = false;
+        } else {
+          nextSlotsEl.hidden = true;
+        }
+      }
+
+      const filtered = withoutUpcoming.filter((c) => {
+        if (activeBucket === "40" && c.daysInactive < 40) return false;
+        if (activeBucket === "30" && (c.daysInactive < 30 || c.daysInactive >= 40)) return false;
+        if (activeBucket === "21" && (c.daysInactive < 21 || c.daysInactive >= 30)) return false;
+        if (q && !`${c.clientName || ""} ${c.phone || ""} ${c.lastStyle || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      listEl.innerHTML = "";
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="opacity:0.72; font-size:0.84rem;">No hay clientes inactivos en este filtro. ¡Buen ritmo de reservas!</div>';
+        return;
+      }
+
+      const groups = [
+        { key: "critical", title: "Críticos (40+ días sin cita)", cls: "is-critical", items: filtered.filter((c) => c.daysInactive >= 40) },
+        { key: "warning", title: "Inactivos (30–39 días sin cita)", cls: "", items: filtered.filter((c) => c.daysInactive >= 30 && c.daysInactive < 40) },
+        { key: "retouch", title: "Ciclo vencido (21–29 días)", cls: "is-retouch", items: filtered.filter((c) => c.daysInactive >= 21 && c.daysInactive < 30) },
+      ];
+
+      groups.forEach((grp) => {
+        if (!grp.items.length) return;
+        const header = document.createElement("div");
+        header.className = `radar-group-title ${grp.cls}`;
+        header.textContent = `${grp.title} · ${grp.items.length}`;
+        listEl.appendChild(header);
+
+        grp.items.forEach((c) => {
+          const card = document.createElement("div");
+          card.className = "admin-item-card";
+          const bonoInfo = c.bonoSummary;
+          const activeBono = bonoInfo && bonoInfo.remainingSessions > 0 ? bonoInfo : getActiveVerifiedBonoForPhone(c.phone);
+          const bonoBadge = activeBono
+            ? `<span class="bono-pill">🎟️ Bono: ${activeBono.remainingSessions} sesión(es)</span>`
+            : bonoInfo?.hasPending
+            ? `<span class="bono-pill is-pending">⏳ Bono por verificar</span>`
+            : "";
+
+          card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+              <strong>${escapeHtml(c.clientName || "Cliente")}</strong>
+              <span class="radar-days-pill ${grp.cls}">Hace ${c.daysInactive} días</span>
+            </div>
+            <div style="font-size:0.76rem; opacity:0.84;">${escapeHtml(c.phone || "")} · Última visita: ${escapeHtml(c.lastDate || "—")}${c.lastStyle ? ` · ${escapeHtml(c.lastStyle)}` : ""}</div>
+            ${bonoBadge ? `<div>${bonoBadge}</div>` : ""}
+          `;
+
+          const acts = document.createElement("div");
+          acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
+          const waPhone = formatVeWhatsappPhone(c.phone || "");
+          const waBtn = document.createElement("button");
+          waBtn.type = "button";
+          waBtn.className = "btn btn-primary";
+          waBtn.style.cssText = "padding:5px 9px; font-size:0.72rem;";
+          waBtn.textContent = "💬 WhatsApp (2 horarios)";
+          waBtn.disabled = !waPhone;
+          waBtn.onclick = () => {
+            if (!waPhone) return;
+            const slotLines = suggestedSlots.length
+              ? suggestedSlots.map((sl, idx) => `${idx === 0 ? "1️⃣" : "2️⃣"} ${sl.label}`).join("\n")
+              : "Escríbeme el día y la hora que mejor te quede esta semana.";
+            const msg = [
+              `¡Hola ${c.clientName || ""}! Ya van ${c.daysInactive} días desde tu último corte en ManuBarbershop y ya te toca un buen retoque ✂️`,
+              "",
+              suggestedSlots.length
+                ? "Tengo estos 2 horarios libres próximos para ti:"
+                : "¿Cuándo te gustaría pasar?",
+              slotLines,
+              "",
+              "¿Te aparto alguno? También puedes agendar directo en https://manubarbershop.vercel.app",
+            ].join("\n");
+            window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+          };
+
+          const pBtn = document.createElement("button");
+          pBtn.type = "button";
+          pBtn.className = "btn btn-secondary";
+          pBtn.style.cssText = "padding:5px 8px; font-size:0.72rem;";
+          pBtn.textContent = "🪪 Pasaporte";
+          pBtn.onclick = () => {
+            openBarberAdminModal("passport", {
+              phone: c.phone,
+              clientName: c.clientName,
+              lastStyle: c.lastStyle || "",
+              lastDate: c.lastDate || "",
+              fadeLevel: c.fadeLevel || "",
+              barberNotes: c.barberNotes || "",
+            });
+          };
+
+          acts.appendChild(waBtn);
+          acts.appendChild(pBtn);
+          card.appendChild(acts);
+          listEl.appendChild(card);
+        });
+      });
+    };
+
+    const loadRadar = async () => {
+      listEl.innerHTML = '<div style="opacity:0.7;">Analizando historial de clientes...</div>';
+      const todayStr = getCaracasNowInfo().dateStr;
+      const endpoint = state.config?.bookings?.endpointUrl?.trim();
+      let loadedFromDedicatedEndpoint = false;
+
+      if (endpoint && barberMode.active && barberMode.pin) {
+        try {
+          const sep = endpoint.includes("?") ? "&" : "?";
+          const res = await fetch(`${endpoint}${sep}action=inactive_radar&pin=${encodeURIComponent(barberMode.pin)}&t=${Date.now()}`, { redirect: "follow" });
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.clients)) {
+            radarClients = data.clients;
+            radarBookings = Array.isArray(data.bookings) ? data.bookings : [];
+            loadedFromDedicatedEndpoint = true;
+          }
+        } catch (err) {
+          console.warn("[Radar] Usando fallback cliente:", err);
+        }
+      }
+
+      if (!loadedFromDedicatedEndpoint) {
+        // Fallback automático: funciona aunque google-apps-script.gs aún no esté redeployado
+        const localPassports = Object.values(loadLocalJson(PASSPORT_STORAGE_KEY, {}));
+        let remotePassports = localPassports;
+        let bookings = getLocalBookings();
+
+        if (endpoint && barberMode.active && barberMode.pin) {
+          try {
+            const sep = endpoint.includes("?") ? "&" : "?";
+            const [pRes, bRes] = await Promise.all([
+              fetch(`${endpoint}${sep}action=stylepassport_all&pin=${encodeURIComponent(barberMode.pin)}&t=${Date.now()}`, { redirect: "follow" }),
+              fetch(`${endpoint}${sep}t=${Date.now()}`, { redirect: "follow" }),
+            ]);
+            const pJson = await pRes.json().catch(() => null);
+            const bJson = await bRes.json().catch(() => null);
+            if (pJson && pJson.ok && Array.isArray(pJson.entries)) {
+              remotePassports = pJson.entries;
+            }
+            if (bJson && Array.isArray(bJson.bookings)) {
+              bookings = bJson.bookings;
+            }
+          } catch (err) {
+            console.warn("[Radar] Usando caché local:", err);
+          }
+        }
+
+        const upcomingPhones = new Set(
+          bookings
+            .filter((b) => b.day && b.day >= todayStr)
+            .map((b) => normalizeVePhone(b.clientPhone || ""))
+            .filter(Boolean)
+        );
+
+        radarBookings = bookings;
+        radarClients = remotePassports
+          .map((e) => {
+            const phone = normalizeVePhone(e.phone || "");
+            const lastDate = String(e.lastDate || "").trim();
+            const daysInactive = computeDaysBetweenDates(lastDate, todayStr);
+            const activeBono = getActiveVerifiedBonoForPhone(phone);
+            return {
+              phone,
+              clientName: e.clientName || "Cliente",
+              lastStyle: e.lastStyle || "",
+              fadeLevel: e.fadeLevel || "",
+              lastDate,
+              barberNotes: e.barberNotes || "",
+              daysInactive,
+              hasUpcomingBooking: upcomingPhones.has(phone),
+              bonoSummary: activeBono ? { remainingSessions: activeBono.remainingSessions, count: 1, hasPending: false } : null,
+            };
+          })
+          .filter((c) => c.phone && c.lastDate && c.daysInactive !== null && c.daysInactive >= 0)
+          .sort((a, b) => (b.daysInactive || 0) - (a.daysInactive || 0));
+      }
+
+      renderRadar();
+    };
+
+    filterBtns.forEach((btn) => {
+      btn.onclick = () => {
+        activeBucket = btn.dataset.bucket || "all";
+        filterBtns.forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("btn-primary", isAct);
+          b.classList.toggle("btn-secondary", !isAct);
+        });
+        renderRadar();
+      };
+    });
+    if (searchInp) searchInp.oninput = renderRadar;
+    if (refreshBtn) {
+      refreshBtn.onclick = async () => {
+        await loadRadar();
+        showFb("Radar de clientes actualizado.");
+      };
+    }
+
+    loadRadar();
+  }
+
+  async function initBarberBonosTab(showFb, prefill) {
+    const idInp = document.getElementById("admin-bono-id");
+    const phoneInp = document.getElementById("admin-bono-phone");
+    const nameInp = document.getElementById("admin-bono-name");
+    const pkgSel = document.getElementById("admin-bono-package");
+    const pkgNameInp = document.getElementById("admin-bono-pkg-name");
+    const sessionsInp = document.getElementById("admin-bono-sessions");
+    const priceInp = document.getElementById("admin-bono-price");
+    const bsPreviewEl = document.getElementById("admin-bono-bs-preview");
+    const copyPmBtn = document.getElementById("btn-copy-bono-pagomovil");
+    const refInp = document.getElementById("admin-bono-ref");
+    const capInput = document.getElementById("admin-bono-capture-input");
+    const capBtn = document.getElementById("btn-admin-bono-capture");
+    const capStatus = document.getElementById("admin-bono-capture-status");
+    const capUrlInp = document.getElementById("admin-bono-capture-url");
+    const verifiedChk = document.getElementById("admin-bono-verified");
+    const saveBtn = document.getElementById("btn-save-admin-bono");
+    const clearBtn = document.getElementById("btn-clear-admin-bono");
+    const refreshBtn = document.getElementById("btn-refresh-bonos");
+    const searchInp = document.getElementById("admin-bono-search");
+    const filterBtns = document.querySelectorAll(".admin-bono-filter");
+    const listEl = document.getElementById("admin-bonos-list");
+    if (!listEl || !pkgSel) return;
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    const packages = getBonoPackages();
+    pkgSel.innerHTML = packages
+      .map((p) => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}${p.id !== "custom" ? ` (${p.sessions} ses. · $${p.priceUsd})` : ""}</option>`)
+      .join("");
+
+    const updateBsPreview = () => {
+      if (!bsPreviewEl) return;
+      const usd = Number(priceInp?.value || 0);
+      const bsText = formatBs(usd);
+      bsPreviewEl.textContent = bsText ? `Total: $${usd} USD (${bsText})` : `Total: $${usd} USD`;
+    };
+
+    const applyPackagePreset = () => {
+      const selected = packages.find((p) => p.id === pkgSel.value);
+      if (!selected || selected.id === "custom") return;
+      if (pkgNameInp) pkgNameInp.value = selected.name;
+      if (sessionsInp) sessionsInp.value = String(selected.sessions);
+      if (priceInp) priceInp.value = String(selected.priceUsd);
+      updateBsPreview();
+    };
+
+    pkgSel.onchange = applyPackagePreset;
+    if (priceInp) priceInp.oninput = updateBsPreview;
+
+    const clearBonoForm = () => {
+      if (idInp) idInp.value = "";
+      if (phoneInp) phoneInp.value = "";
+      if (nameInp) nameInp.value = "";
+      if (pkgSel) pkgSel.value = packages[0].id;
+      applyPackagePreset();
+      if (refInp) refInp.value = "";
+      if (capUrlInp) capUrlInp.value = "";
+      if (capStatus) { capStatus.hidden = true; capStatus.textContent = ""; }
+      if (verifiedChk) verifiedChk.checked = false;
+      if (saveBtn) saveBtn.textContent = "Guardar Bono";
+    };
+
+    if (clearBtn) clearBtn.onclick = clearBonoForm;
+    applyPackagePreset();
+
+    if (prefill && prefill.phone) {
+      if (phoneInp) phoneInp.value = prefill.phone;
+      if (nameInp && prefill.clientName) nameInp.value = prefill.clientName;
+    }
+
+    if (copyPmBtn) {
+      copyPmBtn.onclick = async () => {
+        const pm = getPagoMovilConfig();
+        const cleanId = getPagoMovilCleanId(pm.id);
+        const usd = Number(priceInp?.value || 0);
+        const bsText = formatBs(usd);
+        const pkgLabel = (pkgNameInp?.value || "Bono prepago").trim();
+        const clientLabel = (nameInp?.value || "").trim();
+        const lines = [
+          `Pago Móvil — ${pkgLabel}${clientLabel ? ` (${clientLabel})` : ""}`,
+          `Banco: ${pm.bank}${pm.bankName ? ` (${pm.bankName})` : ""}`,
+          `Cédula/RIF: ${cleanId}`,
+          `Teléfono: ${pm.phone}`,
+          `Monto: $${usd} USD${bsText ? ` / ${bsText}` : ""}`,
+        ];
+        const ok = await copyTextWithFallback(lines.join("\n"));
+        if (ok) showCopyFeedback(copyPmBtn, "Copiar Pago Móvil");
+      };
+    }
+
+    if (capBtn && capInput) {
+      capBtn.onclick = () => capInput.click();
+      capInput.onchange = async () => {
+        const file = capInput.files?.[0];
+        if (!file) return;
+        if (capStatus) {
+          capStatus.hidden = false;
+          capStatus.textContent = "Comprimiendo y subiendo capture...";
+        }
+        try {
+          const compressed = await compressCaptureImage(file, 1024, 0.75);
+          const url = await uploadCaptureToGas(compressed);
+          if (url) {
+            if (capUrlInp) capUrlInp.value = url;
+            if (capStatus) capStatus.textContent = "✅ Capture subido correctamente.";
+          } else {
+            if (capStatus) capStatus.textContent = "⚠️ No se pudo subir automático. Pega la URL o verifica el capture por WhatsApp.";
+          }
+        } catch (err) {
+          if (capStatus) capStatus.textContent = "⚠️ Error al procesar la imagen.";
+        }
+      };
+    }
+
+    let activeFilter = "all";
+
+    const fillBonoForm = (b) => {
+      if (idInp) idInp.value = b.id || "";
+      if (phoneInp) phoneInp.value = b.phone || "";
+      if (nameInp) nameInp.value = b.clientName || "";
+      if (pkgSel) pkgSel.value = packages.some((p) => p.id === b.packageId) ? b.packageId : "custom";
+      if (pkgNameInp) pkgNameInp.value = b.packageName || "";
+      if (sessionsInp) sessionsInp.value = String(b.totalSessions || 3);
+      if (priceInp) priceInp.value = String(b.priceUsd || 0);
+      if (refInp) refInp.value = b.paymentRef || "";
+      if (capUrlInp) capUrlInp.value = b.captureUrl || "";
+      if (verifiedChk) verifiedChk.checked = isBonoVerified(b);
+      if (saveBtn) saveBtn.textContent = "Actualizar Bono";
+      updateBsPreview();
+    };
+
+    const renderBonosList = () => {
+      const q = (searchInp?.value || "").trim().toLowerCase();
+      const filtered = bonosCache.filter((b) => {
+        if (!b || b.status === "cancelled") return false;
+        const verified = isBonoVerified(b);
+        if (activeFilter === "active" && (!verified || b.remainingSessions <= 0)) return false;
+        if (activeFilter === "pending" && verified) return false;
+        if (activeFilter === "exhausted" && b.remainingSessions > 0) return false;
+        if (q && !`${b.clientName || ""} ${b.phone || ""} ${b.packageName || ""} ${b.paymentRef || ""}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      listEl.innerHTML = "";
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="opacity:0.72; font-size:0.84rem;">No hay bonos registrados para este filtro.</div>';
+        return;
+      }
+
+      filtered.forEach((b) => {
+        const verified = isBonoVerified(b);
+        const card = document.createElement("div");
+        card.className = "admin-item-card";
+        const pillHtml = b.remainingSessions <= 0
+          ? '<span class="bono-pill is-exhausted">Agotado</span>'
+          : verified
+          ? '<span class="bono-pill">✅ Capture_Verificado</span>'
+          : '<span class="bono-pill is-pending">⏳ Por verificar</span>';
+
+        const dots = [];
+        for (let i = 1; i <= b.totalSessions; i++) {
+          const isUsed = i <= b.usedSessions;
+          dots.push(`<span class="bono-session-dot ${isUsed ? "is-used" : ""}">${i}</span>`);
+        }
+
+        card.innerHTML = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap;">
+            <strong>${escapeHtml(b.clientName || "Cliente")}</strong>
+            ${pillHtml}
+          </div>
+          <div style="font-size:0.76rem; opacity:0.86;">${escapeHtml(b.phone || "")} · <strong>${escapeHtml(b.packageName || "Bono")}</strong> ($${Number(b.priceUsd || 0).toFixed(2)})</div>
+          <div style="font-size:0.76rem; color:${b.remainingSessions > 0 ? "#86efac" : "#cbd5e1"}; font-weight:700;">Saldo restante: ${b.remainingSessions} de ${b.totalSessions} sesiones</div>
+          <div class="bono-sessions-dots">${dots.join("")}</div>
+          ${b.paymentRef ? `<div style="font-size:0.72rem; opacity:0.78;">Ref. Pago Móvil: ${escapeHtml(b.paymentRef)}</div>` : ""}
+          ${b.captureUrl ? `<div style="font-size:0.72rem;"><a href="${escapeHtml(b.captureUrl)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;">Ver capture</a></div>` : ""}
+        `;
+
+        const acts = document.createElement("div");
+        acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
+
+        if (verified && b.remainingSessions > 0) {
+          const redeemBtn = document.createElement("button");
+          redeemBtn.type = "button";
+          redeemBtn.className = "btn btn-primary";
+          redeemBtn.style.cssText = "padding:4px 9px; font-size:0.72rem; background:#16a34a; border-color:#22c55e;";
+          redeemBtn.textContent = "🎟️ -1 sesión";
+          redeemBtn.onclick = async () => {
+            if (!confirm(`¿Descontar 1 sesión del bono "${b.packageName}" de ${b.clientName}? (Quedarán ${b.remainingSessions - 1}/${b.totalSessions})`)) return;
+            redeemBtn.disabled = true;
+            const res = await redeemBonoSessionAction(b.id, b.phone, "Asistió (desde Bonos)");
+            showFb(res.message || (res.ok ? "Sesión descontada." : "No se pudo descontar la sesión."));
+            renderBonosList();
+          };
+          acts.appendChild(redeemBtn);
+        }
+
+        const verifyBtn = document.createElement("button");
+        verifyBtn.type = "button";
+        verifyBtn.className = "btn btn-secondary";
+        verifyBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+        verifyBtn.textContent = verified ? "Marcar pendiente" : "✅ Verificar capture";
+        verifyBtn.onclick = async () => {
+          verifyBtn.disabled = true;
+          const nextVerified = !verified;
+          if (endpoint) {
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  action: "verify_bono_payment",
+                  pin: barberMode.pin,
+                  id: b.id,
+                  verified: nextVerified,
+                }),
+              });
+              const data = await res.json();
+              if (data && data.ok && data.bono) {
+                bonosCache = bonosCache.map((x) => (x.id === b.id ? normalizeBonoObj(data.bono) : x));
+                saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+                showFb(data.message || "Estado actualizado.");
+                renderBonosList();
+                return;
+              }
+            } catch (err) {
+              console.warn("[Bonos] Error verificando en servidor:", err);
+            }
+          }
+          bonosCache = bonosCache.map((x) =>
+            x.id === b.id
+              ? {
+                  ...x,
+                  Capture_Verificado: nextVerified ? "SI" : "NO",
+                  status: x.remainingSessions <= 0 ? "exhausted" : nextVerified ? "active" : "pending_verification",
+                }
+              : x
+          );
+          saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+          showFb(nextVerified ? "Capture verificado (local)." : "Marcado pendiente (local).");
+          renderBonosList();
+        };
+        acts.appendChild(verifyBtn);
+
+        const waPhone = formatVeWhatsappPhone(b.phone || "");
+        const waBtn = document.createElement("button");
+        waBtn.type = "button";
+        waBtn.className = "btn btn-secondary";
+        waBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+        waBtn.textContent = "💬 Recibo WA";
+        waBtn.disabled = !waPhone;
+        waBtn.onclick = () => {
+          const msg = [
+            `🎟️ *Bono Prepago ManuBarbershop*`,
+            `Cliente: ${b.clientName}`,
+            `Paquete: ${b.packageName} ($${Number(b.priceUsd || 0).toFixed(2)} USD)`,
+            `Estado de pago: ${verified ? "Pago Móvil verificado ✅" : "Pendiente por verificar ⏳"}`,
+            `Saldo restante: *${b.remainingSessions} de ${b.totalSessions}* sesiones`,
+            ...(b.paymentRef ? [`Ref.: ${b.paymentRef}`] : []),
+            "",
+            "Agenda tu próximo turno en https://manubarbershop.vercel.app",
+          ].join("\n");
+          if (waPhone) window.open(`https://wa.me/${waPhone}?text=${encodeURIComponent(msg)}`, "_blank", "noopener");
+        };
+        acts.appendChild(waBtn);
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "btn btn-secondary";
+        editBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+        editBtn.textContent = "Editar";
+        editBtn.onclick = () => fillBonoForm(b);
+        acts.appendChild(editBtn);
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "btn btn-secondary";
+        delBtn.style.cssText = "padding:4px 8px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+        delBtn.textContent = "Borrar";
+        delBtn.onclick = async () => {
+          if (!confirm(`¿Eliminar el bono "${b.packageName}" de ${b.clientName}?`)) return;
+          if (endpoint) {
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "delete_bono", pin: barberMode.pin, id: b.id }),
+              });
+              const data = await res.json();
+              if (data && data.ok === false) {
+                showFb(data.message || "No se pudo eliminar en Google Sheets.");
+                return;
+              }
+            } catch (err) {
+              console.warn("[Bonos] Borrando local:", err);
+            }
+          }
+          bonosCache = bonosCache.filter((x) => x.id !== b.id);
+          saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+          showFb("Bono eliminado.");
+          renderBonosList();
+        };
+        acts.appendChild(delBtn);
+
+        card.appendChild(acts);
+        listEl.appendChild(card);
+      });
+    };
+
+    filterBtns.forEach((btn) => {
+      btn.onclick = () => {
+        activeFilter = btn.dataset.filter || "all";
+        filterBtns.forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle("btn-primary", isAct);
+          b.classList.toggle("btn-secondary", !isAct);
+        });
+        renderBonosList();
+      };
+    });
+    if (searchInp) searchInp.oninput = renderBonosList;
+    if (refreshBtn) {
+      refreshBtn.onclick = async () => {
+        await fetchAllBonosForBarber();
+        renderBonosList();
+        showFb("Lista de bonos actualizada.");
+      };
+    }
+
+    if (saveBtn) {
+      saveBtn.onclick = async () => {
+        const phone = normalizeVePhone(phoneInp?.value || "");
+        if (!phone || phone.length < 10) {
+          showFb("Ingresa un WhatsApp válido del cliente.");
+          return;
+        }
+        const totalSessions = Math.max(1, Math.min(20, Math.round(Number(sessionsInp?.value || 3))));
+        const priceUsd = Math.max(0, Number(priceInp?.value || 0));
+        const bonoPayload = {
+          id: (idInp?.value || "").trim() || `bono-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          phone,
+          clientName: (nameInp?.value || "").trim() || "Cliente",
+          packageId: pkgSel.value || "custom",
+          packageName: (pkgNameInp?.value || "").trim() || "Bono prepago",
+          totalSessions,
+          priceUsd,
+          paymentRef: (refInp?.value || "").trim(),
+          captureUrl: (capUrlInp?.value || "").trim(),
+          Capture_Verificado: verifiedChk?.checked ? "SI" : "NO",
+        };
+
+        saveBtn.disabled = true;
+        saveBtn.textContent = "Guardando...";
+        try {
+          if (endpoint) {
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "save_bono", pin: barberMode.pin, bono: bonoPayload }),
+              });
+              const data = await res.json();
+              if (data && data.ok && data.bono) {
+                const saved = normalizeBonoObj(data.bono);
+                bonosCache = bonosCache.some((x) => x.id === saved.id)
+                  ? bonosCache.map((x) => (x.id === saved.id ? saved : x))
+                  : [saved, ...bonosCache];
+                saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+                showFb(data.message || "Bono guardado en Google Sheets.");
+                clearBonoForm();
+                renderBonosList();
+                return;
+              }
+              if (data && data.ok === false) {
+                showFb(data.message || "Error al guardar bono.");
+                return;
+              }
+            } catch (err) {
+              console.warn("[Bonos] Guardando en respaldo local:", err);
+            }
+          }
+
+          const existing = bonosCache.find((x) => x.id === bonoPayload.id);
+          const localBono = normalizeBonoObj({
+            ...bonoPayload,
+            usedSessions: existing ? existing.usedSessions : 0,
+            createdAt: existing ? existing.createdAt : new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+          });
+          bonosCache = existing
+            ? bonosCache.map((x) => (x.id === localBono.id ? localBono : x))
+            : [localBono, ...bonosCache];
+          saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+          showFb("Bono guardado localmente (sin conexión).");
+          clearBonoForm();
+          renderBonosList();
+        } finally {
+          saveBtn.disabled = false;
+          if (!idInp?.value) saveBtn.textContent = "Guardar Bono";
+        }
+      };
+    }
+
+    await fetchAllBonosForBarber();
+    renderBonosList();
   }
 
   document.addEventListener("DOMContentLoaded", () => {

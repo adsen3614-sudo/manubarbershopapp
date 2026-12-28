@@ -1002,6 +1002,467 @@ function recordStyleLastCut_(body) {
   return { ok: true };
 }
 
+// --- 1. Radar de Clientes Inactivos (Modo Barbero) ---
+function parseDateUtcNoon_(dateStr) {
+  const m = String(dateStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return null;
+  return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0);
+}
+
+function getInactiveClientsRadar_(pin) {
+  const pinCheck = verifyBarberPin_(pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const timeZone = "America/Caracas";
+  const todayStr = Utilities.formatDate(new Date(), timeZone, "yyyy-MM-dd");
+  const todayUtc = parseDateUtcNoon_(todayStr);
+
+  // 1) Citas activas/próximas para excluir clientes con reserva y sugerir 2 horarios libres
+  const bookingsSheet = getBookingsSheet_();
+  const bookings = readBookings_(bookingsSheet);
+  const upcomingByPhone = {};
+  bookings.forEach(function (b) {
+    if (!b.day || b.day < todayStr) return;
+    const p = normalizePhone_(b.clientPhone);
+    if (!p) return;
+    if (!upcomingByPhone[p] || b.day < upcomingByPhone[p].day) {
+      upcomingByPhone[p] = { day: b.day, slot: b.slot || "" };
+    }
+  });
+
+  // 2) Mapa de clientes desde Pasaporte_Estilo (fuente principal de última visita)
+  const clientsByPhone = {};
+  const passportSheet = getStylePassportSheet_();
+  const pLastRow = passportSheet.getLastRow();
+  if (pLastRow >= 2) {
+    const pRows = passportSheet.getRange(2, 1, pLastRow - 1, 7).getValues();
+    pRows.forEach(function (r) {
+      const phone = normalizePhone_(r[0]);
+      if (!phone) return;
+      const lastDate = extractDateStr_(r[4], timeZone) || extractDateStr_(r[6], timeZone) || "";
+      clientsByPhone[phone] = {
+        phone: phone,
+        clientName: String(r[1] || "").trim() || "Cliente",
+        lastStyle: String(r[2] || "").trim(),
+        fadeLevel: String(r[3] || "").trim(),
+        lastDate: lastDate,
+        barberNotes: String(r[5] || "").trim(),
+        source: "Pasaporte_Estilo",
+      };
+    });
+  }
+
+  // 3) Respaldo desde Fidelizacion para clientes que reservaron antes de Pasaporte_Estilo
+  const loyaltySheet = getLoyaltySheet_();
+  const lLastRow = loyaltySheet.getLastRow();
+  if (lLastRow >= 2) {
+    const lRows = loyaltySheet.getRange(2, 1, lLastRow - 1, 6).getValues();
+    lRows.forEach(function (r) {
+      const phone = normalizePhone_(r[0]);
+      if (!phone) return;
+      const lastDate = extractDateStr_(r[4], timeZone) || "";
+      if (!clientsByPhone[phone]) {
+        clientsByPhone[phone] = {
+          phone: phone,
+          clientName: String(r[1] || "").trim() || "Cliente",
+          lastStyle: "",
+          fadeLevel: "",
+          lastDate: lastDate,
+          barberNotes: "",
+          source: "Fidelizacion",
+        };
+      } else if (!clientsByPhone[phone].lastDate && lastDate) {
+        clientsByPhone[phone].lastDate = lastDate;
+      }
+    });
+  }
+
+  // 4) Resúmenes de bonos activos por cliente
+  const activeBonosByPhone = {};
+  const bonosRes = getAllBonos_(pin);
+  if (bonosRes && bonosRes.ok && Array.isArray(bonosRes.bonos)) {
+    bonosRes.bonos.forEach(function (bono) {
+      if (!bono.phone || bono.status === "cancelled" || bono.status === "exhausted") return;
+      if (!activeBonosByPhone[bono.phone]) {
+        activeBonosByPhone[bono.phone] = {
+          remainingSessions: 0,
+          count: 0,
+          hasPending: false,
+        };
+      }
+      if (isTruthyVerified_(bono.Capture_Verificado)) {
+        activeBonosByPhone[bono.phone].remainingSessions += Number(bono.remainingSessions) || 0;
+        activeBonosByPhone[bono.phone].count += 1;
+      } else {
+        activeBonosByPhone[bono.phone].hasPending = true;
+      }
+    });
+  }
+
+  const clients = Object.keys(clientsByPhone)
+    .map(function (phone) {
+      const c = clientsByPhone[phone];
+      const visitUtc = parseDateUtcNoon_(c.lastDate);
+      const daysInactive = visitUtc !== null && todayUtc !== null
+        ? Math.floor((todayUtc - visitUtc) / 86400000)
+        : null;
+      const upcoming = upcomingByPhone[phone] || null;
+      return {
+        phone: c.phone,
+        clientName: c.clientName,
+        lastStyle: c.lastStyle,
+        fadeLevel: c.fadeLevel,
+        lastDate: c.lastDate,
+        barberNotes: c.barberNotes,
+        source: c.source,
+        daysInactive: daysInactive,
+        hasUpcomingBooking: Boolean(upcoming),
+        upcomingBooking: upcoming,
+        bonoSummary: activeBonosByPhone[phone] || null,
+      };
+    })
+    .filter(function (c) {
+      return c.lastDate && c.daysInactive !== null && c.daysInactive >= 0;
+    })
+    .sort(function (a, b) {
+      return (b.daysInactive || 0) - (a.daysInactive || 0);
+    });
+
+  return {
+    ok: true,
+    today: todayStr,
+    clients: clients,
+    bookings: bookings,
+  };
+}
+
+// --- 2. Bonos / Paquetes Prepagos Simples (pestaña dedicada: Bonos_Prepago) ---
+const BONOS_SHEET_NAME = "Bonos_Prepago";
+const BONOS_HEADERS = [
+  "id",
+  "phone",
+  "clientName",
+  "packageId",
+  "packageName",
+  "totalSessions",
+  "usedSessions",
+  "remainingSessions",
+  "priceUsd",
+  "paymentRef",
+  "captureUrl",
+  "Capture_Verificado",
+  "status",
+  "createdAt",
+  "updatedAt",
+  "historyJson",
+];
+
+function isTruthyVerified_(val) {
+  const s = normalizeText_(val);
+  return val === true || s === "si" || s === "sí" || s === "true" || s === "1" || s === "verificado";
+}
+
+function getBonosSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(BONOS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(BONOS_SHEET_NAME);
+    sheet.appendRow(BONOS_HEADERS);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(BONOS_HEADERS);
+  }
+  return sheet;
+}
+
+function parseBonoHistory_(raw) {
+  try {
+    const parsed = JSON.parse(String(raw || "[]"));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function parseBonoRow_(r) {
+  const total = Math.max(1, Number(r[5]) || 1);
+  const used = Math.max(0, Math.min(total, Number(r[6]) || 0));
+  const remaining = Math.max(0, total - used);
+  const verified = isTruthyVerified_(r[11]);
+  let status = normalizeText_(r[12] || "");
+  if (!status || status === "active" || status === "pending_verification" || status === "exhausted") {
+    if (remaining <= 0) {
+      status = "exhausted";
+    } else if (verified) {
+      status = "active";
+    } else {
+      status = "pending_verification";
+    }
+  }
+  return {
+    id: String(r[0] || "").trim(),
+    phone: normalizePhone_(r[1]),
+    clientName: String(r[2] || "").trim(),
+    packageId: String(r[3] || "").trim(),
+    packageName: String(r[4] || "").trim(),
+    totalSessions: total,
+    usedSessions: used,
+    remainingSessions: remaining,
+    priceUsd: Number(r[8]) || 0,
+    paymentRef: String(r[9] || "").trim(),
+    captureUrl: String(r[10] || "").trim(),
+    Capture_Verificado: verified ? "SI" : "NO",
+    status: status,
+    createdAt: String(r[13] || "").trim(),
+    updatedAt: String(r[14] || "").trim(),
+    history: parseBonoHistory_(r[15]),
+  };
+}
+
+function getAllBonos_(pin) {
+  const pinCheck = verifyBarberPin_(pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const sheet = getBonosSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, bonos: [] };
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, BONOS_HEADERS.length).getValues();
+  const bonos = rows
+    .map(parseBonoRow_)
+    .filter(function (b) { return Boolean(b.id && b.phone); })
+    .sort(function (a, b) {
+      return String(b.updatedAt || b.createdAt || "").localeCompare(String(a.updatedAt || a.createdAt || ""));
+    });
+
+  return { ok: true, bonos: bonos };
+}
+
+function getBonosByPhone_(phone, pin) {
+  const normalized = normalizePhone_(phone);
+  if (!normalized) {
+    return { ok: false, message: "Número de WhatsApp inválido." };
+  }
+  const sheet = getBonosSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) {
+    return { ok: true, phone: normalized, bonos: [], totalRemainingSessions: 0 };
+  }
+
+  const isBarber = Boolean(pin) && verifyBarberPin_(pin).ok;
+  const rows = sheet.getRange(2, 1, lastRow - 1, BONOS_HEADERS.length).getValues();
+  let totalRemaining = 0;
+  const bonos = rows
+    .map(parseBonoRow_)
+    .filter(function (b) {
+      return b.id && b.phone === normalized && b.status !== "cancelled";
+    })
+    .map(function (b) {
+      if (b.Capture_Verificado === "SI" && b.remainingSessions > 0) {
+        totalRemaining += b.remainingSessions;
+      }
+      if (isBarber) return b;
+      return {
+        id: b.id,
+        phone: b.phone,
+        clientName: b.clientName,
+        packageId: b.packageId,
+        packageName: b.packageName,
+        totalSessions: b.totalSessions,
+        usedSessions: b.usedSessions,
+        remainingSessions: b.remainingSessions,
+        priceUsd: b.priceUsd,
+        Capture_Verificado: b.Capture_Verificado,
+        status: b.status,
+        createdAt: b.createdAt,
+        updatedAt: b.updatedAt,
+      };
+    });
+
+  return {
+    ok: true,
+    phone: normalized,
+    bonos: bonos,
+    totalRemainingSessions: totalRemaining,
+  };
+}
+
+function saveBono_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const bono = body.bono || body;
+  const phone = normalizePhone_(bono.phone);
+  if (!phone) return { ok: false, message: "WhatsApp del cliente inválido." };
+
+  const id = String(bono.id || ("bono-" + Date.now() + "-" + Math.floor(Math.random() * 1000))).trim();
+  const clientName = String(bono.clientName || "").trim().slice(0, 100) || "Cliente";
+  const packageId = String(bono.packageId || "custom").trim().slice(0, 60);
+  const packageName = String(bono.packageName || "").trim().slice(0, 120) || "Bono prepago";
+  const totalSessions = Math.max(1, Math.min(20, Math.round(Number(bono.totalSessions) || 3)));
+  const priceUsd = Math.max(0, Number(bono.priceUsd) || 0);
+  const paymentRef = String(bono.paymentRef || "").trim().slice(0, 60);
+  const captureUrl = String(bono.captureUrl || "").trim().slice(0, 500);
+  const verified = isTruthyVerified_(bono.Capture_Verificado);
+  const now = new Date().toISOString();
+
+  const sheet = getBonosSheet_();
+  const lastRow = sheet.getLastRow();
+
+  if (lastRow >= 2) {
+    const rows = sheet.getRange(2, 1, lastRow - 1, BONOS_HEADERS.length).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][0] || "").trim() === id) {
+        const prev = parseBonoRow_(rows[i]);
+        const used = Math.min(totalSessions, prev.usedSessions);
+        const remaining = Math.max(0, totalSessions - used);
+        const status = remaining <= 0 ? "exhausted" : (verified ? "active" : "pending_verification");
+        const history = prev.history.slice();
+        history.push({ at: now, action: "edit", verified: verified });
+        const rowValues = [
+          id, phone, clientName, packageId, packageName, totalSessions, used, remaining,
+          priceUsd, paymentRef, captureUrl, verified ? "SI" : "NO", status,
+          prev.createdAt || now, now, JSON.stringify(history.slice(-30)),
+        ];
+        sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
+        return { ok: true, message: "Bono actualizado.", bono: parseBonoRow_(rowValues) };
+      }
+    }
+  }
+
+  const used = 0;
+  const remaining = totalSessions;
+  const status = verified ? "active" : "pending_verification";
+  const history = [{ at: now, action: "created", delta: totalSessions, verified: verified, paymentRef: paymentRef }];
+  const rowValues = [
+    id, phone, clientName, packageId, packageName, totalSessions, used, remaining,
+    priceUsd, paymentRef, captureUrl, verified ? "SI" : "NO", status,
+    now, now, JSON.stringify(history),
+  ];
+  sheet.appendRow(rowValues);
+  return { ok: true, message: "Bono registrado correctamente.", bono: parseBonoRow_(rowValues) };
+}
+
+function verifyBonoPayment_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const id = String(body.id || "").trim();
+  if (!id) return { ok: false, message: "ID de bono inválido." };
+  const verified = isTruthyVerified_(body.verified !== undefined ? body.verified : body.Capture_Verificado);
+  const paymentRef = body.paymentRef !== undefined ? String(body.paymentRef || "").trim().slice(0, 60) : null;
+
+  const sheet = getBonosSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: false, message: "No hay bonos registrados." };
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, BONOS_HEADERS.length).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || "").trim() === id) {
+      const prev = parseBonoRow_(rows[i]);
+      const now = new Date().toISOString();
+      const nextRef = paymentRef !== null ? paymentRef : prev.paymentRef;
+      const nextStatus = prev.remainingSessions <= 0 ? "exhausted" : (verified ? "active" : "pending_verification");
+      const history = prev.history.slice();
+      history.push({ at: now, action: verified ? "payment_verified" : "payment_unverified", paymentRef: nextRef });
+      const rowValues = [
+        prev.id, prev.phone, prev.clientName, prev.packageId, prev.packageName,
+        prev.totalSessions, prev.usedSessions, prev.remainingSessions, prev.priceUsd,
+        nextRef, prev.captureUrl, verified ? "SI" : "NO", nextStatus,
+        prev.createdAt || now, now, JSON.stringify(history.slice(-30)),
+      ];
+      sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
+      return {
+        ok: true,
+        message: verified ? "Pago Móvil verificado. Bono activado." : "Bono marcado como pendiente de verificación.",
+        bono: parseBonoRow_(rowValues),
+      };
+    }
+  }
+  return { ok: false, message: "Bono no encontrado." };
+}
+
+function redeemBonoSession_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const id = String(body.id || "").trim();
+  const phone = normalizePhone_(body.phone || "");
+  const note = String(body.note || "Asistió a cita").trim().slice(0, 120);
+
+  const sheet = getBonosSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: false, message: "No hay bonos registrados." };
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, BONOS_HEADERS.length).getValues();
+  let targetIdx = -1;
+  for (let i = 0; i < rows.length; i++) {
+    const parsed = parseBonoRow_(rows[i]);
+    if (id && parsed.id === id) {
+      targetIdx = i;
+      break;
+    }
+    if (!id && phone && parsed.phone === phone && parsed.Capture_Verificado === "SI" && parsed.remainingSessions > 0) {
+      targetIdx = i;
+      break;
+    }
+  }
+  if (targetIdx === -1) {
+    return { ok: false, message: "No se encontró un bono activo con sesiones disponibles." };
+  }
+
+  const prev = parseBonoRow_(rows[targetIdx]);
+  if (prev.Capture_Verificado !== "SI") {
+    return { ok: false, message: "Primero verifica el capture de Pago Móvil (Capture_Verificado) antes de descontar sesiones." };
+  }
+  if (prev.remainingSessions <= 0) {
+    return { ok: false, message: "Este bono ya no tiene sesiones restantes." };
+  }
+
+  const now = new Date().toISOString();
+  const nextUsed = prev.usedSessions + 1;
+  const nextRemaining = Math.max(0, prev.totalSessions - nextUsed);
+  const nextStatus = nextRemaining <= 0 ? "exhausted" : "active";
+  const history = prev.history.slice();
+  history.push({ at: now, action: "redeem", delta: -1, note: note });
+
+  const rowValues = [
+    prev.id, prev.phone, prev.clientName, prev.packageId, prev.packageName,
+    prev.totalSessions, nextUsed, nextRemaining, prev.priceUsd,
+    prev.paymentRef, prev.captureUrl, prev.Capture_Verificado, nextStatus,
+    prev.createdAt || now, now, JSON.stringify(history.slice(-30)),
+  ];
+  sheet.getRange(targetIdx + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
+
+  return {
+    ok: true,
+    message: nextRemaining > 0
+      ? "Sesión descontada. Quedan " + nextRemaining + " de " + prev.totalSessions + "."
+      : "Última sesión descontada. Bono agotado.",
+    bono: parseBonoRow_(rowValues),
+  };
+}
+
+function deleteBono_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const id = String(body.id || "").trim();
+  if (!id) return { ok: false, message: "ID de bono inválido." };
+
+  const sheet = getBonosSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: false, message: "No hay bonos." };
+
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || "").trim() === id) {
+      sheet.deleteRow(i + 2);
+      return { ok: true, id: id, message: "Bono eliminado." };
+    }
+  }
+  return { ok: false, message: "No se encontró el bono." };
+}
+
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
@@ -1029,6 +1490,15 @@ function doGet(e) {
     }
     if (normalizeText_(params.action) === "stylepassport_all") {
       return jsonResponse_(getAllStylePassports_(params.pin));
+    }
+    if (normalizeText_(params.action) === "inactive_radar") {
+      return jsonResponse_(getInactiveClientsRadar_(params.pin));
+    }
+    if (normalizeText_(params.action) === "bonos") {
+      return jsonResponse_(getBonosByPhone_(params.phone, params.pin));
+    }
+    if (normalizeText_(params.action) === "bonos_all") {
+      return jsonResponse_(getAllBonos_(params.pin));
     }
 
     const barberId = normalizeText_(params.barberId);
@@ -1155,6 +1625,18 @@ function doPost(e) {
     }
     if (normalizeText_(body.action) === "update_style_last_cut") {
       return jsonResponse_(recordStyleLastCut_(body));
+    }
+    if (normalizeText_(body.action) === "save_bono") {
+      return jsonResponse_(saveBono_(body));
+    }
+    if (normalizeText_(body.action) === "verify_bono_payment") {
+      return jsonResponse_(verifyBonoPayment_(body));
+    }
+    if (normalizeText_(body.action) === "redeem_bono_session") {
+      return jsonResponse_(redeemBonoSession_(body));
+    }
+    if (normalizeText_(body.action) === "delete_bono") {
+      return jsonResponse_(deleteBono_(body));
     }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();
