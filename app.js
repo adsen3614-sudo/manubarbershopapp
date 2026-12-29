@@ -1166,7 +1166,12 @@
   }
 
   function isLoyaltyFreeCutActive() {
-    return getLoyaltyPromoConfig().enabled && Boolean(state.loyalty?.wonFreeCut) && hasPagoMovilCapture();
+    return (
+      getLoyaltyPromoConfig().enabled &&
+      Boolean(state.loyalty?.wonFreeCut) &&
+      !state.loyalty?.hasDoubtfulPayment &&
+      hasPagoMovilCapture()
+    );
   }
 
   function getWheelSlices() {
@@ -1320,7 +1325,7 @@
     const promo = getLoyaltyPromoConfig();
     if (endpointUrl && state.loyalty?.phone) {
       try {
-        await fetch(endpointUrl, {
+        const spinRes = await fetch(endpointUrl, {
           method: "POST",
           headers: { "Content-Type": "text/plain;charset=utf-8" },
           body: JSON.stringify({
@@ -1331,6 +1336,18 @@
           }),
           redirect: "follow",
         });
+        const spinData = await spinRes.json().catch(() => null);
+        if (spinData && spinData.ok === false && spinData.blockedByDoubtful) {
+          state.loyalty.wheelSpun = false;
+          state.loyalty.hasDoubtfulPayment = true;
+          if (els.loyaltyWheelResult) {
+            els.loyaltyWheelResult.textContent = `⚠️ ${spinData.message}`;
+            els.loyaltyWheelResult.hidden = false;
+          }
+          renderLoyaltyCard(false);
+          updateSummary();
+          return;
+        }
       } catch (err) {
         console.warn("[Ruleta VIP] No se pudo sincronizar el giro:", err);
       }
@@ -1410,7 +1427,7 @@
   }
 
   function isReferralActive() {
-    return Boolean(els.referralEnabled?.checked && hasPagoMovilCapture());
+    return Boolean(els.referralEnabled?.checked && hasPagoMovilCapture() && !state.loyalty?.hasDoubtfulPayment);
   }
 
   function getSelectedExtras() {
@@ -1461,6 +1478,8 @@
 
     if (loading) {
       els.loyaltyCardStatus.textContent = "Consultando...";
+    } else if (state.loyalty?.hasDoubtfulPayment) {
+      els.loyaltyCardStatus.textContent = "⚠️ Pago marcado como dudoso: promos bloqueadas hasta verificar con el barbero.";
     } else if (state.loyalty?.wonFreeCut || pendingPrize?.prize === "free") {
       els.loyaltyCardStatus.textContent = "🎉 ¡Corte gratis ganado! (Sujeto a verificación del pago)";
     } else if (isFree) {
@@ -1490,7 +1509,7 @@
       if (showWheel) {
         drawLoyaltyWheel();
         if (els.btnSpinWheel) {
-          els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun) || Boolean(pendingPrize);
+          els.btnSpinWheel.disabled = Boolean(state.loyalty?.wheelSpun) || Boolean(pendingPrize) || Boolean(state.loyalty?.hasDoubtfulPayment);
         }
       }
     }
@@ -1522,8 +1541,9 @@
         state.loyalty = {
           cutsCount: keepPending ? promo.requiredCuts : remoteCuts,
           freeCutsEarned: Number(data.freeCutsEarned) || 0,
-          isFreeCut: keepPending ? true : remoteIsFree,
-          wonFreeCut: state.loyalty?.phone === normalized ? Boolean(state.loyalty?.wonFreeCut) : false,
+          isFreeCut: Boolean(data.hasDoubtfulPayment) ? false : (keepPending ? true : remoteIsFree),
+          hasDoubtfulPayment: Boolean(data.hasDoubtfulPayment),
+          wonFreeCut: Boolean(data.hasDoubtfulPayment) ? false : (state.loyalty?.phone === normalized ? Boolean(state.loyalty?.wonFreeCut) : false),
           wheelSpun: state.loyalty?.phone === normalized ? Boolean(state.loyalty?.wheelSpun) : false,
           loaded: true,
           phone: normalized,
@@ -4014,32 +4034,61 @@
         approveBtn.className = curReview === "aprobado" ? "btn btn-primary" : "btn btn-secondary";
         approveBtn.style.cssText = "padding:4px 8px; font-size:0.7rem;";
         approveBtn.textContent = "✅ Aprobar Pago";
-        approveBtn.onclick = async () => {
-          approveBtn.disabled = true;
-          const next = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: "aprobado" });
-          state.adminPaymentReviews = next;
-          const saveRes = await saveAdminSection("paymentReviews", next, null, true);
-          if (saveRes && saveRes.ok === false && saveRes.message) {
-            alert(saveRes.message);
+        const submitBookingReview = async (status, btnEl) => {
+          btnEl.disabled = true;
+          const nextLocal = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: status });
+          state.adminPaymentReviews = nextLocal;
+          let handledByNewEndpoint = false;
+          if (endpoint && barberMode.pin) {
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  action: "set_booking_payment_review",
+                  pin: barberMode.pin,
+                  reviewKey,
+                  status,
+                  phone,
+                  clientName: displayName,
+                  hadReferral: Boolean(String(b.referralName || "").trim()),
+                }),
+              });
+              const data = await res.json().catch(() => null);
+              if (data && data.ok && data.paymentReviews) {
+                state.adminPaymentReviews = data.paymentReviews;
+                try {
+                  const raw = localStorage.getItem(ADMIN_CONFIG_STORAGE_KEY);
+                  const cur = raw ? JSON.parse(raw) : {};
+                  cur.paymentReviews = data.paymentReviews;
+                  localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify(cur));
+                } catch (_) {}
+                handledByNewEndpoint = true;
+                if (status === "dudoso" && data.message) {
+                  alert(data.message);
+                }
+              }
+            } catch (_) {
+              handledByNewEndpoint = false;
+            }
+          }
+          if (!handledByNewEndpoint) {
+            const saveRes = await saveAdminSection("paymentReviews", nextLocal, null, true);
+            if (saveRes && saveRes.ok === false && saveRes.message) {
+              alert(saveRes.message);
+            }
           }
           renderFilteredBookings();
         };
+
+        approveBtn.onclick = () => submitBookingReview("aprobado", approveBtn);
 
         const doubtBtn = document.createElement("button");
         doubtBtn.type = "button";
         doubtBtn.className = curReview === "dudoso" ? "btn btn-primary" : "btn btn-secondary";
         doubtBtn.style.cssText = "padding:4px 8px; font-size:0.7rem; color:#fde68a;";
         doubtBtn.textContent = "⚠️ Dudoso";
-        doubtBtn.onclick = async () => {
-          doubtBtn.disabled = true;
-          const next = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: "dudoso" });
-          state.adminPaymentReviews = next;
-          const saveRes = await saveAdminSection("paymentReviews", next, null, true);
-          if (saveRes && saveRes.ok === false && saveRes.message) {
-            alert(saveRes.message);
-          }
-          renderFilteredBookings();
-        };
+        doubtBtn.onclick = () => submitBookingReview("dudoso", doubtBtn);
 
         const noteInp = document.createElement("input");
         noteInp.type = "text";

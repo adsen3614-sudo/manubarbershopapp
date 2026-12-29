@@ -458,16 +458,167 @@ function findLoyaltyRowIndex_(sheet, normalizedPhone) {
   return -1;
 }
 
+function getDoubtfulReviewKeysMap_() {
+  const cfg = getAdminConfig_();
+  const reviews = (cfg && cfg.paymentReviews && typeof cfg.paymentReviews === "object")
+    ? cfg.paymentReviews
+    : {};
+  const map = {};
+  Object.keys(reviews).forEach(function (k) {
+    if (normalizeText_(reviews[k]) === "dudoso") {
+      map[k] = true;
+    }
+  });
+  return map;
+}
+
+function phoneHasDoubtfulPayment_(normalizedPhone) {
+  if (!normalizedPhone) return false;
+  const doubtfulKeys = getDoubtfulReviewKeysMap_();
+  if (!Object.keys(doubtfulKeys).length) return false;
+  const bookings = readBookings_(getBookingsSheet_());
+  return bookings.some(function (b) {
+    const key = String(b.day || "").trim() + "|" + String(b.slot || "").trim();
+    return Boolean(doubtfulKeys[key]) && normalizePhone_(b.clientPhone) === normalizedPhone;
+  });
+}
+
+function adjustLoyaltyCounts_(normalizedPhone, clientName, cutsDelta, refDelta) {
+  if (!normalizedPhone || (cutsDelta === 0 && refDelta === 0)) return null;
+  const sheet = getLoyaltySheet_();
+  const rowIndex = findLoyaltyRowIndex_(sheet, normalizedPhone);
+  const now = new Date().toISOString();
+  if (rowIndex === -1) {
+    const initCuts = Math.max(0, cutsDelta);
+    const initRefs = Math.max(0, refDelta);
+    if (initCuts === 0 && initRefs === 0) return null;
+    sheet.appendRow([normalizedPhone, clientName || "", initCuts, 0, now, initRefs]);
+    return { phone: normalizedPhone, cutsCount: initCuts, referralsCount: initRefs };
+  }
+  const row = sheet.getRange(rowIndex, 1, 1, 6).getValues()[0];
+  const nextCuts = Math.max(0, (Number(row[2]) || 0) + cutsDelta);
+  const nextFree = Number(row[3]) || 0;
+  const nextRefs = Math.max(0, (Number(row[5]) || 0) + refDelta);
+  sheet.getRange(rowIndex, 1, 1, 6).setValues([
+    [normalizedPhone, clientName || row[1] || "", nextCuts, nextFree, now, nextRefs],
+  ]);
+  return { phone: normalizedPhone, cutsCount: nextCuts, freeCutsEarned: nextFree, referralsCount: nextRefs };
+}
+
+function setAdminConfigKey_(section, dataObj) {
+  const sheet = getAdminConfigSheet_();
+  const lastRow = sheet.getLastRow();
+  const jsonStr = JSON.stringify(dataObj);
+  const nowStr = new Date().toISOString();
+  if (lastRow >= 2) {
+    const keys = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < keys.length; i++) {
+      if (String(keys[i][0] || "").trim() === section) {
+        sheet.getRange(i + 2, 2, 1, 2).setValues([[jsonStr, nowStr]]);
+        return;
+      }
+    }
+  }
+  sheet.appendRow([section, jsonStr, nowStr]);
+}
+
+function setBookingPaymentReview_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const reviewKey = String(body.reviewKey || "").trim();
+  const status = normalizeText_(body.status || "");
+  if (!reviewKey || (status !== "aprobado" && status !== "dudoso")) {
+    return { ok: false, message: "Datos inválidos para revisar el pago." };
+  }
+
+  const normalizedPhone = normalizePhone_(body.phone || "");
+  const clientName = String(body.clientName || "").trim();
+  const hadReferral = Boolean(body.hadReferral);
+
+  const cfg = getAdminConfig_();
+  const reviews = (cfg && cfg.paymentReviews && typeof cfg.paymentReviews === "object")
+    ? Object.assign({}, cfg.paymentReviews)
+    : {};
+  const reversals = (cfg && cfg.promoReversals && typeof cfg.promoReversals === "object")
+    ? Object.assign({}, cfg.promoReversals)
+    : {};
+
+  const prevStatus = normalizeText_(reviews[reviewKey] || "");
+  reviews[reviewKey] = status;
+  setAdminConfigKey_("paymentReviews", reviews);
+
+  let loyaltyMsg = "";
+  let loyalty = null;
+
+  if (status === "dudoso") {
+    const prevRev = reversals[reviewKey];
+    if (!prevRev || !prevRev.cutsRevoked) {
+      const refDelta = hadReferral ? -1 : 0;
+      loyalty = adjustLoyaltyCounts_(normalizedPhone, clientName, -1, refDelta);
+      reversals[reviewKey] = {
+        cutsRevoked: true,
+        refRevoked: hadReferral,
+        phone: normalizedPhone,
+        at: new Date().toISOString(),
+      };
+      setAdminConfigKey_("promoReversals", reversals);
+      loyaltyMsg = hadReferral
+        ? " Se descontó -1 sello y -1 referido por pago dudoso."
+        : " Se descontó -1 sello de Fidelización por pago dudoso.";
+    } else {
+      loyaltyMsg = " (Las promos de esta cita ya estaban revertidas.)";
+    }
+    if (prevStatus !== "dudoso") {
+      logNotificationEvent_({
+        type: "payment_pending",
+        title: "Pago dudoso (no cuenta promo)",
+        message: (clientName || "Cliente") + " (" + reviewKey.replace("|", " · ") + ") marcado como dudoso." + loyaltyMsg,
+        clientName: clientName,
+        clientPhone: body.phone || "",
+        day: reviewKey.split("|")[0] || "",
+        slot: reviewKey.split("|")[1] || "",
+        refId: reviewKey,
+        meta: { status: "dudoso" },
+      });
+    }
+  } else if (status === "aprobado") {
+    const prevRev = reversals[reviewKey];
+    if (prevRev && prevRev.cutsRevoked) {
+      const targetPhone = normalizedPhone || normalizePhone_(prevRev.phone || "");
+      const refRestore = prevRev.refRevoked ? 1 : 0;
+      loyalty = adjustLoyaltyCounts_(targetPhone, clientName, 1, refRestore);
+      delete reversals[reviewKey];
+      setAdminConfigKey_("promoReversals", reversals);
+      loyaltyMsg = refRestore
+        ? " Se restauró +1 sello y +1 referido."
+        : " Se restauró +1 sello de Fidelización.";
+    }
+  }
+
+  return {
+    ok: true,
+    reviewKey: reviewKey,
+    status: status,
+    paymentReviews: reviews,
+    loyalty: loyalty,
+    message: (status === "dudoso"
+      ? "Pago marcado como dudoso."
+      : "Pago aprobado (Capture Verificado).") + loyaltyMsg,
+  };
+}
+
 function getLoyaltyStatus_(phone, requiredCuts) {
   const req = Number(requiredCuts) > 0 ? Number(requiredCuts) : 4;
   const normalized = normalizePhone_(phone);
   if (!normalized) {
-    return { phone: "", cutsCount: 0, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false };
+    return { phone: "", cutsCount: 0, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false, hasDoubtfulPayment: false };
   }
+  const hasDoubtful = phoneHasDoubtfulPayment_(normalized);
   const sheet = getLoyaltySheet_();
   const rowIndex = findLoyaltyRowIndex_(sheet, normalized);
   if (rowIndex === -1) {
-    return { phone: normalized, cutsCount: 0, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false };
+    return { phone: normalized, cutsCount: 0, freeCutsEarned: 0, requiredCuts: req, isFreeCut: false, hasDoubtfulPayment: hasDoubtful };
   }
   const row = sheet.getRange(rowIndex, 1, 1, 6).getValues()[0];
   const cutsCount = Number(row[2]) || 0;
@@ -479,7 +630,8 @@ function getLoyaltyStatus_(phone, requiredCuts) {
     freeCutsEarned: freeCutsEarned,
     referralsCount: referralsCount,
     requiredCuts: req,
-    isFreeCut: cutsCount >= req,
+    isFreeCut: cutsCount >= req && !hasDoubtful,
+    hasDoubtfulPayment: hasDoubtful,
   };
 }
 
@@ -1924,6 +2076,13 @@ function redeemLoyaltyWheel_(phone, outcome, requiredCuts) {
   if (!normalized) {
     return { ok: false, message: "Teléfono inválido." };
   }
+  if (phoneHasDoubtfulPayment_(normalized)) {
+    return {
+      ok: false,
+      blockedByDoubtful: true,
+      message: "Tienes un pago marcado como dudoso. Verifícalo con el barbero para participar en la ruleta VIP.",
+    };
+  }
 
   const sheet = getLoyaltySheet_();
   const rowIndex = findLoyaltyRowIndex_(sheet, normalized);
@@ -2032,6 +2191,9 @@ function doPost(e) {
     }
     if (normalizeText_(body.action) === "clear_read_notifications") {
       return jsonResponse_(clearReadNotifications_(body));
+    }
+    if (normalizeText_(body.action) === "set_booking_payment_review") {
+      return jsonResponse_(setBookingPaymentReview_(body));
     }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();
