@@ -569,6 +569,7 @@ function setBookingPaymentReview_(body) {
     } else {
       loyaltyMsg = " (Las promos de esta cita ya estaban revertidas.)";
     }
+    updateFinanceStatusBySourceRef_("booking:" + reviewKey, "doubtful");
     if (prevStatus !== "dudoso") {
       logNotificationEvent_({
         type: "payment_pending",
@@ -594,6 +595,7 @@ function setBookingPaymentReview_(body) {
         ? " Se restauró +1 sello y +1 referido."
         : " Se restauró +1 sello de Fidelización.";
     }
+    updateFinanceStatusBySourceRef_("booking:" + reviewKey, "confirmed");
   }
 
   return {
@@ -1501,6 +1503,22 @@ function saveBono_(body) {
         ];
         sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
         const updatedBono = parseBonoRow_(rowValues);
+        if (verified && priceUsd > 0) {
+          saveFinanceEntryInternal_({
+            date: extractDateStr_(prev.createdAt || now, "America/Caracas") || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+            kind: "income",
+            category: "bono",
+            description: "Bono: " + packageName + " (" + totalSessions + " ses.)",
+            clientName: clientName,
+            clientPhone: phone,
+            paymentMethod: "pago_movil",
+            amountUsd: priceUsd,
+            status: "confirmed",
+            sourceRef: "bono:" + id,
+          });
+        } else if (!verified) {
+          updateFinanceStatusBySourceRef_("bono:" + id, "pending");
+        }
         logNotificationEvent_({
           type: verified ? "bono_retouch" : "payment_pending",
           title: verified ? "Bono actualizado (verificado)" : "Bono pendiente de Pago Móvil",
@@ -1526,6 +1544,20 @@ function saveBono_(body) {
   ];
   sheet.appendRow(rowValues);
   const createdBono = parseBonoRow_(rowValues);
+  if (verified && priceUsd > 0) {
+    saveFinanceEntryInternal_({
+      date: Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+      kind: "income",
+      category: "bono",
+      description: "Bono: " + packageName + " (" + totalSessions + " ses.)",
+      clientName: clientName,
+      clientPhone: phone,
+      paymentMethod: "pago_movil",
+      amountUsd: priceUsd,
+      status: "confirmed",
+      sourceRef: "bono:" + id,
+    });
+  }
   logNotificationEvent_({
     type: verified ? "bono_retouch" : "payment_pending",
     title: verified ? "Nuevo bono activo" : "Pago Móvil pendiente (Bono)",
@@ -1568,6 +1600,22 @@ function verifyBonoPayment_(body) {
       ];
       sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
       const verifiedBono = parseBonoRow_(rowValues);
+      if (verified && prev.priceUsd > 0) {
+        saveFinanceEntryInternal_({
+          date: Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+          kind: "income",
+          category: "bono",
+          description: "Bono: " + prev.packageName + " (" + prev.totalSessions + " ses.)",
+          clientName: prev.clientName,
+          clientPhone: prev.phone,
+          paymentMethod: "pago_movil",
+          amountUsd: prev.priceUsd,
+          status: "confirmed",
+          sourceRef: "bono:" + prev.id,
+        });
+      } else if (!verified) {
+        updateFinanceStatusBySourceRef_("bono:" + prev.id, "pending");
+      }
       logNotificationEvent_({
         type: verified ? "bono_retouch" : "payment_pending",
         title: verified ? "Pago Móvil de bono verificado" : "Bono marcado pendiente",
@@ -1998,6 +2046,234 @@ function handleUploadCapture_(body) {
   };
 }
 
+// --- 4. Sistema Administrativo / Finanzas Semanales (pestaña dedicada: Finanzas_Log) ---
+const FINANZAS_SHEET_NAME = "Finanzas_Log";
+const FINANZAS_HEADERS = [
+  "id",
+  "date",
+  "weekKey",
+  "kind",
+  "category",
+  "description",
+  "clientName",
+  "clientPhone",
+  "paymentMethod",
+  "amountUsd",
+  "bcvRate",
+  "amountBs",
+  "status",
+  "sourceRef",
+  "createdAt",
+];
+
+function getFinanzasSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sheet = ss.getSheetByName(FINANZAS_SHEET_NAME);
+  if (!sheet) {
+    sheet = ss.insertSheet(FINANZAS_SHEET_NAME);
+    sheet.appendRow(FINANZAS_HEADERS);
+  } else if (sheet.getLastRow() === 0) {
+    sheet.appendRow(FINANZAS_HEADERS);
+  }
+  return sheet;
+}
+
+function getIsoWeekKey_(dateStr) {
+  const m = String(dateStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return "";
+  const dt = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+  const dayNum = dt.getUTCDay() || 7;
+  dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1, 12, 0, 0));
+  const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+  return dt.getUTCFullYear() + "-W" + String(weekNo).padStart(2, "0");
+}
+
+function parseFinanceRow_(r) {
+  const timeZone = "America/Caracas";
+  const dateStr = extractDateStr_(r[1], timeZone) || String(r[1] || "").trim();
+  const kind = normalizeText_(r[3]) === "expense" ? "expense" : "income";
+  const statusRaw = normalizeText_(r[12] || "confirmed");
+  const status = (statusRaw === "pending" || statusRaw === "doubtful") ? statusRaw : "confirmed";
+  return {
+    id: String(r[0] || "").trim(),
+    date: dateStr,
+    weekKey: String(r[2] || "").trim() || getIsoWeekKey_(dateStr),
+    kind: kind,
+    category: String(r[4] || "").trim(),
+    description: String(r[5] || "").trim(),
+    clientName: String(r[6] || "").trim(),
+    clientPhone: String(r[7] || "").trim(),
+    paymentMethod: normalizeText_(r[8] || "efectivo_usd"),
+    amountUsd: Number(r[9]) || 0,
+    bcvRate: Number(r[10]) || 0,
+    amountBs: Number(r[11]) || 0,
+    status: status,
+    sourceRef: String(r[13] || "").trim(),
+    createdAt: String(r[14] || "").trim(),
+  };
+}
+
+function saveFinanceEntryInternal_(raw) {
+  const timeZone = "America/Caracas";
+  const todayStr = Utilities.formatDate(new Date(), timeZone, "yyyy-MM-dd");
+  const dateStr = extractDateStr_(raw.date, timeZone) || todayStr;
+  const weekKey = getIsoWeekKey_(dateStr);
+  const kind = normalizeText_(raw.kind) === "expense" ? "expense" : "income";
+  const category = String(raw.category || (kind === "expense" ? "insumo" : "corte")).trim().slice(0, 60);
+  const description = String(raw.description || "").trim().slice(0, 200);
+  const clientName = String(raw.clientName || "").trim().slice(0, 100);
+  const clientPhone = String(raw.clientPhone || "").trim().slice(0, 30);
+  const paymentMethod = normalizeText_(raw.paymentMethod || "pago_movil");
+  const amountUsd = Math.max(0, Number(Number(raw.amountUsd || 0).toFixed(2)));
+  const bcvInfo = getBcvRateInfo_();
+  const bcvRate = Number(raw.bcvRate) > 0 ? Number(raw.bcvRate) : (Number(bcvInfo.bcvRate) || 0);
+  const amountBs = Number(raw.amountBs) > 0
+    ? Number(Number(raw.amountBs).toFixed(2))
+    : (bcvRate > 0 ? Number((amountUsd * bcvRate).toFixed(2)) : 0);
+  const statusRaw = normalizeText_(raw.status || "confirmed");
+  const status = (statusRaw === "pending" || statusRaw === "doubtful") ? statusRaw : "confirmed";
+  const sourceRef = String(raw.sourceRef || "").trim().slice(0, 120);
+  const now = new Date().toISOString();
+  const id = String(raw.id || ("fin-" + Date.now() + "-" + Math.floor(Math.random() * 1000))).trim();
+
+  const sheet = getFinanzasSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const rows = sheet.getRange(2, 1, lastRow - 1, FINANZAS_HEADERS.length).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      const rowId = String(rows[i][0] || "").trim();
+      const rowRef = String(rows[i][13] || "").trim();
+      if (rowId === id || (sourceRef && rowRef === sourceRef)) {
+        const keepId = rowId || id;
+        const keepCreated = String(rows[i][14] || now).trim() || now;
+        const updatedRow = [
+          keepId, dateStr, weekKey, kind, category, description,
+          clientName, clientPhone, paymentMethod, amountUsd, bcvRate, amountBs,
+          status, sourceRef, keepCreated,
+        ];
+        sheet.getRange(i + 2, 1, 1, FINANZAS_HEADERS.length).setValues([updatedRow]);
+        return { entry: parseFinanceRow_(updatedRow), updated: true };
+      }
+    }
+  }
+
+  const newRow = [
+    id, dateStr, weekKey, kind, category, description,
+    clientName, clientPhone, paymentMethod, amountUsd, bcvRate, amountBs,
+    status, sourceRef, now,
+  ];
+  sheet.appendRow(newRow);
+  return { entry: parseFinanceRow_(newRow), updated: false };
+}
+
+function updateFinanceStatusBySourceRef_(sourceRef, newStatus) {
+  try {
+    const ref = String(sourceRef || "").trim();
+    if (!ref) return false;
+    const statusRaw = normalizeText_(newStatus || "confirmed");
+    const status = (statusRaw === "pending" || statusRaw === "doubtful") ? statusRaw : "confirmed";
+    const sheet = getFinanzasSheet_();
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return false;
+    const refs = sheet.getRange(2, 14, lastRow - 1, 1).getValues();
+    for (let i = 0; i < refs.length; i++) {
+      if (String(refs[i][0] || "").trim() === ref) {
+        sheet.getRange(i + 2, 13).setValue(status);
+        return true;
+      }
+    }
+    return false;
+  } catch (err) {
+    Logger.log("Error actualizando estado financiero: " + err);
+    return false;
+  }
+}
+
+function getFinanzasAll_(params) {
+  const pinCheck = verifyBarberPin_(params.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const sheet = getFinanzasSheet_();
+  const lastRow = sheet.getLastRow();
+  const cfg = getAdminConfig_();
+  const weeklyGoalUsd = Number(cfg && cfg.financeGoalUsd) || 100;
+  const bcvInfo = getBcvRateInfo_();
+
+  if (lastRow < 2) {
+    return {
+      ok: true,
+      entries: [],
+      weeklyGoalUsd: weeklyGoalUsd,
+      bcvRate: bcvInfo.bcvRate,
+    };
+  }
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, FINANZAS_HEADERS.length).getValues();
+  const entries = rows
+    .map(parseFinanceRow_)
+    .filter(function (e) { return Boolean(e.id && e.date); })
+    .sort(function (a, b) {
+      const d = String(b.date || "").localeCompare(String(a.date || ""));
+      return d !== 0 ? d : String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
+    });
+
+  return {
+    ok: true,
+    entries: entries,
+    weeklyGoalUsd: weeklyGoalUsd,
+    bcvRate: bcvInfo.bcvRate,
+  };
+}
+
+function saveFinanceEntry_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const entryObj = body.entry || body;
+  const amount = Number(entryObj.amountUsd);
+  if (!Number.isFinite(amount) || amount < 0) {
+    return { ok: false, message: "Monto USD inválido." };
+  }
+
+  const res = saveFinanceEntryInternal_(entryObj);
+  return {
+    ok: true,
+    updated: res.updated,
+    entry: res.entry,
+    message: res.updated ? "Movimiento actualizado en Finanzas_Log." : "Movimiento guardado en Finanzas_Log.",
+  };
+}
+
+function deleteFinanceEntry_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+
+  const id = String(body.id || "").trim();
+  if (!id) return { ok: false, message: "ID de movimiento inválido." };
+
+  const sheet = getFinanzasSheet_();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: false, message: "No hay movimientos registrados." };
+
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || "").trim() === id) {
+      sheet.deleteRow(i + 2);
+      return { ok: true, id: id, message: "Movimiento eliminado." };
+    }
+  }
+  return { ok: false, message: "Movimiento no encontrado." };
+}
+
+function saveFinanceGoal_(body) {
+  const pinCheck = verifyBarberPin_(body.pin);
+  if (!pinCheck.ok) return pinCheck;
+  const goal = Math.max(0, Number(body.weeklyGoalUsd) || 0);
+  setAdminConfigKey_("financeGoalUsd", goal);
+  return { ok: true, weeklyGoalUsd: goal, message: "Meta semanal actualizada." };
+}
+
 function doGet(e) {
   try {
     const params = (e && e.parameter) || {};
@@ -2037,6 +2313,9 @@ function doGet(e) {
     }
     if (normalizeText_(params.action) === "notifications") {
       return jsonResponse_(getNotifications_(params));
+    }
+    if (normalizeText_(params.action) === "finanzas_all") {
+      return jsonResponse_(getFinanzasAll_(params));
     }
 
     const barberId = normalizeText_(params.barberId);
@@ -2194,6 +2473,15 @@ function doPost(e) {
     }
     if (normalizeText_(body.action) === "set_booking_payment_review") {
       return jsonResponse_(setBookingPaymentReview_(body));
+    }
+    if (normalizeText_(body.action) === "save_finance_entry") {
+      return jsonResponse_(saveFinanceEntry_(body));
+    }
+    if (normalizeText_(body.action) === "delete_finance_entry") {
+      return jsonResponse_(deleteFinanceEntry_(body));
+    }
+    if (normalizeText_(body.action) === "save_finance_goal") {
+      return jsonResponse_(saveFinanceGoal_(body));
     }
     const barberId = String(body.barberId || "manu").trim();
     const serviceId = String(body.serviceId || "").trim();

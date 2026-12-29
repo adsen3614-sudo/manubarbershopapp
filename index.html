@@ -13,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=15" />
-  <script src="app.js?v=15" defer></script>
+  <link rel="stylesheet" href="style.css?v=16" />
+  <script src="app.js?v=16" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -710,6 +710,7 @@
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="radar" style="padding: 6px 12px; font-size: 0.8rem;">Radar</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="bonos" style="padding: 6px 12px; font-size: 0.8rem;">Bonos</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="alerts" style="padding: 6px 12px; font-size: 0.8rem;">Alertas <span id="barber-alerts-tab-badge" class="alerts-tab-badge" hidden>0</span></button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="finanzas" style="padding: 6px 12px; font-size: 0.8rem;">Finanzas</button>
       </div>
 
       <div id="barber-admin-body" style="overflow-y: auto; text-align: left; width: 100%; box-sizing: border-box; font-size: 0.86rem;">
@@ -1063,6 +1064,132 @@
           </div>
           <div id="admin-alerts-status" style="font-size:0.72rem; opacity:0.75; margin-bottom:6px;"></div>
           <div id="admin-alerts-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <!-- Tab Finanzas / Administración Semanal (Modo Barbero) -->
+        <div id="admin-tab-finanzas" class="admin-tab-pane" hidden>
+          <div class="fin-week-nav">
+            <button id="btn-fin-prev-week" type="button" class="btn btn-secondary fin-nav-btn" aria-label="Semana anterior">◀</button>
+            <div class="fin-week-center">
+              <strong id="fin-week-label">Semana actual</strong>
+              <button id="btn-fin-this-week" type="button" class="fin-link-btn">Ir a hoy</button>
+            </div>
+            <button id="btn-fin-next-week" type="button" class="btn btn-secondary fin-nav-btn" aria-label="Semana siguiente">▶</button>
+            <button id="btn-refresh-finanzas" type="button" class="btn btn-secondary fin-nav-btn" title="Actualizar">↻</button>
+          </div>
+
+          <div id="fin-kpi-grid" class="fin-kpi-grid">
+            <div class="fin-kpi-card is-income">
+              <span class="fin-kpi-label">Ingresos</span>
+              <strong id="fin-kpi-income">$0.00</strong>
+              <span id="fin-kpi-income-bs" class="fin-kpi-sub">Bs. 0,00</span>
+            </div>
+            <div class="fin-kpi-card is-expense">
+              <span class="fin-kpi-label">Gastos</span>
+              <strong id="fin-kpi-expense">$0.00</strong>
+              <span id="fin-kpi-expense-bs" class="fin-kpi-sub">Bs. 0,00</span>
+            </div>
+            <div class="fin-kpi-card is-net">
+              <span class="fin-kpi-label">Ganancia neta</span>
+              <strong id="fin-kpi-net">$0.00</strong>
+              <span id="fin-kpi-compare" class="fin-kpi-sub">Sin semana previa</span>
+            </div>
+            <div class="fin-kpi-card">
+              <span class="fin-kpi-label">Servicios / Ticket</span>
+              <strong id="fin-kpi-count">0</strong>
+              <span id="fin-kpi-avg" class="fin-kpi-sub">Prom. $0.00</span>
+            </div>
+          </div>
+
+          <div id="fin-pending-banner" class="fin-pending-banner" hidden></div>
+
+          <div class="fin-section-card">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;">
+              <strong style="font-size:0.78rem; color:#fbbf24;">Meta semanal (USD)</strong>
+              <div style="display:flex; gap:4px; align-items:center;">
+                <input id="fin-goal-input" type="number" min="0" step="5" class="form-input" style="width:76px; padding:4px 6px; font-size:0.76rem;" />
+                <button id="btn-save-fin-goal" type="button" class="btn btn-secondary" style="padding:4px 8px; font-size:0.72rem;">Guardar</button>
+              </div>
+            </div>
+            <div class="fin-goal-track"><div id="fin-goal-bar-fill" class="fin-goal-fill" style="width:0%;"></div></div>
+            <div id="fin-goal-text" style="font-size:0.72rem; color:#cbd5e1; margin-top:4px;">0% de la meta</div>
+          </div>
+
+          <div class="fin-section-card">
+            <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Ingresos por día (Lun – Dom)</strong>
+            <div id="fin-daily-chart" class="fin-daily-chart"></div>
+          </div>
+
+          <div class="fin-section-card">
+            <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Por método de pago y categoría</strong>
+            <div id="fin-methods-breakdown" class="fin-breakdown-list"></div>
+            <div id="fin-categories-breakdown" class="fin-breakdown-list" style="margin-top:8px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08);"></div>
+          </div>
+
+          <div class="fin-section-card">
+            <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Registrar ingreso o gasto</strong>
+            <input id="fin-entry-id" type="hidden" />
+            <input id="fin-entry-sourceref" type="hidden" />
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
+              <div>
+                <label class="admin-lbl">Tipo</label>
+                <select id="fin-entry-kind" class="form-input" style="font-size:0.78rem;">
+                  <option value="income">Ingreso (+)</option>
+                  <option value="expense">Gasto (-)</option>
+                </select>
+              </div>
+              <div>
+                <label class="admin-lbl">Categoría</label>
+                <select id="fin-entry-category" class="form-input" style="font-size:0.78rem;"></select>
+              </div>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 0.8fr 1fr; gap:6px; margin-bottom:6px;">
+              <div>
+                <label class="admin-lbl">Fecha</label>
+                <input id="fin-entry-date" type="date" class="form-input" style="font-size:0.76rem; padding:7px 6px;" />
+              </div>
+              <div>
+                <label class="admin-lbl">USD</label>
+                <input id="fin-entry-amount" type="number" min="0" step="0.5" placeholder="5" class="form-input" style="font-size:0.78rem;" />
+              </div>
+              <div>
+                <label class="admin-lbl">Método</label>
+                <select id="fin-entry-method" class="form-input" style="font-size:0.74rem; padding:7px 5px;">
+                  <option value="pago_movil">Pago Móvil</option>
+                  <option value="efectivo_usd">Efectivo $</option>
+                  <option value="efectivo_bs">Efectivo Bs.</option>
+                  <option value="transferencia">Transferencia</option>
+                  <option value="bono">Bono</option>
+                </select>
+              </div>
+            </div>
+            <div id="fin-entry-bs-preview" style="font-size:0.72rem; color:#fed7aa; margin-bottom:6px;">Monto BCV: —</div>
+            <input id="fin-entry-desc" type="text" class="form-input" placeholder="Detalle (ej. Corte + barba, cuchillas, transporte...)" maxlength="180" style="margin-bottom:6px; font-size:0.78rem;" />
+            <div style="display:grid; grid-template-columns:1fr 1fr 0.9fr; gap:6px; margin-bottom:8px;">
+              <input id="fin-entry-client" type="text" class="form-input" placeholder="Cliente (opcional)" style="font-size:0.76rem;" />
+              <input id="fin-entry-phone" type="tel" class="form-input" placeholder="WhatsApp" style="font-size:0.76rem;" />
+              <select id="fin-entry-status" class="form-input" style="font-size:0.74rem; padding:7px 5px;">
+                <option value="confirmed">Confirmado</option>
+                <option value="pending">Pendiente</option>
+                <option value="doubtful">Dudoso</option>
+              </select>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button id="btn-save-fin-entry" type="button" class="btn btn-primary" style="flex:1; padding:8px 12px; font-size:0.8rem;">Guardar movimiento</button>
+              <button id="btn-clear-fin-entry" type="button" class="btn btn-secondary" style="padding:8px 10px; font-size:0.78rem;">Limpiar</button>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            <button id="btn-copy-fin-report" type="button" class="btn btn-secondary" style="flex:1; padding:6px 10px; font-size:0.74rem;">📋 Copiar cierre semanal</button>
+            <button id="btn-export-fin-csv" type="button" class="btn btn-secondary" style="flex:1; padding:6px 10px; font-size:0.74rem;">⬇️ Exportar CSV</button>
+          </div>
+
+          <div style="font-weight:700; color:#fbbf24; font-size:0.8rem; margin:6px 0;">Movimientos de la semana</div>
+          <div id="fin-week-entries-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;"></div>
+
+          <div style="font-weight:700; color:#fbbf24; font-size:0.8rem; margin:6px 0;">Últimas 8 semanas</div>
+          <div id="fin-history-table" class="fin-history-table"></div>
         </div>
       </div>
 

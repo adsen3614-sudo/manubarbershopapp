@@ -4010,6 +4010,33 @@
           templatesRow.appendChild(redeemBtn);
         }
 
+        const bookingFinRef = `booking:${b.day || ""}|${b.slot || ""}`;
+        const existingFin = (Array.isArray(finanzasCache) ? finanzasCache : []).find((f) => f && f.sourceRef === bookingFinRef && f.status === "confirmed");
+        const chargeBtn = document.createElement("button");
+        chargeBtn.type = "button";
+        chargeBtn.className = existingFin ? "btn btn-secondary" : "btn btn-primary";
+        chargeBtn.style.cssText = existingFin
+          ? "padding:4px 7px; font-size:0.7rem; color:#86efac; border-color:rgba(34,197,94,0.45);"
+          : "padding:4px 8px; font-size:0.7rem;";
+        chargeBtn.textContent = existingFin ? `💰 Cobrado ($${Number(existingFin.amountUsd || 0).toFixed(2)})` : "💰 Cobrar";
+        chargeBtn.onclick = () => {
+          const svcObj = (state.config?.services || []).find((s) => s.id === b.serviceId || s.name === b.serviceId);
+          closeModal();
+          openBarberAdminModal("finanzas", {
+            kind: "income",
+            category: svcObj ? svcObj.id : "corte-clasico",
+            amountUsd: existingFin ? existingFin.amountUsd : (svcObj ? Number(svcObj.price || 5) : 5),
+            date: b.day || getCaracasNowInfo().dateStr,
+            description: `${svcObj ? svcObj.name : (b.serviceId || "Servicio")} (${b.slot || ""})`,
+            clientName: displayName,
+            clientPhone: phone,
+            paymentMethod: existingFin ? existingFin.paymentMethod : (verified ? "pago_movil" : "efectivo_usd"),
+            status: curReview === "dudoso" ? "doubtful" : "confirmed",
+            sourceRef: bookingFinRef,
+          });
+        };
+        templatesRow.appendChild(chargeBtn);
+
         const copyLinkBtn = document.createElement("button");
         copyLinkBtn.type = "button";
         copyLinkBtn.className = "btn btn-secondary";
@@ -4156,6 +4183,9 @@
       listEl.innerHTML = '<div style="color:#fecaca;">Error al cargar las citas. Intenta de nuevo.</div>';
     }
     fetchAllBonosForBarber().then(() => {
+      if (allBookings.length && !modal.hidden) renderFilteredBookings();
+    }).catch(() => {});
+    fetchAllFinanzasForBarber().then(() => {
       if (allBookings.length && !modal.hidden) renderFilteredBookings();
     }).catch(() => {});
   }
@@ -6526,6 +6556,9 @@
 
     // --- Tab Alertas / Notificaciones (Modo Barbero) ---
     await initBarberAlertsTab(showFb);
+
+    // --- Tab Finanzas / Administración Semanal (Modo Barbero) ---
+    await initBarberFinanzasTab(showFb, passportPrefill);
   }
 
   // =========================================================================
@@ -7978,6 +8011,627 @@
 
     renderAlertsList();
     pollBarberNotificationsIncremental(false);
+  }
+
+  // =========================================================================
+  // SISTEMA ADMINISTRATIVO / FINANZAS SEMANALES (Modo Barbero)
+  // - Semana estándar Lunes a Domingo (America/Caracas)
+  // - Ingresos, Gastos, Ganancia neta, Meta semanal, Gráfico L-D y Export CSV
+  // =========================================================================
+  const FINANZAS_STORAGE_KEY = "manubarbershop_finanzas_v1";
+  const FINANZAS_GOAL_KEY = "manubarbershop_finanzas_goal_v1";
+  let finanzasCache = loadLocalJson(FINANZAS_STORAGE_KEY, []);
+
+  const INCOME_CATEGORIES = [
+    { id: "corte-clasico", label: "Corte Clásico" },
+    { id: "corte-barba", label: "Corte + Barba" },
+    { id: "perfilado-barba", label: "Perfilado de Barba" },
+    { id: "extra", label: "Extra / Combo" },
+    { id: "bono", label: "Bono prepago" },
+    { id: "walkin", label: "Sin reserva (walk-in)" },
+    { id: "otro_ingreso", label: "Otro ingreso" },
+  ];
+  const EXPENSE_CATEGORIES = [
+    { id: "insumo", label: "Cuchillas / Insumos" },
+    { id: "producto", label: "Productos / Higiene" },
+    { id: "transporte", label: "Transporte / Domicilio" },
+    { id: "servicios", label: "Luz / Internet / Local" },
+    { id: "equipos", label: "Herramientas / Mant." },
+    { id: "otro_gasto", label: "Otro gasto" },
+  ];
+  const PAYMENT_METHOD_LABELS = {
+    pago_movil: "Pago Móvil",
+    efectivo_usd: "Efectivo $",
+    efectivo_bs: "Efectivo Bs.",
+    transferencia: "Transferencia",
+    bono: "Bono",
+  };
+
+  function getCategoryLabel(catId) {
+    const all = [...INCOME_CATEGORIES, ...EXPENSE_CATEGORIES];
+    const hit = all.find((c) => c.id === catId);
+    return hit ? hit.label : (catId || "Otro");
+  }
+
+  function parseUtcNoon(dateStr) {
+    const m = String(dateStr || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return null;
+    return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12, 0, 0));
+  }
+
+  function formatUtcDateStr(dt) {
+    const y = dt.getUTCFullYear();
+    const m = String(dt.getUTCMonth() + 1).padStart(2, "0");
+    const d = String(dt.getUTCDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+
+  function shiftDateStr(dateStr, deltaDays) {
+    const dt = parseUtcNoon(dateStr);
+    if (!dt) return dateStr;
+    dt.setUTCDate(dt.getUTCDate() + deltaDays);
+    return formatUtcDateStr(dt);
+  }
+
+  function getMondayOfWeekStr(dateStr) {
+    const dt = parseUtcNoon(dateStr) || parseUtcNoon(getCaracasNowInfo().dateStr);
+    const dow = dt.getUTCDay(); // 0=Dom, 1=Lun ... 6=Sab
+    const diffToMonday = dow === 0 ? -6 : 1 - dow;
+    dt.setUTCDate(dt.getUTCDate() + diffToMonday);
+    return formatUtcDateStr(dt);
+  }
+
+  function formatShortDayMonth(dateStr) {
+    const m = String(dateStr || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return dateStr || "";
+    const months = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"];
+    return `${Number(m[3])} ${months[Number(m[2]) - 1]}`;
+  }
+
+  function getIsoWeekKeyClient(dateStr) {
+    const dt = parseUtcNoon(dateStr);
+    if (!dt) return "";
+    const dayNum = dt.getUTCDay() || 7;
+    dt.setUTCDate(dt.getUTCDate() + 4 - dayNum);
+    const yearStart = new Date(Date.UTC(dt.getUTCFullYear(), 0, 1, 12, 0, 0));
+    const weekNo = Math.ceil((((dt - yearStart) / 86400000) + 1) / 7);
+    return `${dt.getUTCFullYear()}-W${String(weekNo).padStart(2, "0")}`;
+  }
+
+  async function fetchAllFinanzasForBarber() {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (endpoint && barberMode.active && barberMode.pin) {
+      try {
+        const sep = endpoint.includes("?") ? "&" : "?";
+        const res = await fetch(`${endpoint}${sep}action=finanzas_all&pin=${encodeURIComponent(barberMode.pin)}&t=${Date.now()}`, { redirect: "follow" });
+        const data = await res.json();
+        if (data && data.ok && Array.isArray(data.entries)) {
+          finanzasCache = data.entries;
+          saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
+          if (Number(data.weeklyGoalUsd) > 0) {
+            saveLocalJson(FINANZAS_GOAL_KEY, Number(data.weeklyGoalUsd));
+          }
+          return { ok: true, entries: finanzasCache, weeklyGoalUsd: Number(data.weeklyGoalUsd) || Number(loadLocalJson(FINANZAS_GOAL_KEY, 100)) };
+        }
+      } catch (err) {
+        console.warn("[Finanzas] Usando respaldo local:", err);
+      }
+    }
+    finanzasCache = loadLocalJson(FINANZAS_STORAGE_KEY, []);
+    return { ok: false, entries: finanzasCache, weeklyGoalUsd: Number(loadLocalJson(FINANZAS_GOAL_KEY, 100)) || 100 };
+  }
+
+  function csvEscapeCell(val) {
+    const s = String(val ?? "");
+    return `"${s.replace(/"/g, '""')}"`;
+  }
+
+  async function initBarberFinanzasTab(showFb, prefill) {
+    const prevBtn = document.getElementById("btn-fin-prev-week");
+    const nextBtn = document.getElementById("btn-fin-next-week");
+    const todayBtn = document.getElementById("btn-fin-this-week");
+    const refreshBtn = document.getElementById("btn-refresh-finanzas");
+    const weekLabelEl = document.getElementById("fin-week-label");
+
+    const kpiIncEl = document.getElementById("fin-kpi-income");
+    const kpiIncBsEl = document.getElementById("fin-kpi-income-bs");
+    const kpiExpEl = document.getElementById("fin-kpi-expense");
+    const kpiExpBsEl = document.getElementById("fin-kpi-expense-bs");
+    const kpiNetEl = document.getElementById("fin-kpi-net");
+    const kpiCompareEl = document.getElementById("fin-kpi-compare");
+    const kpiCountEl = document.getElementById("fin-kpi-count");
+    const kpiAvgEl = document.getElementById("fin-kpi-avg");
+    const pendingBannerEl = document.getElementById("fin-pending-banner");
+
+    const goalInp = document.getElementById("fin-goal-input");
+    const saveGoalBtn = document.getElementById("btn-save-fin-goal");
+    const goalFillEl = document.getElementById("fin-goal-bar-fill");
+    const goalTextEl = document.getElementById("fin-goal-text");
+
+    const dailyChartEl = document.getElementById("fin-daily-chart");
+    const methodsEl = document.getElementById("fin-methods-breakdown");
+    const categoriesEl = document.getElementById("fin-categories-breakdown");
+    const entriesListEl = document.getElementById("fin-week-entries-list");
+    const historyEl = document.getElementById("fin-history-table");
+
+    const idInp = document.getElementById("fin-entry-id");
+    const refInp = document.getElementById("fin-entry-sourceref");
+    const kindSel = document.getElementById("fin-entry-kind");
+    const catSel = document.getElementById("fin-entry-category");
+    const dateInp = document.getElementById("fin-entry-date");
+    const amountInp = document.getElementById("fin-entry-amount");
+    const methodSel = document.getElementById("fin-entry-method");
+    const bsPreviewEl = document.getElementById("fin-entry-bs-preview");
+    const descInp = document.getElementById("fin-entry-desc");
+    const clientInp = document.getElementById("fin-entry-client");
+    const phoneInp = document.getElementById("fin-entry-phone");
+    const statusSel = document.getElementById("fin-entry-status");
+    const saveEntryBtn = document.getElementById("btn-save-fin-entry");
+    const clearEntryBtn = document.getElementById("btn-clear-fin-entry");
+
+    const copyReportBtn = document.getElementById("btn-copy-fin-report");
+    const exportCsvBtn = document.getElementById("btn-export-fin-csv");
+
+    if (!weekLabelEl || !dailyChartEl || !entriesListEl) return;
+
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    const todayStr = getCaracasNowInfo().dateStr;
+    let selectedMonday = getMondayOfWeekStr(todayStr);
+    let weeklyGoalUsd = Number(loadLocalJson(FINANZAS_GOAL_KEY, 100)) || 100;
+    if (goalInp) goalInp.value = String(weeklyGoalUsd);
+
+    const populateCategories = (kind, preferredVal) => {
+      if (!catSel) return;
+      const list = kind === "expense" ? EXPENSE_CATEGORIES : INCOME_CATEGORIES;
+      catSel.innerHTML = list.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.label)}</option>`).join("");
+      if (preferredVal && list.some((c) => c.id === preferredVal)) {
+        catSel.value = preferredVal;
+      }
+    };
+
+    const updateBsPreview = () => {
+      if (!bsPreviewEl) return;
+      const usd = Number(amountInp?.value || 0);
+      const bsText = formatBs(usd);
+      bsPreviewEl.textContent = bsText ? `Monto BCV: ${bsText}` : "Monto BCV: —";
+    };
+
+    const clearForm = () => {
+      if (idInp) idInp.value = "";
+      if (refInp) refInp.value = "";
+      if (kindSel) kindSel.value = "income";
+      populateCategories("income");
+      if (dateInp) dateInp.value = todayStr;
+      if (amountInp) amountInp.value = "";
+      if (methodSel) methodSel.value = "pago_movil";
+      if (descInp) descInp.value = "";
+      if (clientInp) clientInp.value = "";
+      if (phoneInp) phoneInp.value = "";
+      if (statusSel) statusSel.value = "confirmed";
+      if (saveEntryBtn) saveEntryBtn.textContent = "Guardar movimiento";
+      updateBsPreview();
+    };
+
+    if (kindSel) kindSel.onchange = () => populateCategories(kindSel.value);
+    if (amountInp) amountInp.oninput = updateBsPreview;
+    if (clearEntryBtn) clearEntryBtn.onclick = clearForm;
+    clearForm();
+
+    // Prefill si viene desde botón "💰 Cobrar" en Citas agendadas
+    if (prefill && prefill.sourceRef && String(prefill.sourceRef).startsWith("booking:")) {
+      if (refInp) refInp.value = prefill.sourceRef;
+      if (kindSel) kindSel.value = prefill.kind || "income";
+      populateCategories(prefill.kind || "income", prefill.category);
+      if (dateInp) dateInp.value = prefill.date || todayStr;
+      if (amountInp) amountInp.value = String(prefill.amountUsd ?? "");
+      if (methodSel) methodSel.value = prefill.paymentMethod || "pago_movil";
+      if (descInp) descInp.value = prefill.description || "";
+      if (clientInp) clientInp.value = prefill.clientName || "";
+      if (phoneInp) phoneInp.value = prefill.clientPhone || "";
+      if (statusSel) statusSel.value = prefill.status || "confirmed";
+      selectedMonday = getMondayOfWeekStr(prefill.date || todayStr);
+      updateBsPreview();
+    }
+
+    const computeWeekStats = (mondayStr) => {
+      const sundayStr = shiftDateStr(mondayStr, 6);
+      const entries = (Array.isArray(finanzasCache) ? finanzasCache : []).filter(
+        (e) => e && e.date >= mondayStr && e.date <= sundayStr
+      );
+      let incomeUsd = 0, incomeBs = 0, expenseUsd = 0, expenseBs = 0, count = 0;
+      let pendingUsd = 0, pendingCount = 0, doubtfulUsd = 0, doubtfulCount = 0;
+      const byDay = [0, 0, 0, 0, 0, 0, 0];
+      const byMethod = {};
+      const byCat = {};
+
+      entries.forEach((e) => {
+        const usd = Number(e.amountUsd) || 0;
+        const bs = Number(e.amountBs) > 0 ? Number(e.amountBs) : ((getEffectiveBcvRate() || 0) * usd);
+        if (e.kind === "income") {
+          if (e.status === "doubtful") {
+            doubtfulUsd += usd;
+            doubtfulCount += 1;
+            return;
+          }
+          if (e.status === "pending") {
+            pendingUsd += usd;
+            pendingCount += 1;
+            return;
+          }
+          incomeUsd += usd;
+          incomeBs += bs;
+          count += 1;
+          const dt = parseUtcNoon(e.date);
+          if (dt) {
+            const idx = dt.getUTCDay() === 0 ? 6 : dt.getUTCDay() - 1;
+            byDay[idx] += usd;
+          }
+          byMethod[e.paymentMethod || "otro"] = (byMethod[e.paymentMethod || "otro"] || 0) + usd;
+          byCat[e.category || "otro_ingreso"] = (byCat[e.category || "otro_ingreso"] || 0) + usd;
+        } else if (e.kind === "expense" && e.status !== "doubtful") {
+          expenseUsd += usd;
+          expenseBs += bs;
+        }
+      });
+
+      const netUsd = incomeUsd - expenseUsd;
+      const avgUsd = count > 0 ? incomeUsd / count : 0;
+      return {
+        mondayStr, sundayStr, entries,
+        incomeUsd, incomeBs, expenseUsd, expenseBs, netUsd, count, avgUsd,
+        pendingUsd, pendingCount, doubtfulUsd, doubtfulCount,
+        byDay, byMethod, byCat,
+      };
+    };
+
+    const renderBreakdown = (container, mapObj, labelFn, cls) => {
+      if (!container) return;
+      const rows = Object.entries(mapObj).sort((a, b) => b[1] - a[1]);
+      if (!rows.length) {
+        container.innerHTML = '<div style="font-size:0.72rem; opacity:0.65;">Sin ingresos confirmados esta semana.</div>';
+        return;
+      }
+      const maxVal = Math.max(...rows.map((r) => r[1]), 1);
+      container.innerHTML = rows
+        .map(([k, val]) => {
+          const pct = Math.max(4, Math.round((val / maxVal) * 100));
+          return `
+            <div class="fin-breakdown-row">
+              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(labelFn(k))}</span>
+              <div class="fin-breakdown-bar-wrap"><div class="fin-breakdown-bar ${cls || ""}" style="width:${pct}%;"></div></div>
+              <strong style="text-align:right;">$${val.toFixed(2)}</strong>
+            </div>
+          `;
+        })
+        .join("");
+    };
+
+    const fmtBsRaw = (bs) => `Bs. ${Number(bs || 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+    let latestWeekStats = null;
+
+    const renderFinanzas = () => {
+      const stats = computeWeekStats(selectedMonday);
+      latestWeekStats = stats;
+      const prevStats = computeWeekStats(shiftDateStr(selectedMonday, -7));
+
+      if (weekLabelEl) {
+        const isCurrent = selectedMonday === getMondayOfWeekStr(todayStr);
+        weekLabelEl.textContent = `${isCurrent ? "Esta semana · " : ""}${formatShortDayMonth(stats.mondayStr)} – ${formatShortDayMonth(stats.sundayStr)}`;
+      }
+      if (kpiIncEl) kpiIncEl.textContent = `$${stats.incomeUsd.toFixed(2)}`;
+      if (kpiIncBsEl) kpiIncBsEl.textContent = fmtBsRaw(stats.incomeBs);
+      if (kpiExpEl) kpiExpEl.textContent = `$${stats.expenseUsd.toFixed(2)}`;
+      if (kpiExpBsEl) kpiExpBsEl.textContent = fmtBsRaw(stats.expenseBs);
+      if (kpiNetEl) {
+        kpiNetEl.textContent = `${stats.netUsd < 0 ? "-" : ""}$${Math.abs(stats.netUsd).toFixed(2)}`;
+        kpiNetEl.style.color = stats.netUsd >= 0 ? "#86efac" : "#fca5a5";
+      }
+      if (kpiCompareEl) {
+        if (prevStats.incomeUsd > 0) {
+          const pct = Math.round(((stats.incomeUsd - prevStats.incomeUsd) / prevStats.incomeUsd) * 100);
+          kpiCompareEl.textContent = `${pct >= 0 ? "+" : ""}${pct}% vs sem. pasada`;
+          kpiCompareEl.style.color = pct >= 0 ? "#86efac" : "#fca5a5";
+        } else {
+          const diff = stats.incomeUsd - prevStats.incomeUsd;
+          kpiCompareEl.textContent = diff > 0 ? `+$${diff.toFixed(2)} vs sem. pasada` : "Sin base sem. pasada";
+          kpiCompareEl.style.color = "#94a3b8";
+        }
+      }
+      if (kpiCountEl) kpiCountEl.textContent = String(stats.count);
+      if (kpiAvgEl) kpiAvgEl.textContent = `Prom. $${stats.avgUsd.toFixed(2)}`;
+
+      if (pendingBannerEl) {
+        const parts = [];
+        if (stats.pendingCount > 0) parts.push(`${stats.pendingCount} pendiente(s): $${stats.pendingUsd.toFixed(2)}`);
+        if (stats.doubtfulCount > 0) parts.push(`${stats.doubtfulCount} dudoso(s): $${stats.doubtfulUsd.toFixed(2)}`);
+        if (parts.length) {
+          pendingBannerEl.textContent = `⏳ No sumado como ingreso real → ${parts.join(" · ")}`;
+          pendingBannerEl.hidden = false;
+        } else {
+          pendingBannerEl.hidden = true;
+        }
+      }
+
+      if (goalFillEl && goalTextEl) {
+        const pct = weeklyGoalUsd > 0 ? Math.min(100, Math.round((stats.incomeUsd / weeklyGoalUsd) * 100)) : 0;
+        goalFillEl.style.width = `${pct}%`;
+        goalTextEl.textContent = weeklyGoalUsd > 0
+          ? `$${stats.incomeUsd.toFixed(2)} de $${weeklyGoalUsd.toFixed(2)} (${pct}%)${stats.incomeUsd >= weeklyGoalUsd ? " · 🎉 ¡Meta cumplida!" : ""}`
+          : "Define una meta semanal en USD";
+      }
+
+      if (dailyChartEl) {
+        const dayNames = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+        const maxDay = Math.max(...stats.byDay, 1);
+        dailyChartEl.innerHTML = stats.byDay
+          .map((val, idx) => {
+            const hPct = val > 0 ? Math.max(8, Math.round((val / maxDay) * 100)) : 4;
+            return `
+              <div class="fin-day-col">
+                <span class="fin-day-val">${val > 0 ? `$${Math.round(val)}` : ""}</span>
+                <div class="fin-day-bar-wrap">
+                  <div class="fin-day-bar ${val <= 0 ? "is-zero" : ""}" style="height:${hPct}%;"></div>
+                </div>
+                <span class="fin-day-lbl">${dayNames[idx]}</span>
+              </div>
+            `;
+          })
+          .join("");
+      }
+
+      renderBreakdown(methodsEl, stats.byMethod, (m) => PAYMENT_METHOD_LABELS[m] || m, "");
+      renderBreakdown(categoriesEl, stats.byCat, getCategoryLabel, "is-cat");
+
+      // Lista de movimientos de la semana
+      entriesListEl.innerHTML = "";
+      if (!stats.entries.length) {
+        entriesListEl.innerHTML = '<div style="opacity:0.68; font-size:0.78rem;">No hay movimientos registrados esta semana.</div>';
+      } else {
+        stats.entries.forEach((e) => {
+          const card = document.createElement("div");
+          card.className = `fin-entry-card ${e.kind === "expense" ? "is-expense" : ""} ${e.status === "doubtful" ? "is-doubtful" : ""}`;
+          const sign = e.kind === "expense" ? "-" : "+";
+          const color = e.status === "doubtful" ? "#fde68a" : (e.kind === "expense" ? "#fca5a5" : "#86efac");
+          const statusLabel = e.status === "doubtful" ? " · Dudoso" : (e.status === "pending" ? " · Pendiente" : "");
+          card.innerHTML = `
+            <div style="display:flex; justify-content:space-between; gap:6px; align-items:center;">
+              <strong>${escapeHtml(getCategoryLabel(e.category))}${e.clientName ? ` · ${escapeHtml(e.clientName)}` : ""}</strong>
+              <strong style="color:${color};">${sign}$${Number(e.amountUsd || 0).toFixed(2)}</strong>
+            </div>
+            <div style="font-size:0.7rem; opacity:0.8;">${escapeHtml(e.date)} · ${escapeHtml(PAYMENT_METHOD_LABELS[e.paymentMethod] || e.paymentMethod)}${statusLabel}${e.description ? ` · ${escapeHtml(e.description)}` : ""}</div>
+          `;
+          const acts = document.createElement("div");
+          acts.style.cssText = "display:flex; gap:5px;";
+          const editBtn = document.createElement("button");
+          editBtn.type = "button";
+          editBtn.className = "btn btn-secondary";
+          editBtn.style.cssText = "padding:3px 7px; font-size:0.7rem;";
+          editBtn.textContent = "Editar";
+          editBtn.onclick = () => {
+            if (idInp) idInp.value = e.id || "";
+            if (refInp) refInp.value = e.sourceRef || "";
+            if (kindSel) kindSel.value = e.kind || "income";
+            populateCategories(e.kind || "income", e.category);
+            if (dateInp) dateInp.value = e.date || todayStr;
+            if (amountInp) amountInp.value = String(e.amountUsd ?? 0);
+            if (methodSel) methodSel.value = e.paymentMethod || "pago_movil";
+            if (descInp) descInp.value = e.description || "";
+            if (clientInp) clientInp.value = e.clientName || "";
+            if (phoneInp) phoneInp.value = e.clientPhone || "";
+            if (statusSel) statusSel.value = e.status || "confirmed";
+            if (saveEntryBtn) saveEntryBtn.textContent = "Actualizar movimiento";
+            updateBsPreview();
+          };
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn btn-secondary";
+          delBtn.style.cssText = "padding:3px 7px; font-size:0.7rem; color:#fecaca; border-color:rgba(239,68,68,0.45);";
+          delBtn.textContent = "Borrar";
+          delBtn.onclick = async () => {
+            if (!confirm("¿Eliminar este movimiento financiero?")) return;
+            if (endpoint) {
+              try {
+                await fetch(endpoint, {
+                  method: "POST",
+                  headers: { "Content-Type": "text/plain;charset=utf-8" },
+                  body: JSON.stringify({ action: "delete_finance_entry", pin: barberMode.pin, id: e.id }),
+                });
+              } catch (_) {}
+            }
+            finanzasCache = finanzasCache.filter((x) => x.id !== e.id);
+            saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
+            renderFinanzas();
+            showFb("Movimiento eliminado.");
+          };
+          acts.appendChild(editBtn);
+          acts.appendChild(delBtn);
+          card.appendChild(acts);
+          entriesListEl.appendChild(card);
+        });
+      }
+
+      // Historial últimas 8 semanas
+      if (historyEl) {
+        const curMon = getMondayOfWeekStr(todayStr);
+        const rowsHtml = ['<div class="fin-history-row is-header"><span>Semana</span><span style="text-align:right;">Ingr.</span><span style="text-align:right;">Gasto</span><span style="text-align:right;">Neto</span></div>'];
+        for (let w = 0; w < 8; w++) {
+          const mon = shiftDateStr(curMon, -7 * w);
+          const ws = computeWeekStats(mon);
+          const cls = mon === selectedMonday ? "is-current" : "";
+          rowsHtml.push(`
+            <div class="fin-history-row ${cls}" data-week-mon="${mon}" style="cursor:pointer;">
+              <span>${escapeHtml(formatShortDayMonth(ws.mondayStr))}–${escapeHtml(formatShortDayMonth(ws.sundayStr))}</span>
+              <span style="text-align:right; color:#86efac;">$${ws.incomeUsd.toFixed(0)}</span>
+              <span style="text-align:right; color:#fca5a5;">$${ws.expenseUsd.toFixed(0)}</span>
+              <strong style="text-align:right;">$${ws.netUsd.toFixed(0)}</strong>
+            </div>
+          `);
+        }
+        historyEl.innerHTML = rowsHtml.join("");
+        historyEl.querySelectorAll("[data-week-mon]").forEach((rowEl) => {
+          rowEl.onclick = () => {
+            selectedMonday = rowEl.getAttribute("data-week-mon") || curMon;
+            renderFinanzas();
+          };
+        });
+      }
+    };
+
+    if (prevBtn) prevBtn.onclick = () => { selectedMonday = shiftDateStr(selectedMonday, -7); renderFinanzas(); };
+    if (nextBtn) nextBtn.onclick = () => { selectedMonday = shiftDateStr(selectedMonday, 7); renderFinanzas(); };
+    if (todayBtn) todayBtn.onclick = () => { selectedMonday = getMondayOfWeekStr(todayStr); renderFinanzas(); };
+    if (refreshBtn) {
+      refreshBtn.onclick = async () => {
+        const res = await fetchAllFinanzasForBarber();
+        weeklyGoalUsd = res.weeklyGoalUsd || weeklyGoalUsd;
+        if (goalInp) goalInp.value = String(weeklyGoalUsd);
+        renderFinanzas();
+        showFb(res.ok ? "Finanzas actualizadas." : "Mostrando respaldo local de Finanzas.");
+      };
+    }
+
+    if (saveGoalBtn) {
+      saveGoalBtn.onclick = async () => {
+        const nextGoal = Math.max(0, Number(goalInp?.value || 0));
+        weeklyGoalUsd = nextGoal;
+        saveLocalJson(FINANZAS_GOAL_KEY, nextGoal);
+        renderFinanzas();
+        if (endpoint) {
+          try {
+            const res = await fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "text/plain;charset=utf-8" },
+              body: JSON.stringify({ action: "save_finance_goal", pin: barberMode.pin, weeklyGoalUsd: nextGoal }),
+            });
+            const data = await res.json();
+            showFb((data && data.message) || "Meta semanal guardada.");
+            return;
+          } catch (_) {}
+        }
+        showFb("Meta semanal guardada localmente.");
+      };
+    }
+
+    if (saveEntryBtn) {
+      saveEntryBtn.onclick = async () => {
+        const amountUsd = Number(amountInp?.value);
+        if (!Number.isFinite(amountUsd) || amountUsd < 0) {
+          showFb("Ingresa un monto USD válido.");
+          return;
+        }
+        const dateVal = (dateInp?.value || todayStr).trim();
+        const rate = getEffectiveBcvRate() || 0;
+        const entryPayload = {
+          id: (idInp?.value || "").trim() || `fin-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          date: dateVal,
+          weekKey: getIsoWeekKeyClient(dateVal),
+          kind: kindSel?.value === "expense" ? "expense" : "income",
+          category: catSel?.value || "otro_ingreso",
+          description: (descInp?.value || "").trim(),
+          clientName: (clientInp?.value || "").trim(),
+          clientPhone: (phoneInp?.value || "").trim(),
+          paymentMethod: methodSel?.value || "pago_movil",
+          amountUsd: Number(amountUsd.toFixed(2)),
+          bcvRate: rate,
+          amountBs: rate > 0 ? Number((amountUsd * rate).toFixed(2)) : 0,
+          status: statusSel?.value || "confirmed",
+          sourceRef: (refInp?.value || "").trim(),
+          createdAt: new Date().toISOString(),
+        };
+
+        saveEntryBtn.disabled = true;
+        saveEntryBtn.textContent = "Guardando...";
+        try {
+          if (endpoint) {
+            try {
+              const res = await fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({ action: "save_finance_entry", pin: barberMode.pin, entry: entryPayload }),
+              });
+              const data = await res.json();
+              if (data && data.ok && data.entry) {
+                const saved = data.entry;
+                finanzasCache = finanzasCache.some((x) => x.id === saved.id || (saved.sourceRef && x.sourceRef === saved.sourceRef))
+                  ? finanzasCache.map((x) => ((x.id === saved.id || (saved.sourceRef && x.sourceRef === saved.sourceRef)) ? saved : x))
+                  : [saved, ...finanzasCache];
+                saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
+                selectedMonday = getMondayOfWeekStr(saved.date || dateVal);
+                clearForm();
+                renderFinanzas();
+                showFb(data.message || "Movimiento guardado en Finanzas_Log.");
+                return;
+              }
+            } catch (_) {}
+          }
+          const exists = finanzasCache.some((x) => x.id === entryPayload.id || (entryPayload.sourceRef && x.sourceRef === entryPayload.sourceRef));
+          finanzasCache = exists
+            ? finanzasCache.map((x) => ((x.id === entryPayload.id || (entryPayload.sourceRef && x.sourceRef === entryPayload.sourceRef)) ? entryPayload : x))
+            : [entryPayload, ...finanzasCache];
+          saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
+          selectedMonday = getMondayOfWeekStr(dateVal);
+          clearForm();
+          renderFinanzas();
+          showFb("Movimiento guardado localmente (sin conexión).");
+        } finally {
+          saveEntryBtn.disabled = false;
+          if (!idInp?.value) saveEntryBtn.textContent = "Guardar movimiento";
+        }
+      };
+    }
+
+    if (copyReportBtn) {
+      copyReportBtn.onclick = async () => {
+        const s = latestWeekStats || computeWeekStats(selectedMonday);
+        const methodsTxt = Object.entries(s.byMethod)
+          .sort((a, b) => b[1] - a[1])
+          .map(([m, v]) => `• ${PAYMENT_METHOD_LABELS[m] || m}: $${v.toFixed(2)}`)
+          .join("\n");
+        const report = [
+          `💈 *Cierre Semanal ManuBarbershop*`,
+          `Semana: ${s.mondayStr} al ${s.sundayStr}`,
+          `• Ingresos confirmados: $${s.incomeUsd.toFixed(2)} USD (${fmtBsRaw(s.incomeBs)})`,
+          `• Gastos: $${s.expenseUsd.toFixed(2)} USD`,
+          `• Ganancia neta: $${s.netUsd.toFixed(2)} USD`,
+          `• Servicios: ${s.count} (Ticket prom.: $${s.avgUsd.toFixed(2)})`,
+          ...(methodsTxt ? ["\nMétodos de pago:", methodsTxt] : []),
+          ...(s.pendingCount || s.doubtfulCount ? [`\n⏳ No contado: ${s.pendingCount} pendiente(s), ${s.doubtfulCount} dudoso(s)`] : []),
+        ].join("\n");
+        const ok = await copyTextWithFallback(report);
+        if (ok) showCopyFeedback(copyReportBtn, "📋 Copiar cierre semanal");
+      };
+    }
+
+    if (exportCsvBtn) {
+      exportCsvBtn.onclick = () => {
+        const headers = ["Fecha", "Semana", "Tipo", "Categoría", "Detalle", "Cliente", "WhatsApp", "Método", "USD", "Tasa BCV", "Bs", "Estado", "RefOrigen"];
+        const rows = (Array.isArray(finanzasCache) ? finanzasCache : []).map((e) => [
+          e.date, e.weekKey || getIsoWeekKeyClient(e.date), e.kind === "expense" ? "Gasto" : "Ingreso",
+          getCategoryLabel(e.category), e.description, e.clientName, e.clientPhone,
+          PAYMENT_METHOD_LABELS[e.paymentMethod] || e.paymentMethod,
+          Number(e.amountUsd || 0).toFixed(2), Number(e.bcvRate || 0).toFixed(2), Number(e.amountBs || 0).toFixed(2),
+          e.status, e.sourceRef,
+        ]);
+        const csv = "\uFEFF" + [headers, ...rows].map((r) => r.map(csvEscapeCell).join(",")).join("\r\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `finanzas-manubarbershop-${selectedMonday}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        showFb("Archivo CSV exportado.");
+      };
+    }
+
+    renderFinanzas();
+    const fetched = await fetchAllFinanzasForBarber();
+    weeklyGoalUsd = fetched.weeklyGoalUsd || weeklyGoalUsd;
+    if (goalInp) goalInp.value = String(weeklyGoalUsd);
+    renderFinanzas();
   }
 
   document.addEventListener("DOMContentLoaded", () => {

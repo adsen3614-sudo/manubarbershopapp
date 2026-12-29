@@ -3322,3 +3322,257 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::after {
   color: #f8fafc;
   cursor: pointer;
 }
+
+/* ==========================================================================
+   Sistema Administrativo / Finanzas Semanales (Modo Barbero)
+   ========================================================================== */
+.fin-week-nav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.fin-nav-btn {
+  padding: 4px 10px !important;
+  min-height: 30px !important;
+  font-size: 0.78rem !important;
+}
+
+.fin-week-center {
+  flex: 1;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+}
+
+.fin-week-center strong {
+  font-size: 0.8rem;
+  color: #f8fafc;
+}
+
+.fin-link-btn {
+  background: none;
+  border: none;
+  color: #fbbf24;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0;
+}
+
+.fin-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.fin-kpi-card {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fin-kpi-card.is-income {
+  border-color: rgba(34, 197, 94, 0.42);
+  background: rgba(34, 197, 94, 0.09);
+}
+
+.fin-kpi-card.is-expense {
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.08);
+}
+
+.fin-kpi-card.is-net {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.09);
+}
+
+.fin-kpi-label {
+  font-size: 0.68rem;
+  color: #cbd5e1;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+
+.fin-kpi-card strong {
+  font-size: 1.08rem;
+  color: #f8fafc;
+}
+
+.fin-kpi-sub {
+  font-size: 0.68rem;
+  color: #94a3b8;
+}
+
+.fin-pending-banner {
+  padding: 7px 10px;
+  border-radius: 9px;
+  margin-bottom: 8px;
+  background: rgba(251, 191, 36, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.4);
+  color: #fde68a;
+  font-size: 0.74rem;
+  line-height: 1.35;
+}
+
+.fin-section-card {
+  padding: 9px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin-bottom: 8px;
+}
+
+.fin-goal-track {
+  width: 100%;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+
+.fin-goal-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #f97316, #22c55e);
+  transition: width 0.25s ease;
+}
+
+.fin-daily-chart {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  align-items: end;
+  height: 92px;
+  padding-top: 14px;
+}
+
+.fin-day-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+  gap: 3px;
+}
+
+.fin-day-val {
+  font-size: 0.6rem;
+  color: #cbd5e1;
+  font-weight: 700;
+}
+
+.fin-day-bar-wrap {
+  width: 100%;
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.fin-day-bar {
+  width: 72%;
+  min-height: 3px;
+  border-radius: 5px 5px 2px 2px;
+  background: linear-gradient(180deg, #fb923c, #ea580c);
+}
+
+.fin-day-bar.is-zero {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.fin-day-lbl {
+  font-size: 0.65rem;
+  color: #94a3b8;
+  font-weight: 700;
+}
+
+.fin-breakdown-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.fin-breakdown-row {
+  display: grid;
+  grid-template-columns: 96px 1fr 56px;
+  gap: 6px;
+  align-items: center;
+  font-size: 0.72rem;
+}
+
+.fin-breakdown-bar-wrap {
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.fin-breakdown-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: #38bdf8;
+}
+
+.fin-breakdown-bar.is-cat {
+  background: #22c55e;
+}
+
+.fin-history-table {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.fin-history-row {
+  display: grid;
+  grid-template-columns: 1.3fr 0.8fr 0.8fr 0.8fr;
+  gap: 4px;
+  font-size: 0.72rem;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  align-items: center;
+}
+
+.fin-history-row.is-header {
+  background: transparent;
+  font-weight: 700;
+  color: #94a3b8;
+  font-size: 0.66rem;
+  text-transform: uppercase;
+}
+
+.fin-history-row.is-current {
+  border: 1px solid rgba(251, 191, 36, 0.45);
+  background: rgba(251, 191, 36, 0.08);
+}
+
+.fin-entry-card {
+  padding: 8px 9px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+}
+
+.fin-entry-card.is-expense {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.fin-entry-card.is-doubtful {
+  border-color: rgba(251, 191, 36, 0.45);
+  opacity: 0.75;
+}
