@@ -13,8 +13,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="style.css?v=16" />
-  <script src="app.js?v=17" defer></script>
+  <link rel="stylesheet" href="style.css?v=17" />
+  <script src="app.js?v=18" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -633,494 +633,614 @@
 
   <!-- Modal PIN Modo Barbero -->
   <div id="barber-pin-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-pin-title">
-    <div class="loyalty-modal loyalty-modal-card" style="max-width: 360px;">
-      <button id="barber-pin-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
-      <div class="loyalty-modal-badge">Acceso Barbero</div>
-      <h3 id="barber-pin-title" class="loyalty-modal-title">Modo Barbero</h3>
-      <p class="loyalty-modal-subtitle">Ingresa tu PIN para ver nombres y reprogramar citas.</p>
-      <input id="barber-pin-input" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="PIN de barbero" style="margin: 12px 0;" />
-      <button id="btn-verify-barber-pin" type="button" class="btn btn-primary loyalty-modal-btn">
-        Activar modo barbero
-      </button>
-      <div id="barber-pin-feedback" class="loyalty-wheel-result" hidden></div>
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-sm">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Acceso Barbero</div>
+          <h3 id="barber-pin-title" class="loyalty-modal-title">Modo Barbero</h3>
+        </div>
+        <button id="barber-pin-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="admin-modal-scroll-body">
+        <p class="loyalty-modal-subtitle">Ingresa tu PIN para ver nombres y reprogramar citas.</p>
+        <input id="barber-pin-input" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="PIN de barbero" style="margin: 12px 0;" />
+        <button id="btn-verify-barber-pin" type="button" class="btn btn-primary loyalty-modal-btn">
+          Activar modo barbero
+        </button>
+        <div id="barber-pin-feedback" class="loyalty-wheel-result" hidden></div>
+      </div>
     </div>
   </div>
 
   <!-- Modal Reprogramar Cita (Modo Barbero) -->
   <div id="barber-reschedule-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-reschedule-title">
-    <div class="loyalty-modal loyalty-modal-card" style="max-width: 420px;">
-      <button id="barber-reschedule-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
-      <div class="loyalty-modal-badge">Modo Barbero</div>
-      <h3 id="barber-reschedule-title" class="loyalty-modal-title">Detalle de cita</h3>
-      <div id="barber-booking-info" style="text-align: left; font-size: 0.9rem; line-height: 1.5; margin: 10px 0 14px; padding: 12px; border-radius: 12px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);"></div>
-
-      <div style="text-align: left; margin-bottom: 10px;">
-        <label for="reschedule-day-select" style="display:block; font-size:0.82rem; opacity:0.8; margin-bottom:4px;">Nueva fecha</label>
-        <input id="reschedule-day-select" type="date" class="form-input" />
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-md">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Modo Barbero</div>
+          <h3 id="barber-reschedule-title" class="loyalty-modal-title">Detalle de cita</h3>
+        </div>
+        <button id="barber-reschedule-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
       </div>
+      <div class="admin-modal-scroll-body">
+        <div id="barber-booking-info" class="admin-section-card" style="text-align: left; font-size: 0.88rem; line-height: 1.5; margin-bottom: 12px;"></div>
 
-      <div style="text-align: left; margin-bottom: 14px;">
-        <label for="reschedule-slot-select" style="display:block; font-size:0.82rem; opacity:0.8; margin-bottom:4px;">Nueva hora disponible</label>
-        <select id="reschedule-slot-select" class="form-input"></select>
+        <div style="text-align: left; margin-bottom: 10px;">
+          <label for="reschedule-day-select" class="admin-lbl">Nueva fecha</label>
+          <input id="reschedule-day-select" type="date" class="form-input" />
+        </div>
+
+        <div style="text-align: left; margin-bottom: 14px;">
+          <label for="reschedule-slot-select" class="admin-lbl">Nueva hora disponible</label>
+          <select id="reschedule-slot-select" class="form-input"></select>
+        </div>
+
+        <button id="btn-confirm-reschedule" type="button" class="btn btn-primary loyalty-modal-btn">
+          Reprogramar cita
+        </button>
+        <button id="btn-noshow-booking" type="button" class="btn btn-secondary loyalty-modal-btn" style="margin-top: 8px; border-color: rgba(239,68,68,0.5); color: #fecaca;">
+          No show / liberar cupo
+        </button>
+        <div id="reschedule-feedback" class="loyalty-wheel-result" hidden></div>
+        <button id="btn-reschedule-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
+          Avisar al cliente por WhatsApp
+        </button>
       </div>
-
-      <button id="btn-confirm-reschedule" type="button" class="btn btn-primary loyalty-modal-btn">
-        Reprogramar cita
-      </button>
-      <button id="btn-noshow-booking" type="button" class="btn btn-secondary loyalty-modal-btn" style="margin-top: 8px; border-color: rgba(239,68,68,0.5); color: #fecaca;">
-        No show / liberar cupo
-      </button>
-      <div id="reschedule-feedback" class="loyalty-wheel-result" hidden></div>
-      <button id="btn-reschedule-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
-        Avisar al cliente por WhatsApp
-      </button>
     </div>
   </div>
 
   <!-- Modal Lista de Citas Agendadas (Modo Barbero) -->
   <div id="barber-bookings-list-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-bookings-list-title">
-    <div class="loyalty-modal loyalty-modal-card" style="max-width: 440px; max-height: 85vh; display: flex; flex-direction: column;">
-      <button id="barber-bookings-list-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
-      <div class="loyalty-modal-badge">Modo Barbero</div>
-      <h3 id="barber-bookings-list-title" class="loyalty-modal-title">Citas agendadas</h3>
-      <div id="barber-bookings-filters" style="display:flex; gap:6px; flex-wrap:wrap; justify-content:center; margin-top:10px;">
-        <button type="button" class="btn btn-primary barber-booking-filter" data-filter="all" style="padding:5px 10px; font-size:0.76rem;">Todas</button>
-        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="today" style="padding:5px 10px; font-size:0.76rem;">Hoy</button>
-        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="pending" style="padding:5px 10px; font-size:0.76rem;">Pendientes de confirmar</button>
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-lg">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Modo Barbero</div>
+          <h3 id="barber-bookings-list-title" class="loyalty-modal-title">Citas agendadas</h3>
+        </div>
+        <button id="barber-bookings-list-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
       </div>
-      <div id="barber-bookings-list" style="overflow-y: auto; text-align: left; margin-top: 10px; display: flex; flex-direction: column; gap: 10px; width: 100%;"></div>
+      <div id="barber-bookings-filters" class="admin-chips-row">
+        <button type="button" class="btn btn-primary barber-booking-filter" data-filter="all">Todas</button>
+        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="today">Hoy</button>
+        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="pending">Pendientes de confirmar</button>
+      </div>
+      <div id="barber-bookings-list" class="admin-modal-scroll-body" style="text-align: left; display: flex; flex-direction: column; gap: 10px;"></div>
     </div>
   </div>
 
   <!-- Modal Panel Admin Barbero -->
   <div id="barber-admin-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-admin-title">
-    <div class="loyalty-modal loyalty-modal-card" style="width: 94vw; max-width: 480px; max-height: 88vh; padding: 16px; box-sizing: border-box; display: flex; flex-direction: column;">
-      <button id="barber-admin-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
-      <div class="loyalty-modal-badge">Modo Barbero</div>
-      <h3 id="barber-admin-title" class="loyalty-modal-title">Panel de Gestión</h3>
-
-      <div id="barber-admin-tabs" style="display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; justify-content: center;">
-        <button type="button" class="btn btn-primary barber-admin-tab" data-tab="ads" style="padding: 6px 12px; font-size: 0.8rem;">Publicidad</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="pricing" style="padding: 6px 12px; font-size: 0.8rem;">Precios y Horarios</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="pagomovil" style="padding: 6px 12px; font-size: 0.8rem;">Pago Móvil</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="gallery" style="padding: 6px 12px; font-size: 0.8rem;">Galería</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="news" style="padding: 6px 12px; font-size: 0.8rem;">Noticias</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="popups" style="padding: 6px 12px; font-size: 0.8rem;">Avisos</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="waitlist" style="padding: 6px 12px; font-size: 0.8rem;">Cazaturnos</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="passport" style="padding: 6px 12px; font-size: 0.8rem;">Pasaporte</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="radar" style="padding: 6px 12px; font-size: 0.8rem;">Radar</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="bonos" style="padding: 6px 12px; font-size: 0.8rem;">Bonos</button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="alerts" style="padding: 6px 12px; font-size: 0.8rem;">Alertas <span id="barber-alerts-tab-badge" class="alerts-tab-badge" hidden>0</span></button>
-        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="finanzas" style="padding: 6px 12px; font-size: 0.8rem;">Finanzas</button>
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-xl">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Modo Barbero</div>
+          <h3 id="barber-admin-title" class="loyalty-modal-title">Panel de Gestión</h3>
+        </div>
+        <button id="barber-admin-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
       </div>
 
-      <div id="barber-admin-body" style="overflow-y: auto; text-align: left; width: 100%; box-sizing: border-box; font-size: 0.86rem;">
+      <!-- Nivel 1: Categorías (4 grupos) -->
+      <div id="barber-admin-groups" class="admin-groups-bar" role="tablist" aria-label="Categorías del panel">
+        <button type="button" class="barber-admin-group is-active" data-group="hoy" role="tab" aria-selected="true">
+          <span>Hoy</span>
+          <span id="barber-alerts-group-badge" class="alerts-tab-badge" hidden>0</span>
+        </button>
+        <button type="button" class="barber-admin-group" data-group="clientes" role="tab" aria-selected="false">Clientes</button>
+        <button type="button" class="barber-admin-group" data-group="contenido" role="tab" aria-selected="false">Contenido</button>
+        <button type="button" class="barber-admin-group" data-group="ajustes" role="tab" aria-selected="false">Ajustes</button>
+      </div>
+
+      <!-- Nivel 2: Sub-pestañas del grupo activo (scroll horizontal suave) -->
+      <div id="barber-admin-tabs" class="admin-subtabs-scroller" role="tablist" aria-label="Secciones">
+        <!-- Grupo: Hoy -->
+        <button type="button" class="btn btn-primary barber-admin-tab" data-group="hoy" data-tab="alerts">Alertas <span id="barber-alerts-tab-badge" class="alerts-tab-badge" hidden>0</span></button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="hoy" data-tab="waitlist">Cazaturnos</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="hoy" data-tab="radar">Radar</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="hoy" data-tab="finanzas">Finanzas</button>
+        <!-- Grupo: Clientes -->
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="clientes" data-tab="passport" hidden>Pasaporte</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="clientes" data-tab="bonos" hidden>Bonos</button>
+        <!-- Grupo: Contenido -->
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="gallery" hidden>Galería</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="news" hidden>Noticias</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="popups" hidden>Avisos</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="ads" hidden>Publicidad</button>
+        <!-- Grupo: Ajustes -->
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="ajustes" data-tab="pricing" hidden>Precios y Horarios</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="ajustes" data-tab="pagomovil" hidden>Pago Móvil</button>
+      </div>
+
+      <div id="barber-admin-body" class="admin-modal-scroll-body">
         <!-- Tab Publicidad -->
-        <div id="admin-tab-ads" class="admin-tab-pane">
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; flex-wrap:wrap;">
-            <label style="display:flex; align-items:center; gap:8px; font-weight:700;">
-              <input id="admin-ad-enabled" type="checkbox" /> Anuncio activo
+        <div id="admin-tab-ads" class="admin-tab-pane" hidden>
+          <div class="admin-section-card admin-toolbar-card">
+            <label class="admin-switch-row">
+              <input id="admin-ad-enabled" type="checkbox" />
+              <span>Anuncio activo</span>
             </label>
-            <div style="display:flex; gap:6px;">
-              <button id="btn-toggle-ad-active" type="button" class="btn btn-secondary" style="padding:5px 10px; font-size:0.76rem;">Pausar / Activar</button>
-              <button id="btn-duplicate-ad" type="button" class="btn btn-secondary" style="padding:5px 10px; font-size:0.76rem;">Duplicar</button>
+            <div class="admin-btn-row">
+              <button id="btn-toggle-ad-active" type="button" class="btn btn-secondary">Pausar / Activar</button>
+              <button id="btn-duplicate-ad" type="button" class="btn btn-secondary">Duplicar</button>
             </div>
           </div>
-          <label class="admin-lbl">Negocio (business)</label>
-          <input id="admin-ad-business" type="text" class="form-input" style="margin-bottom:8px;" />
-          <label class="admin-lbl">Texto del botón (ctaText)</label>
-          <input id="admin-ad-cta" type="text" class="form-input" style="margin-bottom:8px;" />
-          <label class="admin-lbl">URL de WhatsApp</label>
-          <input id="admin-ad-url" type="url" class="form-input" style="margin-bottom:8px;" />
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:8px;">
-            <div>
-              <label class="admin-lbl">Tipo de medio</label>
-              <select id="admin-ad-mediatype" class="form-input">
-                <option value="image">Imagen</option>
-                <option value="video">Video</option>
-              </select>
+
+          <details class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Datos principales del anuncio</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-lbl" for="admin-ad-business">Negocio (business)</label>
+              <input id="admin-ad-business" type="text" class="form-input" />
+              <label class="admin-lbl" for="admin-ad-cta">Texto del botón (ctaText)</label>
+              <input id="admin-ad-cta" type="text" class="form-input" />
+              <label class="admin-lbl" for="admin-ad-url">URL de WhatsApp / enlace</label>
+              <input id="admin-ad-url" type="url" class="form-input" />
             </div>
-            <div>
-              <label class="admin-lbl">Placement</label>
-              <input id="admin-ad-placement" type="text" class="form-input" />
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Medio y programación</summary>
+            <div class="admin-accordion-body">
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-ad-mediatype">Tipo de medio</label>
+                  <select id="admin-ad-mediatype" class="form-input">
+                    <option value="image">Imagen</option>
+                    <option value="video">Video</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-ad-placement">Placement</label>
+                  <input id="admin-ad-placement" type="text" class="form-input" />
+                </div>
+              </div>
+              <label class="admin-lbl" for="admin-ad-mediasrc">Ruta de imagen/video (ej. assets/ads/...)</label>
+              <input id="admin-ad-mediasrc" type="text" class="form-input" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-ad-interval">Intervalo (intervalValue)</label>
+                  <input id="admin-ad-interval" type="number" min="1" class="form-input" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-ad-duration">Duración (seg)</label>
+                  <input id="admin-ad-duration" type="number" min="3" class="form-input" />
+                </div>
+              </div>
             </div>
+          </details>
+
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-ads" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Publicidad</button>
           </div>
-          <label class="admin-lbl">Ruta de imagen/video (ej. assets/ads/...)</label>
-          <input id="admin-ad-mediasrc" type="text" class="form-input" style="margin-bottom:8px;" />
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px;">
-            <div>
-              <label class="admin-lbl">Intervalo (intervalValue)</label>
-              <input id="admin-ad-interval" type="number" min="1" class="form-input" />
-            </div>
-            <div>
-              <label class="admin-lbl">Duración (seg)</label>
-              <input id="admin-ad-duration" type="number" min="3" class="form-input" />
-            </div>
-          </div>
-          <button id="btn-save-admin-ads" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Publicidad</button>
         </div>
 
         <!-- Tab Precios y Horarios -->
         <div id="admin-tab-pricing" class="admin-tab-pane" hidden>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Tarifas (USD)</div>
-          <div id="admin-services-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;"></div>
-
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Bloqueo rápido de jornada</div>
-          <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px; padding:10px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.08);">
-            <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem;">
-              <input id="admin-block-morning" type="checkbox" /> Bloquear mañana (9:00 AM - 12:00 PM)
-            </label>
-            <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem;">
-              <input id="admin-block-afternoon" type="checkbox" /> Bloquear tarde (3:00 PM - 7:00 PM)
-            </label>
-            <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem;">
-              <input id="admin-block-extension" type="checkbox" /> Bloquear extensión (7:00 PM - 8:30 PM)
-            </label>
-            <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; color:#fca5a5; font-weight:700; margin-top:2px;">
-              <input id="admin-close-today" type="checkbox" /> Cerrar hoy por imprevisto (solo cupos libres)
-            </label>
-            <label style="display:flex; align-items:center; gap:8px; font-size:0.84rem; margin-top:2px;">
-              <input id="admin-promos-paused" type="checkbox" /> Pausar promos puntuales (sin borrar ruleta VIP)
-            </label>
-          </div>
-
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Banner temporal para clientes</div>
-          <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); margin-bottom:12px;">
-            <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; margin-bottom:6px;">
-              <input id="admin-banner-enabled" type="checkbox" /> Banner activo
-            </label>
-            <input id="admin-banner-text" type="text" class="form-input" placeholder="Ej. Hoy horario especial hasta las 6:00 PM" style="margin-bottom:8px;" />
-            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px;">
-              <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Desde ya abrimos" style="padding:4px 8px; font-size:0.74rem;">Desde ya abrimos</button>
-              <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Atendiendo corrido" style="padding:4px 8px; font-size:0.74rem;">Atendiendo corrido</button>
-              <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Últimos cupos hoy" style="padding:4px 8px; font-size:0.74rem;">Últimos cupos hoy</button>
+          <details class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Tarifas de servicios (USD)</summary>
+            <div class="admin-accordion-body">
+              <div id="admin-services-list" class="admin-stack-sm"></div>
             </div>
-            <label class="admin-lbl">Estado de la barbería (Abierto / Cerrado)</label>
-            <select id="admin-live-status-override" class="form-input" style="font-size:0.8rem; margin-bottom:8px;">
-              <option value="auto">Automático (según horario)</option>
-              <option value="open">Forzar Abierto</option>
-              <option value="closed">Forzar Cerrado</option>
-            </select>
-            <label class="admin-lbl">Vencimiento opcional</label>
-            <input id="admin-banner-expires" type="datetime-local" class="form-input" style="font-size:0.8rem;" />
-          </div>
+          </details>
 
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Cupo extra puntual</div>
-          <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); margin-bottom:12px;">
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-              <input id="admin-extra-slot-date" type="date" class="form-input" style="font-size:0.8rem;" />
-              <input id="admin-extra-slot-time" type="time" class="form-input" style="font-size:0.8rem;" />
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Bloqueo rápido de jornada</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-check-row">
+                <input id="admin-block-morning" type="checkbox" />
+                <span>Bloquear mañana (9:00 AM - 12:00 PM)</span>
+              </label>
+              <label class="admin-check-row">
+                <input id="admin-block-afternoon" type="checkbox" />
+                <span>Bloquear tarde (3:00 PM - 7:00 PM)</span>
+              </label>
+              <label class="admin-check-row">
+                <input id="admin-block-extension" type="checkbox" />
+                <span>Bloquear extensión (7:00 PM - 8:30 PM)</span>
+              </label>
+              <label class="admin-check-row is-danger">
+                <input id="admin-close-today" type="checkbox" />
+                <span>Cerrar hoy por imprevisto (solo cupos libres)</span>
+              </label>
+              <label class="admin-check-row">
+                <input id="admin-promos-paused" type="checkbox" />
+                <span>Pausar promos puntuales (sin borrar ruleta VIP)</span>
+              </label>
             </div>
-            <button id="btn-add-extra-slot" type="button" class="btn btn-secondary" style="width:100%; padding:6px 10px; font-size:0.78rem; margin-bottom:6px;">+ Habilitar cupo extra</button>
-            <div id="admin-extra-slots-list" style="display:flex; flex-direction:column; gap:4px; font-size:0.78rem;"></div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Banner temporal y estado</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-check-row">
+                <input id="admin-banner-enabled" type="checkbox" />
+                <span>Banner activo</span>
+              </label>
+              <input id="admin-banner-text" type="text" class="form-input" placeholder="Ej. Hoy horario especial hasta las 6:00 PM" />
+              <div class="admin-chips-row">
+                <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Desde ya abrimos">Desde ya abrimos</button>
+                <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Atendiendo corrido">Atendiendo corrido</button>
+                <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Últimos cupos hoy">Últimos cupos hoy</button>
+              </div>
+              <label class="admin-lbl" for="admin-live-status-override">Estado de la barbería (Abierto / Cerrado)</label>
+              <select id="admin-live-status-override" class="form-input">
+                <option value="auto">Automático (según horario)</option>
+                <option value="open">Forzar Abierto</option>
+                <option value="closed">Forzar Cerrado</option>
+              </select>
+              <label class="admin-lbl" for="admin-banner-expires">Vencimiento opcional</label>
+              <input id="admin-banner-expires" type="datetime-local" class="form-input" />
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Cupo extra puntual</summary>
+            <div class="admin-accordion-body">
+              <div class="admin-grid-2">
+                <input id="admin-extra-slot-date" type="date" class="form-input" />
+                <input id="admin-extra-slot-time" type="time" class="form-input" />
+              </div>
+              <button id="btn-add-extra-slot" type="button" class="btn btn-secondary admin-full-btn">+ Habilitar cupo extra</button>
+              <div id="admin-extra-slots-list" class="admin-stack-xs"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Horarios operativos (por día)</summary>
+            <div class="admin-accordion-body">
+              <div id="admin-schedule-list" class="admin-stack-sm"></div>
+            </div>
+          </details>
+
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-pricing" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Precios y Horarios</button>
           </div>
-
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Horarios operativos (por día)</div>
-          <div id="admin-schedule-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;"></div>
-
-          <button id="btn-save-admin-pricing" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Precios y Horarios</button>
         </div>
 
         <!-- Tab Pago Móvil -->
         <div id="admin-tab-pagomovil" class="admin-tab-pane" hidden>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Datos para recibir Pago Móvil</div>
-          <p style="font-size:0.78rem; opacity:0.8; margin-bottom:10px; line-height:1.4;">
-            Estos datos se muestran a los clientes al confirmar su cita y al copiar el Pago Móvil para bonos.
-          </p>
+          <div class="admin-section-card">
+            <div class="admin-section-title">Datos para recibir Pago Móvil</div>
+            <p class="admin-section-hint">
+              Estos datos se muestran a los clientes al confirmar su cita y al copiar el Pago Móvil para bonos.
+            </p>
 
-          <label class="admin-lbl" for="admin-pm-bank-preset">Banco rápido (opcional)</label>
-          <select id="admin-pm-bank-preset" class="form-input" style="margin-bottom:8px;">
-            <option value="">Personalizado / escribir abajo</option>
-            <option value="0172|Bancamiga">0172 — Bancamiga</option>
-            <option value="0102|Banco de Venezuela">0102 — Banco de Venezuela</option>
-            <option value="0105|Mercantil">0105 — Mercantil</option>
-            <option value="0108|BBVA Provincial">0108 — BBVA Provincial</option>
-            <option value="0134|Banesco">0134 — Banesco</option>
-            <option value="0137|Banco Sofitasa">0137 — Banco Sofitasa</option>
-            <option value="0191|BNC">0191 — BNC</option>
-            <option value="0114|Bancaribe">0114 — Bancaribe</option>
-            <option value="0115|Banco Exterior">0115 — Banco Exterior</option>
-            <option value="0138|Banco Plaza">0138 — Banco Plaza</option>
-            <option value="0151|BFC">0151 — BFC Fondo Común</option>
-            <option value="0163|Banco del Tesoro">0163 — Banco del Tesoro</option>
-            <option value="0168|Bancrecer">0168 — Bancrecer</option>
-            <option value="0171|Banco Activo">0171 — Banco Activo</option>
-            <option value="0174|Banplus">0174 — Banplus</option>
-            <option value="0175|Banco Bicentenario">0175 — Banco Bicentenario</option>
-            <option value="0177|BANFANB">0177 — BANFANB</option>
-          </select>
+            <label class="admin-lbl" for="admin-pm-bank-preset">Banco rápido (opcional)</label>
+            <select id="admin-pm-bank-preset" class="form-input">
+              <option value="">Personalizado / escribir abajo</option>
+              <option value="0172|Bancamiga">0172 — Bancamiga</option>
+              <option value="0102|Banco de Venezuela">0102 — Banco de Venezuela</option>
+              <option value="0105|Mercantil">0105 — Mercantil</option>
+              <option value="0108|BBVA Provincial">0108 — BBVA Provincial</option>
+              <option value="0134|Banesco">0134 — Banesco</option>
+              <option value="0137|Banco Sofitasa">0137 — Banco Sofitasa</option>
+              <option value="0191|BNC">0191 — BNC</option>
+              <option value="0114|Bancaribe">0114 — Bancaribe</option>
+              <option value="0115|Banco Exterior">0115 — Banco Exterior</option>
+              <option value="0138|Banco Plaza">0138 — Banco Plaza</option>
+              <option value="0151|BFC">0151 — BFC Fondo Común</option>
+              <option value="0163|Banco del Tesoro">0163 — Banco del Tesoro</option>
+              <option value="0168|Bancrecer">0168 — Bancrecer</option>
+              <option value="0171|Banco Activo">0171 — Banco Activo</option>
+              <option value="0174|Banplus">0174 — Banplus</option>
+              <option value="0175|Banco Bicentenario">0175 — Banco Bicentenario</option>
+              <option value="0177|BANFANB">0177 — BANFANB</option>
+            </select>
 
-          <div style="display:grid; grid-template-columns:0.85fr 1.15fr; gap:8px; margin-bottom:8px;">
-            <div>
-              <label class="admin-lbl" for="admin-pm-bank">Código banco</label>
-              <input id="admin-pm-bank" type="text" inputmode="numeric" maxlength="10" class="form-input" placeholder="Ej. 0172" />
+            <div class="admin-grid-2">
+              <div>
+                <label class="admin-lbl" for="admin-pm-bank">Código banco</label>
+                <input id="admin-pm-bank" type="text" inputmode="numeric" maxlength="10" class="form-input" placeholder="Ej. 0172" />
+              </div>
+              <div>
+                <label class="admin-lbl" for="admin-pm-bankname">Nombre del banco</label>
+                <input id="admin-pm-bankname" type="text" maxlength="60" class="form-input" placeholder="Ej. Bancamiga" />
+              </div>
             </div>
-            <div>
-              <label class="admin-lbl" for="admin-pm-bankname">Nombre del banco</label>
-              <input id="admin-pm-bankname" type="text" maxlength="60" class="form-input" placeholder="Ej. Bancamiga" />
+
+            <div class="admin-grid-2">
+              <div>
+                <label class="admin-lbl" for="admin-pm-phone">Teléfono</label>
+                <input id="admin-pm-phone" type="tel" maxlength="25" class="form-input" placeholder="Ej. 04245007489" />
+              </div>
+              <div>
+                <label class="admin-lbl" for="admin-pm-id">Cédula / RIF</label>
+                <input id="admin-pm-id" type="text" maxlength="25" class="form-input" placeholder="Ej. 24141681" />
+              </div>
             </div>
           </div>
 
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
-            <div>
-              <label class="admin-lbl" for="admin-pm-phone">Teléfono</label>
-              <input id="admin-pm-phone" type="tel" maxlength="25" class="form-input" placeholder="Ej. 04245007489" />
-            </div>
-            <div>
-              <label class="admin-lbl" for="admin-pm-id">Cédula / RIF</label>
-              <input id="admin-pm-id" type="text" maxlength="25" class="form-input" placeholder="Ej. 24141681" />
-            </div>
+          <div id="admin-pm-preview" class="admin-section-card admin-preview-card"></div>
+
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-pagomovil" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Pago Móvil</button>
           </div>
-
-          <div id="admin-pm-preview" style="padding:10px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); font-size:0.78rem; line-height:1.5; margin-bottom:12px;"></div>
-
-          <button id="btn-save-admin-pagomovil" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Pago Móvil</button>
         </div>
 
         <!-- Tab Galería -->
         <div id="admin-tab-gallery" class="admin-tab-pane" hidden>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Agregar nuevo ítem</div>
-          <label class="admin-lbl">Categoría</label>
-          <select id="admin-gallery-target" class="form-input" style="margin-bottom:6px;">
-            <option value="works">Trabajos realizados</option>
-            <option value="styles">Tipos de cortes</option>
-          </select>
-          <label class="admin-lbl">Título</label>
-          <input id="admin-gallery-title" type="text" class="form-input" placeholder="Título (ej. Mid Fade)" style="margin-bottom:6px;" />
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-            <div>
-              <label class="admin-lbl">Carpeta</label>
-              <select id="admin-gallery-folder" class="form-input">
-                <option value="assets/works/">assets/works/</option>
-                <option value="assets/cuts/">assets/cuts/</option>
+          <details id="admin-gallery-form-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">+ Agregar nuevo ítem a la galería</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-lbl" for="admin-gallery-target">Categoría</label>
+              <select id="admin-gallery-target" class="form-input">
+                <option value="works">Trabajos realizados</option>
+                <option value="styles">Tipos de cortes</option>
               </select>
+              <label class="admin-lbl" for="admin-gallery-title">Título</label>
+              <input id="admin-gallery-title" type="text" class="form-input" placeholder="Título (ej. Mid Fade)" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-gallery-folder">Carpeta</label>
+                  <select id="admin-gallery-folder" class="form-input">
+                    <option value="assets/works/">assets/works/</option>
+                    <option value="assets/cuts/">assets/cuts/</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-gallery-filename">Archivo</label>
+                  <input id="admin-gallery-filename" type="text" class="form-input" placeholder="ej. trabajo-25.jpeg" />
+                </div>
+              </div>
+              <div class="admin-btn-row">
+                <button id="btn-preview-gallery-item" type="button" class="btn btn-secondary">Probar imagen</button>
+                <button id="btn-add-gallery-item" type="button" class="btn btn-secondary" style="flex: 1;">Agregar a Galería</button>
+              </div>
+              <div id="admin-gallery-preview-wrap" hidden class="admin-preview-card" style="text-align: center;">
+                <img id="admin-gallery-preview-img" alt="Vista previa" style="max-width:100%; max-height:140px; border-radius:6px; object-fit:cover; display:block; margin:0 auto 6px;" />
+                <div id="admin-gallery-preview-status" style="font-size:0.78rem;"></div>
+              </div>
             </div>
-            <div>
-              <label class="admin-lbl">Archivo</label>
-              <input id="admin-gallery-filename" type="text" class="form-input" placeholder="ej. trabajo-25.jpeg" />
-            </div>
-          </div>
-          <div style="display:flex; gap:6px; margin-bottom:8px; align-items:center;">
-            <button id="btn-preview-gallery-item" type="button" class="btn btn-secondary" style="padding:7px 12px; font-size:0.8rem; flex-shrink:0;">Probar imagen</button>
-            <button id="btn-add-gallery-item" type="button" class="btn btn-secondary" style="padding:7px 12px; font-size:0.8rem; flex:1;">Agregar a Galería</button>
-          </div>
-          <div id="admin-gallery-preview-wrap" hidden style="margin-bottom:10px; padding:8px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); text-align:center;">
-            <img id="admin-gallery-preview-img" alt="Vista previa" style="max-width:100%; max-height:140px; border-radius:6px; object-fit:cover; display:block; margin:0 auto 6px;" />
-            <div id="admin-gallery-preview-status" style="font-size:0.78rem;"></div>
+          </details>
+
+          <div class="admin-view-block">
+            <div class="admin-section-title">Ítems actuales (Pausar / Duplicar / Eliminar)</div>
+            <div id="admin-gallery-list" class="admin-stack-sm"></div>
           </div>
 
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Ítems actuales (Pausar / Duplicar / Eliminar)</div>
-          <div id="admin-gallery-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;"></div>
-
-          <button id="btn-save-admin-gallery" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Galería</button>
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-gallery" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Galería</button>
+          </div>
         </div>
 
         <!-- Tab Noticias -->
         <div id="admin-tab-news" class="admin-tab-pane" hidden>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Crear / editar noticia</div>
-          <input id="admin-news-id" type="hidden" />
-          <label class="admin-lbl">Título</label>
-          <input id="admin-news-title" type="text" class="form-input" placeholder="Ej. Nuevo horario especial" maxlength="120" style="margin-bottom:6px;" />
-          <label class="admin-lbl">Mensaje</label>
-          <textarea id="admin-news-message" rows="3" class="form-input" placeholder="Escribe la novedad para tus clientes..." maxlength="1000" style="margin-bottom:6px;"></textarea>
-          <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center; margin-bottom:8px;">
-            <div>
-              <label class="admin-lbl">Fecha</label>
-              <input id="admin-news-date" type="date" class="form-input" />
+          <details id="admin-news-form-accordion" class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Crear / editar noticia</summary>
+            <div class="admin-accordion-body">
+              <input id="admin-news-id" type="hidden" />
+              <label class="admin-lbl" for="admin-news-title">Título</label>
+              <input id="admin-news-title" type="text" class="form-input" placeholder="Ej. Nuevo horario especial" maxlength="120" />
+              <label class="admin-lbl" for="admin-news-message">Mensaje</label>
+              <textarea id="admin-news-message" rows="3" class="form-input" placeholder="Escribe la novedad para tus clientes..." maxlength="1000"></textarea>
+              <div class="admin-grid-2 admin-grid-align-end">
+                <div>
+                  <label class="admin-lbl" for="admin-news-date">Fecha</label>
+                  <input id="admin-news-date" type="date" class="form-input" />
+                </div>
+                <label class="admin-check-row" style="min-height: 44px;">
+                  <input id="admin-news-active" type="checkbox" checked />
+                  <span>Activa</span>
+                </label>
+              </div>
+              <div class="admin-btn-row">
+                <button id="btn-save-admin-news" type="button" class="btn btn-primary" style="flex: 1;">Guardar noticia</button>
+                <button id="btn-cancel-admin-news" type="button" class="btn btn-secondary">Limpiar</button>
+              </div>
             </div>
-            <label style="display:flex; align-items:center; gap:6px; font-size:0.82rem; margin-top:16px;">
-              <input id="admin-news-active" type="checkbox" checked /> Activa
-            </label>
+          </details>
+
+          <div class="admin-view-block">
+            <div class="admin-section-title">Noticias registradas</div>
+            <div id="admin-news-list" class="admin-stack-sm"></div>
           </div>
-          <div style="display:flex; gap:6px; margin-bottom:12px;">
-            <button id="btn-save-admin-news" type="button" class="btn btn-primary" style="flex:1; padding:8px 12px; font-size:0.82rem;">Guardar noticia</button>
-            <button id="btn-cancel-admin-news" type="button" class="btn btn-secondary" style="padding:8px 12px; font-size:0.82rem;">Limpiar</button>
-          </div>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Noticias registradas</div>
-          <div id="admin-news-list" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
 
         <!-- Tab Avisos emergentes -->
         <div id="admin-tab-popups" class="admin-tab-pane" hidden>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Avisos al abrir la app (Modal VIP / Novedades)</div>
-          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; margin-bottom:8px;">
-            <input id="admin-popups-enabled" type="checkbox" checked /> Mostrar avisos al abrir la app
-          </label>
-          <div id="admin-popup-notices-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:8px;"></div>
-          <div style="display:flex; gap:6px; margin-bottom:14px;">
-            <button id="btn-add-popup-notice" type="button" class="btn btn-secondary" style="padding:7px 10px; font-size:0.78rem;">+ Nuevo aviso</button>
-            <button id="btn-save-admin-popups" type="button" class="btn btn-primary" style="flex:1; padding:7px 12px; font-size:0.8rem;">Guardar avisos</button>
-          </div>
+          <details class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Avisos al abrir la app (Modal VIP / Novedades)</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-check-row">
+                <input id="admin-popups-enabled" type="checkbox" checked />
+                <span>Mostrar avisos al abrir la app</span>
+              </label>
+              <div id="admin-popup-notices-list" class="admin-stack-sm"></div>
+              <div class="admin-btn-row">
+                <button id="btn-add-popup-notice" type="button" class="btn btn-secondary">+ Nuevo aviso</button>
+                <button id="btn-save-admin-popups" type="button" class="btn btn-primary" style="flex: 1;">Guardar avisos</button>
+              </div>
+            </div>
+          </details>
 
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Overlays promocionales (promos.json)</div>
-          <div id="admin-promo-overlays-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:8px;"></div>
-          <button id="btn-save-admin-promo-overlays" type="button" class="btn btn-primary loyalty-modal-btn" style="padding:8px 12px; font-size:0.8rem;">Guardar overlays</button>
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Overlays promocionales (promos.json)</summary>
+            <div class="admin-accordion-body">
+              <div id="admin-promo-overlays-list" class="admin-stack-sm"></div>
+              <button id="btn-save-admin-promo-overlays" type="button" class="btn btn-primary loyalty-modal-btn">Guardar overlays</button>
+            </div>
+          </details>
         </div>
 
         <!-- Tab Cazaturnos (Lista de Espera) -->
         <div id="admin-tab-waitlist" class="admin-tab-pane" hidden>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            <div style="font-weight:700; color:#fbbf24;">Clientes en espera</div>
-            <button id="btn-refresh-waitlist" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          <div class="admin-section-card admin-toolbar-card">
+            <div class="admin-section-title" style="margin: 0;">Clientes en espera</div>
+            <button id="btn-refresh-waitlist" type="button" class="btn btn-secondary">Actualizar</button>
           </div>
-          <div id="admin-waitlist-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div id="admin-waitlist-list" class="admin-stack-sm"></div>
         </div>
 
         <!-- Tab Pasaporte de Estilo -->
         <div id="admin-tab-passport" class="admin-tab-pane" hidden>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Registrar / editar cliente</div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-            <div>
-              <label class="admin-lbl">WhatsApp</label>
-              <input id="admin-passport-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+          <details id="admin-passport-form-accordion" class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Registrar / editar cliente</summary>
+            <div class="admin-accordion-body">
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-passport-phone">WhatsApp</label>
+                  <input id="admin-passport-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-passport-name">Nombre</label>
+                  <input id="admin-passport-name" type="text" class="form-input" placeholder="Nombre del cliente" />
+                </div>
+              </div>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-passport-style">Último corte / estilo</label>
+                  <input id="admin-passport-style" type="text" class="form-input" placeholder="Ej. Mid Fade" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-passport-fade">Largo / nivel degradado</label>
+                  <input id="admin-passport-fade" type="text" class="form-input" placeholder="Ej. 0.5 a 1.5" />
+                </div>
+              </div>
+              <label class="admin-lbl" for="admin-passport-date">Fecha última visita</label>
+              <input id="admin-passport-date" type="date" class="form-input" />
+              <label class="admin-lbl" for="admin-passport-notes">Notas internas (solo visibles en Modo Barbero)</label>
+              <textarea id="admin-passport-notes" rows="2" class="form-input" placeholder="Preferencias, remolino, dirección, detalles..."></textarea>
+              <button id="btn-save-admin-passport" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Pasaporte</button>
             </div>
-            <div>
-              <label class="admin-lbl">Nombre</label>
-              <input id="admin-passport-name" type="text" class="form-input" placeholder="Nombre del cliente" />
-            </div>
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-            <div>
-              <label class="admin-lbl">Último corte / estilo</label>
-              <input id="admin-passport-style" type="text" class="form-input" placeholder="Ej. Mid Fade" />
-            </div>
-            <div>
-              <label class="admin-lbl">Largo / nivel degradado</label>
-              <input id="admin-passport-fade" type="text" class="form-input" placeholder="Ej. 0.5 a 1.5" />
-            </div>
-          </div>
-          <label class="admin-lbl">Fecha última visita</label>
-          <input id="admin-passport-date" type="date" class="form-input" style="margin-bottom:6px;" />
-          <label class="admin-lbl">Notas internas (solo visibles en Modo Barbero)</label>
-          <textarea id="admin-passport-notes" rows="2" class="form-input" placeholder="Preferencias, remolino, dirección, detalles..." style="margin-bottom:8px;"></textarea>
-          <button id="btn-save-admin-passport" type="button" class="btn btn-primary loyalty-modal-btn" style="margin-bottom:12px;">Guardar Pasaporte</button>
+          </details>
 
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <div style="font-weight:700; color:#fbbf24;">Historial guardado</div>
-            <button id="btn-refresh-passports" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          <div class="admin-view-block">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Historial guardado</div>
+              <button id="btn-refresh-passports" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <input id="admin-passport-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." />
+            <div id="admin-passport-list" class="admin-stack-sm"></div>
           </div>
-          <input id="admin-passport-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
-          <div id="admin-passport-list" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
 
         <!-- Tab Radar de Clientes Inactivos -->
         <div id="admin-tab-radar" class="admin-tab-pane" hidden>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            <div style="font-weight:700; color:#fbbf24;">Radar de clientes inactivos</div>
-            <button id="btn-refresh-radar" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          <div class="admin-section-card admin-view-controls">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Radar de clientes inactivos</div>
+              <button id="btn-refresh-radar" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <div id="admin-radar-next-slots" class="radar-next-slots" hidden></div>
+            <div id="admin-radar-summary" class="radar-summary-grid"></div>
+            <div id="admin-radar-filters" class="admin-chips-row">
+              <button type="button" class="btn btn-primary admin-radar-filter" data-bucket="all">Todos</button>
+              <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="40">40+ días</button>
+              <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="30">30–39 días</button>
+              <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="21">21–29 días</button>
+            </div>
+            <input id="admin-radar-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." />
           </div>
-          <div id="admin-radar-next-slots" class="radar-next-slots" hidden></div>
-          <div id="admin-radar-summary" class="radar-summary-grid"></div>
-          <div id="admin-radar-filters" style="display:flex; gap:5px; flex-wrap:wrap; margin:8px 0;">
-            <button type="button" class="btn btn-primary admin-radar-filter" data-bucket="all" style="padding:4px 8px; font-size:0.72rem;">Todos</button>
-            <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="40" style="padding:4px 8px; font-size:0.72rem;">40+ días</button>
-            <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="30" style="padding:4px 8px; font-size:0.72rem;">30–39 días</button>
-            <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="21" style="padding:4px 8px; font-size:0.72rem;">21–29 días</button>
-          </div>
-          <input id="admin-radar-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
-          <div id="admin-radar-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div id="admin-radar-list" class="admin-stack-sm"></div>
         </div>
 
         <!-- Tab Bonos / Paquetes Prepagos -->
         <div id="admin-tab-bonos" class="admin-tab-pane" hidden>
-          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Registrar / editar bono prepago</div>
-          <input id="admin-bono-id" type="hidden" />
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-            <div>
-              <label class="admin-lbl">WhatsApp del cliente</label>
-              <input id="admin-bono-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+          <details id="admin-bono-form-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">+ Registrar / editar bono prepago</summary>
+            <div class="admin-accordion-body">
+              <input id="admin-bono-id" type="hidden" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-bono-phone">WhatsApp del cliente</label>
+                  <input id="admin-bono-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-bono-name">Nombre</label>
+                  <input id="admin-bono-name" type="text" class="form-input" placeholder="Nombre del cliente" />
+                </div>
+              </div>
+              <label class="admin-lbl" for="admin-bono-package">Paquete prepago</label>
+              <select id="admin-bono-package" class="form-input"></select>
+              <div>
+                <label class="admin-lbl" for="admin-bono-pkg-name">Nombre paquete</label>
+                <input id="admin-bono-pkg-name" type="text" class="form-input" placeholder="3 Cortes Clásicos" />
+              </div>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-bono-sessions">Sesiones</label>
+                  <input id="admin-bono-sessions" type="number" min="1" max="20" value="3" class="form-input" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-bono-price">Precio USD</label>
+                  <input id="admin-bono-price" type="number" min="0" step="0.5" value="15" class="form-input" />
+                </div>
+              </div>
+              <div id="admin-bono-pm-box" class="bono-pm-box">
+                <div class="bono-pm-row">
+                  <span id="admin-bono-bs-preview">Monto BCV: —</span>
+                  <button id="btn-copy-bono-pagomovil" type="button" class="btn btn-secondary">Copiar Pago Móvil</button>
+                </div>
+              </div>
+              <div class="admin-grid-ref-capture">
+                <div>
+                  <label class="admin-lbl" for="admin-bono-ref">Referencia Pago Móvil</label>
+                  <input id="admin-bono-ref" type="text" class="form-input" placeholder="Ej. 123456" maxlength="60" />
+                </div>
+                <div>
+                  <input id="admin-bono-capture-input" type="file" accept="image/*" hidden />
+                  <button id="btn-admin-bono-capture" type="button" class="btn btn-secondary" style="white-space: nowrap;">📎 Capture</button>
+                </div>
+              </div>
+              <div id="admin-bono-capture-status" style="font-size:0.74rem; color:#93c5fd;" hidden></div>
+              <label class="admin-lbl" for="admin-bono-capture-url">URL de capture (opcional)</label>
+              <input id="admin-bono-capture-url" type="url" class="form-input" placeholder="https://drive.google.com/..." />
+              <label class="admin-check-row is-success">
+                <input id="admin-bono-verified" type="checkbox" />
+                <span>Capture_Verificado (Pago Móvil validado)</span>
+              </label>
+              <div class="admin-btn-row">
+                <button id="btn-save-admin-bono" type="button" class="btn btn-primary" style="flex: 1;">Guardar Bono</button>
+                <button id="btn-clear-admin-bono" type="button" class="btn btn-secondary">Limpiar</button>
+              </div>
             </div>
-            <div>
-              <label class="admin-lbl">Nombre</label>
-              <input id="admin-bono-name" type="text" class="form-input" placeholder="Nombre del cliente" />
-            </div>
-          </div>
-          <label class="admin-lbl">Paquete prepago</label>
-          <select id="admin-bono-package" class="form-input" style="margin-bottom:6px;"></select>
-          <div style="display:grid; grid-template-columns:1.5fr 0.7fr 0.8fr; gap:6px; margin-bottom:6px;">
-            <div>
-              <label class="admin-lbl">Nombre paquete</label>
-              <input id="admin-bono-pkg-name" type="text" class="form-input" placeholder="3 Cortes Clásicos" />
-            </div>
-            <div>
-              <label class="admin-lbl">Sesiones</label>
-              <input id="admin-bono-sessions" type="number" min="1" max="20" value="3" class="form-input" />
-            </div>
-            <div>
-              <label class="admin-lbl">Precio USD</label>
-              <input id="admin-bono-price" type="number" min="0" step="0.5" value="15" class="form-input" />
-            </div>
-          </div>
-          <div id="admin-bono-pm-box" class="bono-pm-box">
-            <div class="bono-pm-row">
-              <span id="admin-bono-bs-preview">Monto BCV: —</span>
-              <button id="btn-copy-bono-pagomovil" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.72rem;">Copiar Pago Móvil</button>
-            </div>
-          </div>
-          <div style="display:grid; grid-template-columns:1fr auto; gap:6px; margin-bottom:6px; align-items:end;">
-            <div>
-              <label class="admin-lbl">Referencia Pago Móvil</label>
-              <input id="admin-bono-ref" type="text" class="form-input" placeholder="Ej. 123456" maxlength="60" />
-            </div>
-            <div>
-              <input id="admin-bono-capture-input" type="file" accept="image/*" hidden />
-              <button id="btn-admin-bono-capture" type="button" class="btn btn-secondary" style="padding:10px 10px; font-size:0.74rem; white-space:nowrap;">📎 Capture</button>
-            </div>
-          </div>
-          <div id="admin-bono-capture-status" style="font-size:0.72rem; color:#93c5fd; margin-bottom:6px;" hidden></div>
-          <label class="admin-lbl">URL de capture (opcional)</label>
-          <input id="admin-bono-capture-url" type="url" class="form-input" placeholder="https://drive.google.com/..." style="margin-bottom:6px; font-size:0.78rem;" />
-          <label style="display:flex; align-items:center; gap:8px; font-size:0.82rem; font-weight:700; color:#86efac; margin-bottom:8px;">
-            <input id="admin-bono-verified" type="checkbox" /> Capture_Verificado (Pago Móvil validado)
-          </label>
-          <div style="display:flex; gap:6px; margin-bottom:12px;">
-            <button id="btn-save-admin-bono" type="button" class="btn btn-primary" style="flex:1; padding:8px 12px; font-size:0.82rem;">Guardar Bono</button>
-            <button id="btn-clear-admin-bono" type="button" class="btn btn-secondary" style="padding:8px 12px; font-size:0.82rem;">Limpiar</button>
-          </div>
+          </details>
 
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px;">
-            <div style="font-weight:700; color:#fbbf24;">Bonos registrados</div>
-            <button id="btn-refresh-bonos" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+          <div class="admin-view-block">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Bonos registrados</div>
+              <button id="btn-refresh-bonos" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <div id="admin-bono-filters" class="admin-chips-row">
+              <button type="button" class="btn btn-primary admin-bono-filter" data-filter="all">Todos</button>
+              <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="active">Activos</button>
+              <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="pending">Por verificar</button>
+              <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="exhausted">Agotados</button>
+            </div>
+            <input id="admin-bono-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." />
+            <div id="admin-bonos-list" class="admin-stack-sm"></div>
           </div>
-          <div id="admin-bono-filters" style="display:flex; gap:5px; flex-wrap:wrap; margin-bottom:6px;">
-            <button type="button" class="btn btn-primary admin-bono-filter" data-filter="all" style="padding:4px 8px; font-size:0.72rem;">Todos</button>
-            <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="active" style="padding:4px 8px; font-size:0.72rem;">Activos</button>
-            <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="pending" style="padding:4px 8px; font-size:0.72rem;">Por verificar</button>
-            <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="exhausted" style="padding:4px 8px; font-size:0.72rem;">Agotados</button>
-          </div>
-          <input id="admin-bono-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." style="margin-bottom:8px; font-size:0.8rem;" />
-          <div id="admin-bonos-list" style="display:flex; flex-direction:column; gap:8px;"></div>
         </div>
 
         <!-- Tab Alertas / Notificaciones (Modo Barbero) -->
-        <div id="admin-tab-alerts" class="admin-tab-pane" hidden>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-            <div style="font-weight:700; color:#fbbf24;">Bandeja de alertas</div>
-            <button id="btn-refresh-alerts" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.74rem;">Actualizar</button>
+        <div id="admin-tab-alerts" class="admin-tab-pane">
+          <div class="admin-section-card admin-view-controls">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Bandeja de alertas</div>
+              <button id="btn-refresh-alerts" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <div class="alerts-controls-bar">
+              <label class="alerts-toggle-pill">
+                <input id="alerts-dnd-toggle" type="checkbox" />
+                <span>No molestar</span>
+              </label>
+              <label class="alerts-toggle-pill">
+                <input id="alerts-sound-toggle" type="checkbox" />
+                <span>Sonido suave</span>
+              </label>
+            </div>
+            <div id="admin-alerts-filters" class="admin-chips-row">
+              <button type="button" class="btn btn-primary admin-alert-filter" data-filter="all">Todas</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="new_booking">Nueva reserva</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="payment_pending">Pago Móvil</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="slot_freed">Cupo liberado</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="bono_retouch">Bono / Retoque</button>
+            </div>
+            <div class="admin-btn-row">
+              <button id="btn-mark-all-alerts-read" type="button" class="btn btn-secondary" style="flex: 1;">Marcar todas leídas</button>
+              <button id="btn-clear-read-alerts" type="button" class="btn btn-secondary" style="color:#fecaca; border-color:rgba(239,68,68,0.45);">Limpiar leídas</button>
+            </div>
+            <div id="admin-alerts-status" style="font-size:0.74rem; opacity:0.78;"></div>
           </div>
-          <div class="alerts-controls-bar">
-            <label class="alerts-toggle-pill">
-              <input id="alerts-dnd-toggle" type="checkbox" />
-              <span>No molestar</span>
-            </label>
-            <label class="alerts-toggle-pill">
-              <input id="alerts-sound-toggle" type="checkbox" />
-              <span>Sonido suave</span>
-            </label>
-          </div>
-          <div id="admin-alerts-filters" style="display:flex; gap:5px; flex-wrap:wrap; margin:8px 0;">
-            <button type="button" class="btn btn-primary admin-alert-filter" data-filter="all" style="padding:4px 8px; font-size:0.72rem;">Todas</button>
-            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="new_booking" style="padding:4px 8px; font-size:0.72rem;">Nueva reserva</button>
-            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="payment_pending" style="padding:4px 8px; font-size:0.72rem;">Pago Móvil</button>
-            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="slot_freed" style="padding:4px 8px; font-size:0.72rem;">Cupo liberado</button>
-            <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="bono_retouch" style="padding:4px 8px; font-size:0.72rem;">Bono / Retoque</button>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-            <button id="btn-mark-all-alerts-read" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.72rem;">Marcar todas leídas</button>
-            <button id="btn-clear-read-alerts" type="button" class="btn btn-secondary" style="padding:4px 9px; font-size:0.72rem; color:#fecaca; border-color:rgba(239,68,68,0.45);">Limpiar leídas</button>
-          </div>
-          <div id="admin-alerts-status" style="font-size:0.72rem; opacity:0.75; margin-bottom:6px;"></div>
-          <div id="admin-alerts-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+          <div id="admin-alerts-list" class="admin-stack-sm"></div>
         </div>
 
         <!-- Tab Finanzas / Administración Semanal (Modo Barbero) -->
@@ -1161,123 +1281,162 @@
           <div id="fin-pending-banner" class="fin-pending-banner" hidden></div>
 
           <div class="fin-section-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;">
-              <strong style="font-size:0.78rem; color:#fbbf24;">Meta semanal (USD)</strong>
-              <div style="display:flex; gap:4px; align-items:center;">
-                <input id="fin-goal-input" type="number" min="0" step="5" class="form-input" style="width:76px; padding:4px 6px; font-size:0.76rem;" />
-                <button id="btn-save-fin-goal" type="button" class="btn btn-secondary" style="padding:4px 8px; font-size:0.72rem;">Guardar</button>
+            <div class="admin-view-header" style="margin-bottom: 6px;">
+              <strong style="font-size:0.8rem; color:#fbbf24;">Meta semanal (USD)</strong>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input id="fin-goal-input" type="number" min="0" step="5" class="form-input" style="width:76px; padding:6px 8px; font-size:0.8rem;" />
+                <button id="btn-save-fin-goal" type="button" class="btn btn-secondary">Guardar</button>
               </div>
             </div>
             <div class="fin-goal-track"><div id="fin-goal-bar-fill" class="fin-goal-fill" style="width:0%;"></div></div>
-            <div id="fin-goal-text" style="font-size:0.72rem; color:#cbd5e1; margin-top:4px;">0% de la meta</div>
+            <div id="fin-goal-text" style="font-size:0.74rem; color:#cbd5e1; margin-top:4px;">0% de la meta</div>
           </div>
 
-          <div class="fin-section-card">
-            <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Ingresos por día (Lun – Dom)</strong>
-            <div id="fin-daily-chart" class="fin-daily-chart"></div>
-          </div>
-
-          <div class="fin-section-card">
-            <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Por método de pago y categoría</strong>
-            <div id="fin-methods-breakdown" class="fin-breakdown-list"></div>
-            <div id="fin-categories-breakdown" class="fin-breakdown-list" style="margin-top:8px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08);"></div>
-          </div>
-
-          <div class="fin-section-card">
-            <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Registrar ingreso o gasto</strong>
-            <input id="fin-entry-id" type="hidden" />
-            <input id="fin-entry-sourceref" type="hidden" />
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px;">
-              <div>
-                <label class="admin-lbl">Tipo</label>
-                <select id="fin-entry-kind" class="form-input" style="font-size:0.78rem;">
-                  <option value="income">Ingreso (+)</option>
-                  <option value="expense">Gasto (-)</option>
-                </select>
+          <details id="admin-fin-form-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">+ Registrar ingreso o gasto</summary>
+            <div class="admin-accordion-body">
+              <input id="fin-entry-id" type="hidden" />
+              <input id="fin-entry-sourceref" type="hidden" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="fin-entry-kind">Tipo</label>
+                  <select id="fin-entry-kind" class="form-input">
+                    <option value="income">Ingreso (+)</option>
+                    <option value="expense">Gasto (-)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="fin-entry-category">Categoría</label>
+                  <select id="fin-entry-category" class="form-input"></select>
+                </div>
               </div>
-              <div>
-                <label class="admin-lbl">Categoría</label>
-                <select id="fin-entry-category" class="form-input" style="font-size:0.78rem;"></select>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="fin-entry-date">Fecha</label>
+                  <input id="fin-entry-date" type="date" class="form-input" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="fin-entry-amount">Monto USD</label>
+                  <input id="fin-entry-amount" type="number" min="0" step="0.5" placeholder="5" class="form-input" />
+                </div>
+              </div>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="fin-entry-method">Método de pago</label>
+                  <select id="fin-entry-method" class="form-input">
+                    <option value="pago_movil">Pago Móvil</option>
+                    <option value="efectivo_usd">Efectivo $</option>
+                    <option value="efectivo_bs">Efectivo Bs.</option>
+                    <option value="transferencia">Transferencia</option>
+                    <option value="bono">Bono</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="fin-entry-status">Estado</label>
+                  <select id="fin-entry-status" class="form-input">
+                    <option value="confirmed">Confirmado</option>
+                    <option value="pending">Pendiente</option>
+                    <option value="doubtful">Dudoso</option>
+                  </select>
+                </div>
+              </div>
+              <div id="fin-entry-bs-preview" style="font-size:0.74rem; color:#fed7aa;">Monto BCV: —</div>
+              <input id="fin-entry-desc" type="text" class="form-input" placeholder="Detalle (ej. Corte + barba, cuchillas, transporte...)" maxlength="180" />
+              <div class="admin-grid-2">
+                <input id="fin-entry-client" type="text" class="form-input" placeholder="Cliente (opcional)" />
+                <input id="fin-entry-phone" type="tel" class="form-input" placeholder="WhatsApp" />
+              </div>
+              <div class="admin-btn-row">
+                <button id="btn-save-fin-entry" type="button" class="btn btn-primary" style="flex: 1;">Guardar movimiento</button>
+                <button id="btn-clear-fin-entry" type="button" class="btn btn-secondary">Limpiar</button>
               </div>
             </div>
-            <div style="display:grid; grid-template-columns:1fr 0.8fr 1fr; gap:6px; margin-bottom:6px;">
-              <div>
-                <label class="admin-lbl">Fecha</label>
-                <input id="fin-entry-date" type="date" class="form-input" style="font-size:0.76rem; padding:7px 6px;" />
+          </details>
+
+          <details id="admin-fin-charts-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">Gráfico y desglose semanal</summary>
+            <div class="admin-accordion-body">
+              <div class="fin-section-card" style="margin-bottom: 0;">
+                <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Ingresos por día (Lun – Dom)</strong>
+                <div id="fin-daily-chart" class="fin-daily-chart"></div>
               </div>
-              <div>
-                <label class="admin-lbl">USD</label>
-                <input id="fin-entry-amount" type="number" min="0" step="0.5" placeholder="5" class="form-input" style="font-size:0.78rem;" />
-              </div>
-              <div>
-                <label class="admin-lbl">Método</label>
-                <select id="fin-entry-method" class="form-input" style="font-size:0.74rem; padding:7px 5px;">
-                  <option value="pago_movil">Pago Móvil</option>
-                  <option value="efectivo_usd">Efectivo $</option>
-                  <option value="efectivo_bs">Efectivo Bs.</option>
-                  <option value="transferencia">Transferencia</option>
-                  <option value="bono">Bono</option>
-                </select>
+              <div class="fin-section-card" style="margin-bottom: 0;">
+                <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Por método de pago y categoría</strong>
+                <div id="fin-methods-breakdown" class="fin-breakdown-list"></div>
+                <div id="fin-categories-breakdown" class="fin-breakdown-list" style="margin-top:8px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08);"></div>
               </div>
             </div>
-            <div id="fin-entry-bs-preview" style="font-size:0.72rem; color:#fed7aa; margin-bottom:6px;">Monto BCV: —</div>
-            <input id="fin-entry-desc" type="text" class="form-input" placeholder="Detalle (ej. Corte + barba, cuchillas, transporte...)" maxlength="180" style="margin-bottom:6px; font-size:0.78rem;" />
-            <div style="display:grid; grid-template-columns:1fr 1fr 0.9fr; gap:6px; margin-bottom:8px;">
-              <input id="fin-entry-client" type="text" class="form-input" placeholder="Cliente (opcional)" style="font-size:0.76rem;" />
-              <input id="fin-entry-phone" type="tel" class="form-input" placeholder="WhatsApp" style="font-size:0.76rem;" />
-              <select id="fin-entry-status" class="form-input" style="font-size:0.74rem; padding:7px 5px;">
-                <option value="confirmed">Confirmado</option>
-                <option value="pending">Pendiente</option>
-                <option value="doubtful">Dudoso</option>
-              </select>
-            </div>
-            <div style="display:flex; gap:6px;">
-              <button id="btn-save-fin-entry" type="button" class="btn btn-primary" style="flex:1; padding:8px 12px; font-size:0.8rem;">Guardar movimiento</button>
-              <button id="btn-clear-fin-entry" type="button" class="btn btn-secondary" style="padding:8px 10px; font-size:0.78rem;">Limpiar</button>
-            </div>
+          </details>
+
+          <div class="admin-btn-row" style="margin-bottom: 8px;">
+            <button id="btn-copy-fin-report" type="button" class="btn btn-secondary" style="flex: 1;">📋 Copiar cierre semanal</button>
+            <button id="btn-export-fin-csv" type="button" class="btn btn-secondary" style="flex: 1;">⬇️ Exportar CSV</button>
           </div>
 
-          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
-            <button id="btn-copy-fin-report" type="button" class="btn btn-secondary" style="flex:1; padding:6px 10px; font-size:0.74rem;">📋 Copiar cierre semanal</button>
-            <button id="btn-export-fin-csv" type="button" class="btn btn-secondary" style="flex:1; padding:6px 10px; font-size:0.74rem;">⬇️ Exportar CSV</button>
+          <div class="admin-view-block">
+            <div class="admin-section-title">Movimientos de la semana</div>
+            <div id="fin-week-entries-list" class="admin-stack-xs"></div>
           </div>
 
-          <div style="font-weight:700; color:#fbbf24; font-size:0.8rem; margin:6px 0;">Movimientos de la semana</div>
-          <div id="fin-week-entries-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:10px;"></div>
-
-          <div style="font-weight:700; color:#fbbf24; font-size:0.8rem; margin:6px 0;">Últimas 8 semanas</div>
-          <div id="fin-history-table" class="fin-history-table"></div>
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Historial últimas 8 semanas</summary>
+            <div class="admin-accordion-body">
+              <div id="fin-history-table" class="fin-history-table"></div>
+            </div>
+          </details>
         </div>
       </div>
 
-      <div style="margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,0.08); display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-        <button id="btn-undo-admin-change" type="button" class="btn btn-secondary" style="padding:6px 10px; font-size:0.76rem;" hidden>Deshacer último cambio</button>
-        <button id="btn-copy-admin-backup" type="button" class="btn btn-secondary" style="padding:6px 10px; font-size:0.76rem;">📋 Copiar backup</button>
-        <div id="barber-sync-diagnostics" style="font-size:0.72rem; opacity:0.72; line-height:1.35; text-align:left; flex:1;"></div>
+      <!-- Barra inferior fija discreta: Respaldo y datos + feedback -->
+      <div class="admin-modal-footer">
+        <div id="barber-admin-feedback" class="loyalty-wheel-result admin-feedback-banner" hidden></div>
+        <details id="admin-backup-drawer" class="admin-backup-drawer">
+          <summary class="admin-backup-summary">
+            <span>Respaldo y datos</span>
+            <span class="admin-backup-chevron" aria-hidden="true">▴</span>
+          </summary>
+          <div class="admin-backup-body">
+            <div class="admin-backup-actions">
+              <button id="btn-undo-admin-change" type="button" class="btn btn-secondary" hidden>Deshacer último cambio</button>
+              <button id="btn-copy-admin-backup" type="button" class="btn btn-secondary">📋 Copiar backup</button>
+              <button id="btn-backup-copy-fin-report" type="button" class="btn btn-secondary">📋 Cierre semanal</button>
+              <button id="btn-backup-export-fin-csv" type="button" class="btn btn-secondary">⬇️ Exportar CSV</button>
+            </div>
+            <div id="barber-sync-diagnostics" class="admin-sync-diagnostics"></div>
+          </div>
+        </details>
       </div>
-
-      <div id="barber-admin-feedback" class="loyalty-wheel-result" hidden style="margin-top:10px;"></div>
     </div>
   </div>
 
   <!-- Modal Público de Noticias -->
   <div id="news-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="news-modal-title">
-    <div class="loyalty-modal loyalty-modal-card news-modal-card">
-      <button id="news-modal-close" type="button" class="loyalty-modal-close" aria-label="Cerrar noticias">✕</button>
-      <div class="loyalty-modal-badge">Novedades</div>
-      <h3 id="news-modal-title" class="loyalty-modal-title">Noticias ManuBarbershop</h3>
-      <div id="news-modal-list" class="news-modal-list"></div>
+    <div class="loyalty-modal loyalty-modal-card news-modal-card admin-modal-shell admin-modal-shell-md">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Novedades</div>
+          <h3 id="news-modal-title" class="loyalty-modal-title">Noticias ManuBarbershop</h3>
+        </div>
+        <button id="news-modal-close" type="button" class="loyalty-modal-close" aria-label="Cerrar noticias">✕</button>
+      </div>
+      <div id="news-modal-list" class="news-modal-list admin-modal-scroll-body"></div>
     </div>
   </div>
 
   <!-- Modal Notificar Cazaturnos (al liberar cupo / No show) -->
   <div id="waitlist-notify-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="waitlist-notify-title">
-    <div class="loyalty-modal loyalty-modal-card" style="max-width: 420px; max-height: 82vh; display:flex; flex-direction:column;">
-      <button id="waitlist-notify-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
-      <div class="loyalty-modal-badge">Cazaturnos</div>
-      <h3 id="waitlist-notify-title" class="loyalty-modal-title">Cupo liberado</h3>
-      <p id="waitlist-notify-subtitle" class="loyalty-modal-subtitle"></p>
-      <div id="waitlist-notify-list" style="overflow-y:auto; text-align:left; margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-md">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Cazaturnos</div>
+          <h3 id="waitlist-notify-title" class="loyalty-modal-title">Cupo liberado</h3>
+        </div>
+        <button id="waitlist-notify-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="admin-modal-scroll-body">
+        <p id="waitlist-notify-subtitle" class="loyalty-modal-subtitle"></p>
+        <div id="waitlist-notify-list" style="text-align:left; margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
     </div>
   </div>
 

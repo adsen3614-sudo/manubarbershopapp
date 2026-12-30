@@ -4792,30 +4792,67 @@
       feedbackEl.textContent = "";
     }
 
-    // Tabs (ignora cualquier Event pasado por error y siempre muestra un tab válido)
-    let currentActiveTab = "ads";
+    // Tabs por grupos (4 categorías + sub-pestañas; ignora Event y siempre muestra un tab válido)
+    let currentActiveTab = "alerts";
+    const lastTabByGroup = {
+      hoy: "alerts",
+      clientes: "passport",
+      contenido: "gallery",
+      ajustes: "pricing",
+    };
+    const groups = modal.querySelectorAll(".barber-admin-group");
     const tabs = modal.querySelectorAll(".barber-admin-tab");
     const panes = modal.querySelectorAll(".admin-tab-pane");
+    const adminBodyEl = document.getElementById("barber-admin-body");
+
     const activateTab = (target) => {
       const requested = typeof target === "string" ? target.trim() : "";
       const safeTarget =
-        requested && document.getElementById(`admin-tab-${requested}`) ? requested : "ads";
+        requested && document.getElementById(`admin-tab-${requested}`) ? requested : "alerts";
       currentActiveTab = safeTarget;
+
+      const targetBtn = Array.from(tabs).find((b) => b.getAttribute("data-tab") === safeTarget);
+      const activeGroup = targetBtn?.getAttribute("data-group") || "hoy";
+      lastTabByGroup[activeGroup] = safeTarget;
+
+      groups.forEach((g) => {
+        const isGrpAct = g.getAttribute("data-group") === activeGroup;
+        g.classList.toggle("is-active", isGrpAct);
+        g.setAttribute("aria-selected", isGrpAct ? "true" : "false");
+      });
+
       tabs.forEach((b) => {
+        const belongsToGroup = b.getAttribute("data-group") === activeGroup;
+        b.hidden = !belongsToGroup;
         const isAct = b.getAttribute("data-tab") === safeTarget;
         b.classList.toggle("btn-primary", isAct);
         b.classList.toggle("btn-secondary", !isAct);
+        b.setAttribute("aria-selected", isAct ? "true" : "false");
+        if (isAct && belongsToGroup && typeof b.scrollIntoView === "function") {
+          try {
+            b.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+          } catch (_) {}
+        }
       });
+
       panes.forEach((p) => {
         p.hidden = p.id !== `admin-tab-${safeTarget}`;
       });
+      if (adminBodyEl) adminBodyEl.scrollTop = 0;
     };
+
+    groups.forEach((g) => {
+      g.onclick = () => {
+        const grp = g.getAttribute("data-group") || "hoy";
+        activateTab(lastTabByGroup[grp] || "alerts");
+      };
+    });
     tabs.forEach((t) => {
       t.onclick = () => {
         activateTab(t.getAttribute("data-tab"));
       };
     });
-    activateTab(typeof initialTab === "string" ? initialTab : "ads");
+    activateTab(typeof initialTab === "string" ? initialTab : "alerts");
 
     // 1. Publicidad (enlaza botones de inmediato sin bloquear con fetch)
     const adEnabled = document.getElementById("admin-ad-enabled");
@@ -5060,14 +5097,16 @@
         const k = String(d.day || "").trim();
         if (!k) return;
         const row = document.createElement("div");
-        row.style.cssText = "display:flex; align-items:center; gap:6px; font-size:0.8rem;";
+        row.className = "admin-sched-row";
         row.innerHTML = `
-          <label style="min-width:92px; display:flex; align-items:center; gap:4px;">
-            <input type="checkbox" data-sched-enabled="${escapeHtml(k)}" ${d.enabled !== false ? "checked" : ""} /> ${escapeHtml(k)}
+          <label class="admin-sched-day">
+            <input type="checkbox" data-sched-enabled="${escapeHtml(k)}" ${d.enabled !== false ? "checked" : ""} /> <span>${escapeHtml(k)}</span>
           </label>
-          <input type="text" class="form-input" data-sched-open="${escapeHtml(k)}" value="${escapeHtml(d.open || "09:00")}" style="width:72px; padding:4px 6px;" />
-          <span>-</span>
-          <input type="text" class="form-input" data-sched-close="${escapeHtml(k)}" value="${escapeHtml(d.close || "19:00")}" style="width:72px; padding:4px 6px;" />
+          <div class="admin-sched-times">
+            <input type="text" class="form-input admin-sched-time" data-sched-open="${escapeHtml(k)}" value="${escapeHtml(d.open || "09:00")}" />
+            <span>-</span>
+            <input type="text" class="form-input admin-sched-time" data-sched-close="${escapeHtml(k)}" value="${escapeHtml(d.close || "19:00")}" />
+          </div>
         `;
         schedList.appendChild(row);
       });
@@ -5498,6 +5537,16 @@
       await initBarberAdminNewTabs(feedbackEl, passportPrefill);
     } catch (err) {
       console.warn("Error inicializando tabs nuevos del panel barbero:", err);
+    }
+
+    // Atajos de Finanzas en el bloque "Respaldo y datos"
+    const backupReportBtn = document.getElementById("btn-backup-copy-fin-report");
+    if (backupReportBtn) {
+      backupReportBtn.onclick = () => document.getElementById("btn-copy-fin-report")?.click();
+    }
+    const backupCsvBtn = document.getElementById("btn-backup-export-fin-csv");
+    if (backupCsvBtn) {
+      backupCsvBtn.onclick = () => document.getElementById("btn-export-fin-csv")?.click();
     }
   }
 
@@ -6087,6 +6136,11 @@
           if (newsMsgInp) newsMsgInp.value = item.message || "";
           if (newsDateInp) newsDateInp.value = item.date || getTodayLocalDateStr();
           if (newsActiveChk) newsActiveChk.checked = item.active !== false;
+          const newsAcc = document.getElementById("admin-news-form-accordion");
+          if (newsAcc) {
+            newsAcc.open = true;
+            newsAcc.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
         };
 
         const toggleBtn = document.createElement("button");
@@ -6555,7 +6609,14 @@
         editBtn.className = "btn btn-secondary";
         editBtn.style.cssText = "padding:3px 8px; font-size:0.72rem;";
         editBtn.textContent = "Editar";
-        editBtn.onclick = () => fillPassportForm(e);
+        editBtn.onclick = () => {
+          fillPassportForm(e);
+          const pAcc = document.getElementById("admin-passport-form-accordion");
+          if (pAcc) {
+            pAcc.open = true;
+            pAcc.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        };
         acts.appendChild(editBtn);
 
         if (activeBono) {
@@ -7305,6 +7366,8 @@
     if (prefill && prefill.phone) {
       if (phoneInp) phoneInp.value = prefill.phone;
       if (nameInp && prefill.clientName) nameInp.value = prefill.clientName;
+      const bAcc = document.getElementById("admin-bono-form-accordion");
+      if (bAcc) bAcc.open = true;
     }
 
     if (copyPmBtn) {
@@ -7366,6 +7429,11 @@
       if (verifiedChk) verifiedChk.checked = isBonoVerified(b);
       if (saveBtn) saveBtn.textContent = "Actualizar Bono";
       updateBsPreview();
+      const bAcc = document.getElementById("admin-bono-form-accordion");
+      if (bAcc) {
+        bAcc.open = true;
+        bAcc.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
     };
 
     const renderBonosList = () => {
@@ -7715,7 +7783,7 @@
   function updateBarberAlertsBadges() {
     const count = barberMode.active ? getUnreadAlertsCount() : 0;
     const text = count > 99 ? "99+" : String(count);
-    ["barber-alerts-badge", "barber-alerts-tab-badge"].forEach((id) => {
+    ["barber-alerts-badge", "barber-alerts-tab-badge", "barber-alerts-group-badge"].forEach((id) => {
       const el = document.getElementById(id);
       if (!el) return;
       el.textContent = text;
@@ -8339,6 +8407,8 @@
       if (statusSel) statusSel.value = prefill.status || "confirmed";
       selectedMonday = getMondayOfWeekStr(prefill.date || todayStr);
       updateBsPreview();
+      const fAcc = document.getElementById("admin-fin-form-accordion");
+      if (fAcc) fAcc.open = true;
     }
 
     const computeWeekStats = (mondayStr) => {
@@ -8530,6 +8600,11 @@
             if (statusSel) statusSel.value = e.status || "confirmed";
             if (saveEntryBtn) saveEntryBtn.textContent = "Actualizar movimiento";
             updateBsPreview();
+            const fAcc = document.getElementById("admin-fin-form-accordion");
+            if (fAcc) {
+              fAcc.open = true;
+              fAcc.scrollIntoView({ behavior: "smooth", block: "nearest" });
+            }
           };
           const delBtn = document.createElement("button");
           delBtn.type = "button";

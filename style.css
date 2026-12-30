@@ -2851,20 +2851,18 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
 }
 
 /* ==========================================================================
-   Modo Barbero: botones compactos, botón cerrar y scroll real del panel
+   Modo Barbero: arquitectura móvil 9:16, navegación por grupos y botones táctiles
    ========================================================================== */
 .loyalty-modal-close {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 6;
-  width: 34px;
-  height: 34px;
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(15, 23, 42, 0.92);
   color: #f8fafc;
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 700;
   line-height: 1;
   display: inline-flex;
@@ -2872,6 +2870,14 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   justify-content: center;
   cursor: pointer;
   transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+/* Mantiene el botón flotante en modales fuera de .admin-modal-header (ej. calificación) */
+.loyalty-modal > .loyalty-modal-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 6;
 }
 
 .loyalty-modal-close:hover {
@@ -2883,58 +2889,536 @@ body.theme-aniversario .loyalty-modal-card::after { content: "🎉"; }
   transform: scale(0.94);
 }
 
-#barber-pin-modal .loyalty-modal-card,
-#barber-reschedule-modal .loyalty-modal-card,
-#barber-bookings-list-modal .loyalty-modal-card,
-#barber-admin-modal .loyalty-modal-card,
-#news-modal .loyalty-modal-card,
-#waitlist-notify-modal .loyalty-modal-card {
-  padding-top: 22px;
+.admin-modal-shell {
+  width: min(96vw, 480px);
+  max-height: 90dvh;
+  padding: 0 !important;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+  gap: 0 !important;
+  text-align: left !important;
 }
 
-/* Evita que las reglas globales de .btn (width: 100%; min-height: 52px) aplasten el panel */
+.admin-modal-shell-sm {
+  max-width: 370px;
+}
+
+.admin-modal-shell-md {
+  max-width: 430px;
+}
+
+.admin-modal-shell-lg {
+  max-width: 460px;
+}
+
+.admin-modal-shell-xl {
+  max-width: 480px;
+  height: min(90dvh, 780px);
+}
+
+.admin-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 14px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(11, 17, 32, 0.96);
+  flex-shrink: 0;
+  z-index: 4;
+}
+
+.admin-modal-header-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-modal-header .loyalty-modal-badge {
+  font-size: 0.66rem;
+  padding: 3px 9px;
+}
+
+.admin-modal-header .loyalty-modal-title {
+  font-size: 1.12rem;
+  line-height: 1.2;
+  margin: 0;
+}
+
+.admin-modal-scroll-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+  padding: 12px 14px 16px;
+  box-sizing: border-box;
+  font-size: 0.86rem;
+}
+
+/* Nivel 1: 4 categorías del Panel de Gestión */
+.admin-groups-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 10px 14px 6px;
+  background: rgba(11, 17, 32, 0.88);
+  flex-shrink: 0;
+}
+
+.barber-admin-group {
+  appearance: none;
+  min-height: 44px;
+  padding: 6px 4px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #cbd5e1;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.barber-admin-group.is-active {
+  background: linear-gradient(135deg, rgba(234, 88, 12, 0.92), rgba(249, 115, 22, 0.88));
+  border-color: rgba(251, 146, 60, 0.85);
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.28);
+}
+
+.barber-admin-group:active {
+  transform: scale(0.97);
+}
+
+/* Nivel 2: Sub-pestañas con scroll horizontal suave */
+.admin-subtabs-scroller {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(11, 17, 32, 0.88);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  flex-shrink: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.admin-subtabs-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+/* Evita que las reglas globales de .btn (width: 100%; min-height: 52px) deformen el panel */
 #barber-admin-modal .loyalty-modal-card > *,
 #barber-bookings-list-modal .loyalty-modal-card > *,
 #waitlist-notify-modal .loyalty-modal-card > * {
   flex-shrink: 0;
 }
 
-#barber-admin-modal #barber-admin-body,
-#barber-bookings-list-modal #barber-bookings-list,
-#waitlist-notify-modal #waitlist-notify-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-  width: 100%;
+#barber-admin-modal .barber-admin-tab {
+  width: auto !important;
+  min-height: 40px !important;
+  padding: 8px 13px !important;
+  font-size: 0.78rem !important;
+  border-radius: 999px !important;
+  flex: 0 0 auto;
+  white-space: nowrap;
+  scroll-snap-align: center;
 }
 
-#barber-admin-modal .barber-admin-tab,
 #barber-bookings-list-modal .barber-booking-filter,
-#barber-admin-modal .admin-banner-preset {
+#barber-admin-modal .admin-banner-preset,
+#barber-admin-modal .admin-radar-filter,
+#barber-admin-modal .admin-bono-filter,
+#barber-admin-modal .admin-alert-filter {
   width: auto !important;
-  min-height: 32px !important;
-  padding: 6px 10px !important;
-  font-size: 0.76rem !important;
-  border-radius: 10px !important;
+  min-height: 38px !important;
+  padding: 7px 11px !important;
+  font-size: 0.75rem !important;
+  border-radius: 999px !important;
   flex: 0 0 auto;
   white-space: nowrap;
 }
 
+#barber-admin-modal #barber-admin-body .btn.loyalty-modal-btn,
+#barber-admin-modal .admin-sticky-save .btn,
+#barber-admin-modal .admin-full-btn,
+#barber-admin-modal .admin-btn-row .btn,
+#barber-reschedule-modal .btn,
+#barber-pin-modal .btn {
+  min-height: 44px;
+  font-size: 0.84rem;
+  border-radius: 12px;
+}
+
 #barber-admin-modal #barber-admin-body .btn:not(.loyalty-modal-btn),
-#barber-admin-modal #btn-undo-admin-change,
-#barber-admin-modal #btn-copy-admin-backup,
 #barber-bookings-list-modal #barber-bookings-list .btn,
 #waitlist-notify-modal #waitlist-notify-list .btn {
   width: auto;
-  min-height: 32px;
-  font-size: 0.74rem;
-  border-radius: 9px;
+  min-height: 38px;
+  padding: 7px 11px;
+  font-size: 0.75rem;
+  border-radius: 10px;
+}
+
+#barber-admin-modal .admin-full-btn {
+  width: 100% !important;
 }
 
 #barber-admin-modal .admin-tab-pane {
   width: 100%;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Tarjetas, jerarquía visual y formularios limpios */
+.admin-section-card {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+}
+
+.admin-preview-card {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(56, 189, 248, 0.06);
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.admin-section-title {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #fbbf24;
+  letter-spacing: 0.01em;
+}
+
+.admin-section-hint {
+  font-size: 0.78rem;
+  color: #94a3b8;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.admin-toolbar-card {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-view-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.admin-view-controls {
+  gap: 8px;
+}
+
+.admin-view-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-chips-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+#barber-bookings-filters {
+  padding: 8px 14px 4px;
+  justify-content: flex-start;
+  flex-shrink: 0;
+}
+
+.admin-btn-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-stack-sm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-stack-xs {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.admin-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.admin-grid-2 > * {
+  min-width: 0;
+}
+
+.admin-grid-align-end {
+  align-items: end;
+}
+
+.admin-grid-ref-capture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+}
+
+.admin-switch-row,
+.admin-check-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 38px;
+  font-size: 0.83rem;
+  font-weight: 600;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.admin-check-row input[type="checkbox"],
+.admin-switch-row input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #f97316;
+  flex-shrink: 0;
+}
+
+.admin-check-row.is-danger {
+  color: #fca5a5;
+  font-weight: 700;
+}
+
+.admin-check-row.is-success {
+  color: #86efac;
+  font-weight: 700;
+}
+
+.admin-sched-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 8px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.8rem;
+}
+
+.admin-sched-day {
+  min-width: 96px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.admin-sched-times {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 140px;
+  min-width: 0;
+}
+
+.admin-sched-time {
+  flex: 1 1 60px;
+  min-width: 0;
+  padding: 6px 8px !important;
+  font-size: 0.8rem !important;
+  text-align: center;
+}
+
+/* Acordeones colapsables para formularios largos */
+.admin-accordion {
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.admin-accordion[open] {
+  border-color: rgba(251, 146, 60, 0.35);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+.admin-accordion-summary {
+  list-style: none;
+  min-height: 44px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.83rem;
+  font-weight: 800;
+  color: #fbbf24;
+  cursor: pointer;
+  user-select: none;
+}
+
+.admin-accordion-summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-accordion-summary::after {
+  content: "▾";
+  font-size: 0.9rem;
+  color: #94a3b8;
+  transition: transform 0.18s ease;
+}
+
+.admin-accordion[open] > .admin-accordion-summary::after {
+  transform: rotate(180deg);
+  color: #fbbf24;
+}
+
+.admin-accordion-body {
+  padding: 2px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+/* Barra de guardado sticky al pie de los módulos editables */
+.admin-sticky-save {
+  position: sticky;
+  bottom: -16px;
+  z-index: 3;
+  margin: 4px -14px -16px;
+  padding: 10px 14px 12px;
+  background: linear-gradient(180deg, rgba(11, 17, 32, 0.85) 0%, rgba(7, 11, 20, 0.98) 35%);
+  backdrop-filter: blur(8px);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.admin-sticky-save .loyalty-modal-btn {
+  margin-top: 0;
+}
+
+/* Barra inferior fija discreta: Respaldo y datos */
+.admin-modal-footer {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 8px 14px 10px;
+  background: rgba(7, 11, 20, 0.98);
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+}
+
+.admin-feedback-banner {
+  margin-top: 0 !important;
+  padding: 8px 10px !important;
+  font-size: 0.78rem !important;
+  text-align: center;
+}
+
+.admin-backup-drawer {
+  width: 100%;
+}
+
+.admin-backup-summary {
+  list-style: none;
+  min-height: 36px;
+  padding: 4px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: #cbd5e1;
+  cursor: pointer;
+}
+
+.admin-backup-summary::-webkit-details-marker {
+  display: none;
+}
+
+.admin-backup-chevron {
+  transition: transform 0.18s ease;
+  color: #94a3b8;
+}
+
+.admin-backup-drawer[open] .admin-backup-chevron {
+  transform: rotate(180deg);
+  color: #fbbf24;
+}
+
+.admin-backup-body {
+  padding-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.admin-backup-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.admin-backup-actions .btn {
+  width: 100% !important;
+  min-height: 40px !important;
+  padding: 6px 8px !important;
+  font-size: 0.74rem !important;
+  border-radius: 10px !important;
+}
+
+.admin-sync-diagnostics {
+  font-size: 0.7rem;
+  color: #94a3b8;
+  line-height: 1.35;
+  text-align: left;
+  word-break: break-word;
 }
 
 /* Quitar adornos flotantes sobre el botón de cerrar en modales administrativos */
@@ -2943,22 +3427,60 @@ body[class*="theme-"] #barber-reschedule-modal .loyalty-modal-card::after,
 body[class*="theme-"] #barber-bookings-list-modal .loyalty-modal-card::after,
 body[class*="theme-"] #barber-admin-modal .loyalty-modal-card::after,
 body[class*="theme-"] #news-modal .loyalty-modal-card::after,
-body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::after {
+body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::after,
+body[class*="theme-"] #barber-pin-modal .loyalty-modal-card::before,
+body[class*="theme-"] #barber-reschedule-modal .loyalty-modal-card::before,
+body[class*="theme-"] #barber-bookings-list-modal .loyalty-modal-card::before,
+body[class*="theme-"] #barber-admin-modal .loyalty-modal-card::before,
+body[class*="theme-"] #news-modal .loyalty-modal-card::before,
+body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::before {
   content: none;
 }
 
-#barber-admin-modal #barber-admin-tabs,
-#barber-bookings-list-modal #barber-bookings-filters {
-  width: 100%;
-  gap: 6px;
+@media (max-width: 480px) {
+  .loyalty-modal-backdrop {
+    padding: 10px;
+  }
+
+  .admin-modal-shell {
+    width: 100%;
+    max-height: 92dvh;
+    border-radius: 18px !important;
+  }
+
+  .admin-modal-shell-xl {
+    height: 92dvh;
+  }
+
+  .admin-modal-header {
+    padding: 12px 12px 8px;
+  }
+
+  .admin-groups-bar,
+  .admin-subtabs-scroller,
+  .admin-modal-scroll-body,
+  .admin-modal-footer {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+
+  .admin-sticky-save {
+    margin-left: -12px;
+    margin-right: -12px;
+    padding-left: 12px;
+    padding-right: 12px;
+  }
 }
 
-#barber-admin-modal .loyalty-modal-card {
-  gap: 8px !important;
-}
+@media (max-width: 360px) {
+  .admin-grid-2,
+  .admin-backup-actions {
+    grid-template-columns: 1fr;
+  }
 
-#barber-admin-modal #barber-admin-body {
-  padding-right: 2px;
+  .barber-admin-group {
+    font-size: 0.72rem;
+  }
 }
 
 /* ==========================================================================
@@ -3334,9 +3856,10 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::after {
 }
 
 .fin-nav-btn {
-  padding: 4px 10px !important;
-  min-height: 30px !important;
-  font-size: 0.78rem !important;
+  padding: 6px 12px !important;
+  min-height: 40px !important;
+  min-width: 40px !important;
+  font-size: 0.84rem !important;
 }
 
 .fin-week-center {
@@ -3504,7 +4027,7 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::after {
 
 .fin-breakdown-row {
   display: grid;
-  grid-template-columns: 96px 1fr 56px;
+  grid-template-columns: minmax(76px, 96px) minmax(0, 1fr) minmax(48px, 56px);
   gap: 6px;
   align-items: center;
   font-size: 0.72rem;
@@ -3535,10 +4058,10 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::after {
 
 .fin-history-row {
   display: grid;
-  grid-template-columns: 1.3fr 0.8fr 0.8fr 0.8fr;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.75fr) minmax(0, 0.75fr) minmax(0, 0.75fr);
   gap: 4px;
   font-size: 0.72rem;
-  padding: 5px 7px;
+  padding: 7px 8px;
   border-radius: 7px;
   background: rgba(255, 255, 255, 0.04);
   align-items: center;
