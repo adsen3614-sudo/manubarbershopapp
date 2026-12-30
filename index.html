@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css?v=16" />
-  <script src="app.js?v=16" defer></script>
+  <script src="app.js?v=17" defer></script>
 </head>
 <body>
   <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
@@ -702,6 +702,7 @@
       <div id="barber-admin-tabs" style="display: flex; gap: 6px; margin: 6px 0 8px; flex-wrap: wrap; justify-content: center;">
         <button type="button" class="btn btn-primary barber-admin-tab" data-tab="ads" style="padding: 6px 12px; font-size: 0.8rem;">Publicidad</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="pricing" style="padding: 6px 12px; font-size: 0.8rem;">Precios y Horarios</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="pagomovil" style="padding: 6px 12px; font-size: 0.8rem;">Pago Móvil</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="gallery" style="padding: 6px 12px; font-size: 0.8rem;">Galería</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="news" style="padding: 6px 12px; font-size: 0.8rem;">Noticias</button>
         <button type="button" class="btn btn-secondary barber-admin-tab" data-tab="popups" style="padding: 6px 12px; font-size: 0.8rem;">Avisos</button>
@@ -818,6 +819,61 @@
           <div id="admin-schedule-list" style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;"></div>
 
           <button id="btn-save-admin-pricing" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Precios y Horarios</button>
+        </div>
+
+        <!-- Tab Pago Móvil -->
+        <div id="admin-tab-pagomovil" class="admin-tab-pane" hidden>
+          <div style="font-weight:700; color:#fbbf24; margin-bottom:6px;">Datos para recibir Pago Móvil</div>
+          <p style="font-size:0.78rem; opacity:0.8; margin-bottom:10px; line-height:1.4;">
+            Estos datos se muestran a los clientes al confirmar su cita y al copiar el Pago Móvil para bonos.
+          </p>
+
+          <label class="admin-lbl" for="admin-pm-bank-preset">Banco rápido (opcional)</label>
+          <select id="admin-pm-bank-preset" class="form-input" style="margin-bottom:8px;">
+            <option value="">Personalizado / escribir abajo</option>
+            <option value="0172|Bancamiga">0172 — Bancamiga</option>
+            <option value="0102|Banco de Venezuela">0102 — Banco de Venezuela</option>
+            <option value="0105|Mercantil">0105 — Mercantil</option>
+            <option value="0108|BBVA Provincial">0108 — BBVA Provincial</option>
+            <option value="0134|Banesco">0134 — Banesco</option>
+            <option value="0191|BNC">0191 — BNC</option>
+            <option value="0114|Bancaribe">0114 — Bancaribe</option>
+            <option value="0115|Banco Exterior">0115 — Banco Exterior</option>
+            <option value="0138|Banco Plaza">0138 — Banco Plaza</option>
+            <option value="0151|BFC">0151 — BFC Fondo Común</option>
+            <option value="0163|Banco del Tesoro">0163 — Banco del Tesoro</option>
+            <option value="0168|Bancrecer">0168 — Bancrecer</option>
+            <option value="0171|Banco Activo">0171 — Banco Activo</option>
+            <option value="0174|Banplus">0174 — Banplus</option>
+            <option value="0175|Banco Bicentenario">0175 — Banco Bicentenario</option>
+            <option value="0177|BANFANB">0177 — BANFANB</option>
+          </select>
+
+          <div style="display:grid; grid-template-columns:0.85fr 1.15fr; gap:8px; margin-bottom:8px;">
+            <div>
+              <label class="admin-lbl" for="admin-pm-bank">Código banco</label>
+              <input id="admin-pm-bank" type="text" inputmode="numeric" maxlength="10" class="form-input" placeholder="Ej. 0172" />
+            </div>
+            <div>
+              <label class="admin-lbl" for="admin-pm-bankname">Nombre del banco</label>
+              <input id="admin-pm-bankname" type="text" maxlength="60" class="form-input" placeholder="Ej. Bancamiga" />
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px;">
+            <div>
+              <label class="admin-lbl" for="admin-pm-phone">Teléfono</label>
+              <input id="admin-pm-phone" type="tel" maxlength="25" class="form-input" placeholder="Ej. 04245007489" />
+            </div>
+            <div>
+              <label class="admin-lbl" for="admin-pm-id">Cédula / RIF</label>
+              <input id="admin-pm-id" type="text" maxlength="25" class="form-input" placeholder="Ej. 24141681" />
+            </div>
+          </div>
+
+          <div id="admin-pm-preview" style="padding:10px; border-radius:8px; background:rgba(255,255,255,0.04); border:1px solid rgba(255,255,255,0.1); font-size:0.78rem; line-height:1.5; margin-bottom:12px;"></div>
+
+          <button id="btn-save-admin-pagomovil" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Pago Móvil</button>
         </div>
 
         <!-- Tab Galería -->

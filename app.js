@@ -1838,11 +1838,12 @@
 
   function getPagoMovilConfig() {
     const pm = state.config?.pagoMovil || {};
+    const hasCustomBank = Boolean(String(pm.bank || "").trim());
     return {
-      bank: pm.bank || "0172",
-      bankName: pm.bankName || "Bancamiga",
-      phone: pm.phone || "04245007489",
-      id: pm.id || "24141681",
+      bank: String(pm.bank || "0172").trim(),
+      bankName: hasCustomBank ? String(pm.bankName || "").trim() : String(pm.bankName || "Bancamiga").trim(),
+      phone: String(pm.phone || "04245007489").trim(),
+      id: String(pm.id || "24141681").trim(),
     };
   }
 
@@ -3404,6 +3405,7 @@
 
     try {
       state.config = await loadConfig();
+      state.basePagoMovilConfig = state.config?.pagoMovil ? Object.assign({}, state.config.pagoMovil) : null;
       await applyRemoteAdminConfig();
       applyThemeAndBusiness();
       initSocialLinks();
@@ -4660,6 +4662,18 @@
     if (adminCfg.clientNotes && typeof adminCfg.clientNotes === "object") {
       state.adminClientNotes = adminCfg.clientNotes;
     }
+    if (adminCfg.pagoMovil && typeof adminCfg.pagoMovil === "object") {
+      const basePm = state.basePagoMovilConfig || state.config.pagoMovil || {};
+      const nextPm = adminCfg.pagoMovil;
+      state.config.pagoMovil = {
+        bank: nextPm.bank !== undefined ? String(nextPm.bank).trim() : String(basePm.bank || "").trim(),
+        bankName: nextPm.bankName !== undefined ? String(nextPm.bankName).trim() : String(basePm.bankName || "").trim(),
+        phone: nextPm.phone !== undefined ? String(nextPm.phone).trim() : String(basePm.phone || "").trim(),
+        id: nextPm.id !== undefined ? String(nextPm.id).trim() : String(basePm.id || "").trim(),
+      };
+    } else if (state.basePagoMovilConfig) {
+      state.config.pagoMovil = Object.assign({}, state.basePagoMovilConfig);
+    }
     if (adminCfg.gallery) {
       state.adminGalleryOverride = adminCfg.gallery;
       if (Array.isArray(adminCfg.gallery.works) && adminCfg.gallery.works.length > 0) {
@@ -5130,6 +5144,99 @@
       };
     }
 
+    // 2b. Pago Móvil
+    const pmPresetSel = document.getElementById("admin-pm-bank-preset");
+    const pmBankInp = document.getElementById("admin-pm-bank");
+    const pmBankNameInp = document.getElementById("admin-pm-bankname");
+    const pmPhoneInp = document.getElementById("admin-pm-phone");
+    const pmIdInp = document.getElementById("admin-pm-id");
+    const pmPreviewEl = document.getElementById("admin-pm-preview");
+    const savePmBtn = document.getElementById("btn-save-admin-pagomovil");
+
+    const syncPmPresetFromInputs = () => {
+      if (!pmPresetSel || !pmBankInp) return;
+      const code = pmBankInp.value.trim();
+      const matched = Array.from(pmPresetSel.options).find((opt) => opt.value && opt.value.startsWith(`${code}|`));
+      pmPresetSel.value = matched ? matched.value : "";
+    };
+
+    const renderPmPreview = () => {
+      if (!pmPreviewEl) return;
+      const bank = (pmBankInp?.value || "").trim();
+      const bankName = (pmBankNameInp?.value || "").trim();
+      const phone = (pmPhoneInp?.value || "").trim();
+      const cleanId = getPagoMovilCleanId(pmIdInp?.value || "");
+      const bankLabel = bank ? `${bank}${bankName ? ` (${bankName})` : ""}` : "—";
+      pmPreviewEl.innerHTML = `
+        <div style="font-weight:700; color:#93c5fd; margin-bottom:4px;">Vista previa para el cliente</div>
+        <div><strong>Banco:</strong> ${escapeHtml(bankLabel)}</div>
+        <div><strong>Cédula / RIF:</strong> ${escapeHtml(cleanId || "—")}</div>
+        <div><strong>Teléfono:</strong> ${escapeHtml(phone || "—")}</div>
+      `;
+    };
+
+    const curPm = getPagoMovilConfig();
+    if (pmBankInp) pmBankInp.value = curPm.bank;
+    if (pmBankNameInp) pmBankNameInp.value = curPm.bankName;
+    if (pmPhoneInp) pmPhoneInp.value = curPm.phone;
+    if (pmIdInp) pmIdInp.value = curPm.id;
+    syncPmPresetFromInputs();
+    renderPmPreview();
+
+    if (pmPresetSel) {
+      pmPresetSel.onchange = () => {
+        const val = pmPresetSel.value;
+        if (!val) return;
+        const [code, name] = val.split("|");
+        if (pmBankInp && code) pmBankInp.value = code;
+        if (pmBankNameInp && name) pmBankNameInp.value = name;
+        renderPmPreview();
+      };
+    }
+
+    [pmBankInp, pmBankNameInp, pmPhoneInp, pmIdInp].forEach((inp) => {
+      if (!inp) return;
+      inp.oninput = () => {
+        if (inp === pmBankInp) syncPmPresetFromInputs();
+        renderPmPreview();
+      };
+    });
+
+    if (savePmBtn) {
+      savePmBtn.onclick = async () => {
+        const bank = (pmBankInp?.value || "").trim();
+        const bankName = (pmBankNameInp?.value || "").trim();
+        const phone = (pmPhoneInp?.value || "").replace(/\s+/g, "");
+        const id = getPagoMovilCleanId(pmIdInp?.value || "");
+
+        if (!bank || !phone || !id) {
+          if (feedbackEl) {
+            feedbackEl.hidden = false;
+            feedbackEl.textContent = "Completa al menos código de banco, teléfono y cédula/RIF.";
+          }
+          return;
+        }
+
+        if (pmPhoneInp) pmPhoneInp.value = phone;
+        if (pmIdInp) pmIdInp.value = id;
+
+        savePmBtn.disabled = true;
+        savePmBtn.textContent = "Guardando...";
+        try {
+          await saveAdminSection(
+            "pagoMovil",
+            { bank, bankName, phone, id },
+            feedbackEl
+          );
+          renderPagoMovilDetails();
+          renderPmPreview();
+        } finally {
+          savePmBtn.disabled = false;
+          savePmBtn.textContent = "Guardar Pago Móvil";
+        }
+      };
+    }
+
     // 3. Galería (prioriza adminGalleryOverride para no perder ítems pausados)
     const rawWorks = Array.isArray(state.adminGalleryOverride?.works) && state.adminGalleryOverride.works.length > 0
       ? state.adminGalleryOverride.works
@@ -5355,6 +5462,7 @@
           localStorage.removeItem(ADMIN_CONFIG_UNDO_KEY);
           applyAdminConfigObject(prevCfg);
           applyThemeAndBusiness();
+          renderPagoMovilDetails();
           undoBtn.hidden = true;
           const endpoint = state.config?.bookings?.endpointUrl?.trim();
           if (endpoint) {
