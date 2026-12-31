@@ -86,6 +86,32 @@ function rescheduleBooking_(body) {
   // Actualiza únicamente day y slot en la misma fila, preservando pago y Capture_Verificado
   sheet.getRange(updatedRowNumber, map.day + 1).setValue(newDay);
   sheet.getRange(updatedRowNumber, map.slot + 1).setValue(newSlot);
+  const oldKey = oldDay + "|" + oldSlot;
+  const newKey = newDay + "|" + newSlot;
+  if (oldKey !== newKey) {
+    try {
+      const cfg = getAdminConfig_();
+      if (cfg.paymentReviews && cfg.paymentReviews[oldKey] !== undefined) {
+        const reviews = Object.assign({}, cfg.paymentReviews);
+        reviews[newKey] = reviews[oldKey];
+        delete reviews[oldKey];
+        setAdminConfigKey_("paymentReviews", reviews);
+      }
+      if (cfg.bookingCaptures && cfg.bookingCaptures[oldKey] !== undefined) {
+        const caps = Object.assign({}, cfg.bookingCaptures);
+        caps[newKey] = caps[oldKey];
+        delete caps[oldKey];
+        setAdminConfigKey_("bookingCaptures", caps);
+      }
+      if (cfg.promoReversals && cfg.promoReversals[oldKey] !== undefined) {
+        const revs = Object.assign({}, cfg.promoReversals);
+        revs[newKey] = revs[oldKey];
+        delete revs[oldKey];
+        setAdminConfigKey_("promoReversals", revs);
+      }
+    } catch (e) {}
+  }
+  relocateFinanceSourceRef_("booking:" + oldKey, "booking:" + newKey, newDay);
 
   return {
     ok: true,
@@ -528,7 +554,7 @@ function setBookingPaymentReview_(body) {
 
   const reviewKey = String(body.reviewKey || "").trim();
   const status = normalizeText_(body.status || "");
-  if (!reviewKey || (status !== "aprobado" && status !== "dudoso")) {
+  if (!reviewKey || (status !== "aprobado" && status !== "dudoso" && status !== "pendiente")) {
     return { ok: false, message: "Datos inválidos para revisar el pago." };
   }
 
@@ -545,11 +571,25 @@ function setBookingPaymentReview_(body) {
     : {};
 
   const prevStatus = normalizeText_(reviews[reviewKey] || "");
-  reviews[reviewKey] = status;
+  if (status === "pendiente") {
+    delete reviews[reviewKey];
+  } else {
+    reviews[reviewKey] = status;
+  }
   setAdminConfigKey_("paymentReviews", reviews);
 
   let loyaltyMsg = "";
   let loyalty = null;
+  const bookingDay = reviewKey.split("|")[0] || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd");
+  const fallbackPrice = getFallbackBookingUsd_(body.serviceId, reviewKey);
+  const resolvedUsd = Number(body.amountUsd) > 0 ? Number(body.amountUsd) : fallbackPrice;
+  const bcvInfo = getBcvRateInfo_();
+  const resolvedRate = Number(body.bcvRate) > 0 ? Number(body.bcvRate) : (Number(bcvInfo.bcvRate) || 0);
+  const resolvedBs = Number(body.amountBs) > 0
+    ? Number(body.amountBs)
+    : (resolvedRate > 0 ? Number((resolvedUsd * resolvedRate).toFixed(2)) : 0);
+  const finDesc = String(body.description || "").trim() || ("Cita Pago Móvil (" + reviewKey.replace("|", " · ") + ")");
+  let syncedFinanceEntry = null;
 
   if (status === "dudoso") {
     const prevRev = reversals[reviewKey];
@@ -569,7 +609,28 @@ function setBookingPaymentReview_(body) {
     } else {
       loyaltyMsg = " (Las promos de esta cita ya estaban revertidas.)";
     }
-    updateFinanceStatusBySourceRef_("booking:" + reviewKey, "doubtful");
+    const updatedFin = updateFinanceStatusBySourceRef_("booking:" + reviewKey, "doubtful");
+    if (updatedFin && typeof updatedFin === "object") {
+      syncedFinanceEntry = updatedFin;
+    } else if (resolvedUsd > 0) {
+      const finRes = saveFinanceEntryInternal_({
+        date: bookingDay,
+        kind: "income",
+        category: String(body.serviceId || "corte-clasico").trim(),
+        description: finDesc,
+        clientName: clientName,
+        clientPhone: body.phone || "",
+        paymentMethod: "pago_movil",
+        amountUsd: resolvedUsd,
+        bcvRate: resolvedRate,
+        amountBs: resolvedBs,
+        status: "doubtful",
+        origin: "auto_capture",
+        sourceRef: "booking:" + reviewKey,
+        preserveExistingAmounts: true,
+      });
+      syncedFinanceEntry = finRes && finRes.entry ? finRes.entry : null;
+    }
     if (prevStatus !== "dudoso") {
       logNotificationEvent_({
         type: "payment_pending",
@@ -595,7 +656,34 @@ function setBookingPaymentReview_(body) {
         ? " Se restauró +1 sello y +1 referido."
         : " Se restauró +1 sello de Fidelización.";
     }
-    updateFinanceStatusBySourceRef_("booking:" + reviewKey, "confirmed");
+    const finRes = saveFinanceEntryInternal_({
+      date: bookingDay,
+      kind: "income",
+      category: String(body.serviceId || "corte-clasico").trim(),
+      description: finDesc,
+      clientName: clientName,
+      clientPhone: body.phone || "",
+      paymentMethod: "pago_movil",
+      amountUsd: resolvedUsd,
+      bcvRate: resolvedRate,
+      amountBs: resolvedBs,
+      status: "confirmed",
+      origin: "auto_capture",
+      sourceRef: "booking:" + reviewKey,
+      preserveExistingAmounts: true,
+    });
+    syncedFinanceEntry = finRes && finRes.entry ? finRes.entry : null;
+  } else if (status === "pendiente") {
+    const prevRev = reversals[reviewKey];
+    if (prevRev && prevRev.cutsRevoked) {
+      const targetPhone = normalizedPhone || normalizePhone_(prevRev.phone || "");
+      const refRestore = prevRev.refRevoked ? 1 : 0;
+      loyalty = adjustLoyaltyCounts_(targetPhone, clientName, 1, refRestore);
+      delete reversals[reviewKey];
+      setAdminConfigKey_("promoReversals", reversals);
+    }
+    const upd = updateFinanceStatusBySourceRef_("booking:" + reviewKey, "pending");
+    if (upd && typeof upd === "object") syncedFinanceEntry = upd;
   }
 
   return {
@@ -604,9 +692,12 @@ function setBookingPaymentReview_(body) {
     status: status,
     paymentReviews: reviews,
     loyalty: loyalty,
+    financeEntry: syncedFinanceEntry,
     message: (status === "dudoso"
       ? "Pago marcado como dudoso."
-      : "Pago aprobado (Capture Verificado).") + loyaltyMsg,
+      : (status === "pendiente"
+        ? "Pago marcado como pendiente."
+        : "Pago aprobado (Capture Verificado).")) + loyaltyMsg,
   };
 }
 
@@ -1493,7 +1584,10 @@ function saveBono_(body) {
         const prev = parseBonoRow_(rows[i]);
         const used = Math.min(totalSessions, prev.usedSessions);
         const remaining = Math.max(0, totalSessions - used);
-        const status = remaining <= 0 ? "exhausted" : (verified ? "active" : "pending_verification");
+        const keepDoubtful = !verified && prev.status === "doubtful";
+        const status = keepDoubtful
+          ? "doubtful"
+          : (remaining <= 0 ? "exhausted" : (verified ? "active" : "pending_verification"));
         const history = prev.history.slice();
         history.push({ at: now, action: "edit", verified: verified });
         const rowValues = [
@@ -1503,8 +1597,9 @@ function saveBono_(body) {
         ];
         sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
         const updatedBono = parseBonoRow_(rowValues);
+        let syncedFinanceEntry = null;
         if (verified && priceUsd > 0) {
-          saveFinanceEntryInternal_({
+          const finRes = saveFinanceEntryInternal_({
             date: extractDateStr_(prev.createdAt || now, "America/Caracas") || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
             kind: "income",
             category: "bono",
@@ -1513,11 +1608,35 @@ function saveBono_(body) {
             clientPhone: phone,
             paymentMethod: "pago_movil",
             amountUsd: priceUsd,
+            bcvRate: bono.bcvRate,
+            amountBs: bono.amountBs,
             status: "confirmed",
+            origin: "auto_capture",
             sourceRef: "bono:" + id,
           });
-        } else if (!verified) {
-          updateFinanceStatusBySourceRef_("bono:" + id, "pending");
+          syncedFinanceEntry = finRes && finRes.entry ? finRes.entry : null;
+        } else if (!verified && !keepDoubtful) {
+          if ((captureUrl || paymentRef) && priceUsd > 0) {
+            const finRes = saveFinanceEntryInternal_({
+              date: extractDateStr_(prev.createdAt || now, "America/Caracas") || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+              kind: "income",
+              category: "bono",
+              description: "Bono: " + packageName + " (" + totalSessions + " ses.)",
+              clientName: clientName,
+              clientPhone: phone,
+              paymentMethod: "pago_movil",
+              amountUsd: priceUsd,
+              bcvRate: bono.bcvRate,
+              amountBs: bono.amountBs,
+              status: "pending",
+              origin: "auto_capture",
+              sourceRef: "bono:" + id,
+            });
+            syncedFinanceEntry = finRes && finRes.entry ? finRes.entry : null;
+          } else {
+            const upd = updateFinanceStatusBySourceRef_("bono:" + id, "pending");
+            if (upd && typeof upd === "object") syncedFinanceEntry = upd;
+          }
         }
         logNotificationEvent_({
           type: verified ? "bono_retouch" : "payment_pending",
@@ -1528,7 +1647,7 @@ function saveBono_(body) {
           refId: id,
           meta: { packageName: packageName, remainingSessions: remaining, totalSessions: totalSessions, verified: verified, paymentRef: paymentRef },
         });
-        return { ok: true, message: "Bono actualizado.", bono: updatedBono };
+        return { ok: true, message: "Bono actualizado.", bono: updatedBono, financeEntry: syncedFinanceEntry };
       }
     }
   }
@@ -1544,8 +1663,9 @@ function saveBono_(body) {
   ];
   sheet.appendRow(rowValues);
   const createdBono = parseBonoRow_(rowValues);
+  let syncedCreatedFinance = null;
   if (verified && priceUsd > 0) {
-    saveFinanceEntryInternal_({
+    const finRes = saveFinanceEntryInternal_({
       date: Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
       kind: "income",
       category: "bono",
@@ -1554,9 +1674,30 @@ function saveBono_(body) {
       clientPhone: phone,
       paymentMethod: "pago_movil",
       amountUsd: priceUsd,
+      bcvRate: bono.bcvRate,
+      amountBs: bono.amountBs,
       status: "confirmed",
+      origin: "auto_capture",
       sourceRef: "bono:" + id,
     });
+    syncedCreatedFinance = finRes && finRes.entry ? finRes.entry : null;
+  } else if (!verified && (captureUrl || paymentRef) && priceUsd > 0) {
+    const finRes = saveFinanceEntryInternal_({
+      date: Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+      kind: "income",
+      category: "bono",
+      description: "Bono: " + packageName + " (" + totalSessions + " ses.)",
+      clientName: clientName,
+      clientPhone: phone,
+      paymentMethod: "pago_movil",
+      amountUsd: priceUsd,
+      bcvRate: bono.bcvRate,
+      amountBs: bono.amountBs,
+      status: "pending",
+      origin: "auto_capture",
+      sourceRef: "bono:" + id,
+    });
+    syncedCreatedFinance = finRes && finRes.entry ? finRes.entry : null;
   }
   logNotificationEvent_({
     type: verified ? "bono_retouch" : "payment_pending",
@@ -1567,7 +1708,7 @@ function saveBono_(body) {
     refId: id,
     meta: { packageName: packageName, remainingSessions: remaining, totalSessions: totalSessions, verified: verified, paymentRef: paymentRef },
   });
-  return { ok: true, message: "Bono registrado correctamente.", bono: createdBono };
+  return { ok: true, message: "Bono registrado correctamente.", bono: createdBono, financeEntry: syncedCreatedFinance };
 }
 
 function verifyBonoPayment_(body) {
@@ -1576,7 +1717,9 @@ function verifyBonoPayment_(body) {
 
   const id = String(body.id || "").trim();
   if (!id) return { ok: false, message: "ID de bono inválido." };
-  const verified = isTruthyVerified_(body.verified !== undefined ? body.verified : body.Capture_Verificado);
+  const statusReq = normalizeText_(body.status || "");
+  const isDoubtful = Boolean(body.doubtful) || statusReq === "dudoso" || statusReq === "doubtful";
+  const verified = isDoubtful ? false : isTruthyVerified_(body.verified !== undefined ? body.verified : body.Capture_Verificado);
   const paymentRef = body.paymentRef !== undefined ? String(body.paymentRef || "").trim().slice(0, 60) : null;
 
   const sheet = getBonosSheet_();
@@ -1589,9 +1732,11 @@ function verifyBonoPayment_(body) {
       const prev = parseBonoRow_(rows[i]);
       const now = new Date().toISOString();
       const nextRef = paymentRef !== null ? paymentRef : prev.paymentRef;
-      const nextStatus = prev.remainingSessions <= 0 ? "exhausted" : (verified ? "active" : "pending_verification");
+      const nextStatus = isDoubtful
+        ? "doubtful"
+        : (prev.remainingSessions <= 0 ? "exhausted" : (verified ? "active" : "pending_verification"));
       const history = prev.history.slice();
-      history.push({ at: now, action: verified ? "payment_verified" : "payment_unverified", paymentRef: nextRef });
+      history.push({ at: now, action: isDoubtful ? "payment_doubtful" : (verified ? "payment_verified" : "payment_unverified"), paymentRef: nextRef });
       const rowValues = [
         prev.id, prev.phone, prev.clientName, prev.packageId, prev.packageName,
         prev.totalSessions, prev.usedSessions, prev.remainingSessions, prev.priceUsd,
@@ -1600,9 +1745,32 @@ function verifyBonoPayment_(body) {
       ];
       sheet.getRange(i + 2, 1, 1, BONOS_HEADERS.length).setValues([rowValues]);
       const verifiedBono = parseBonoRow_(rowValues);
-      if (verified && prev.priceUsd > 0) {
-        saveFinanceEntryInternal_({
-          date: Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+      let syncedFinanceEntry = null;
+      if (isDoubtful) {
+        const upd = updateFinanceStatusBySourceRef_("bono:" + prev.id, "doubtful");
+        if (upd && typeof upd === "object") {
+          syncedFinanceEntry = upd;
+        } else if (prev.priceUsd > 0) {
+          const finRes = saveFinanceEntryInternal_({
+            date: extractDateStr_(prev.createdAt || now, "America/Caracas") || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+            kind: "income",
+            category: "bono",
+            description: "Bono: " + prev.packageName + " (" + prev.totalSessions + " ses.)",
+            clientName: prev.clientName,
+            clientPhone: prev.phone,
+            paymentMethod: "pago_movil",
+            amountUsd: prev.priceUsd,
+            bcvRate: body.bcvRate,
+            amountBs: body.amountBs,
+            status: "doubtful",
+            origin: "auto_capture",
+            sourceRef: "bono:" + prev.id,
+          });
+          syncedFinanceEntry = finRes && finRes.entry ? finRes.entry : null;
+        }
+      } else if (verified && prev.priceUsd > 0) {
+        const finRes = saveFinanceEntryInternal_({
+          date: extractDateStr_(prev.createdAt || now, "America/Caracas") || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
           kind: "income",
           category: "bono",
           description: "Bono: " + prev.packageName + " (" + prev.totalSessions + " ses.)",
@@ -1610,25 +1778,33 @@ function verifyBonoPayment_(body) {
           clientPhone: prev.phone,
           paymentMethod: "pago_movil",
           amountUsd: prev.priceUsd,
+          bcvRate: body.bcvRate,
+          amountBs: body.amountBs,
           status: "confirmed",
+          origin: "auto_capture",
           sourceRef: "bono:" + prev.id,
         });
+        syncedFinanceEntry = finRes && finRes.entry ? finRes.entry : null;
       } else if (!verified) {
-        updateFinanceStatusBySourceRef_("bono:" + prev.id, "pending");
+        const upd = updateFinanceStatusBySourceRef_("bono:" + prev.id, "pending");
+        if (upd && typeof upd === "object") syncedFinanceEntry = upd;
       }
       logNotificationEvent_({
         type: verified ? "bono_retouch" : "payment_pending",
-        title: verified ? "Pago Móvil de bono verificado" : "Bono marcado pendiente",
+        title: isDoubtful ? "Pago Móvil de bono dudoso" : (verified ? "Pago Móvil de bono verificado" : "Bono marcado pendiente"),
         message: prev.clientName + " — " + prev.packageName + (nextRef ? " · Ref: " + nextRef : ""),
         clientName: prev.clientName,
         clientPhone: prev.phone,
         refId: prev.id,
-        meta: { packageName: prev.packageName, remainingSessions: prev.remainingSessions, totalSessions: prev.totalSessions, verified: verified, paymentRef: nextRef },
+        meta: { packageName: prev.packageName, remainingSessions: prev.remainingSessions, totalSessions: prev.totalSessions, verified: verified, doubtful: isDoubtful, paymentRef: nextRef },
       });
       return {
         ok: true,
-        message: verified ? "Pago Móvil verificado. Bono activado." : "Bono marcado como pendiente de verificación.",
+        message: isDoubtful
+          ? "Bono marcado como dudoso (no suma en Finanzas)."
+          : (verified ? "Pago Móvil verificado. Bono activado." : "Bono marcado como pendiente de verificación."),
         bono: verifiedBono,
+        financeEntry: syncedFinanceEntry,
       };
     }
   }
@@ -1721,6 +1897,7 @@ function deleteBono_(body) {
   for (let i = 0; i < ids.length; i++) {
     if (String(ids[i][0] || "").trim() === id) {
       sheet.deleteRow(i + 2);
+      deleteFinanceBySourceRef_("bono:" + id, true);
       return { ok: true, id: id, message: "Bono eliminado." };
     }
   }
@@ -1920,10 +2097,12 @@ function getNotifications_(params) {
     if (!incremental && Number.isFinite(sinceMs)) {
       const itemMs = item.createdAt ? Date.parse(item.createdAt) : NaN;
       if (Number.isFinite(itemMs) && itemMs <= sinceMs) continue;
-      incremental = true;
     }
     if (typeFilter && typeFilter !== "all" && item.type !== typeFilter) continue;
     items.push(item);
+  }
+  if (!incremental && Number.isFinite(sinceMs)) {
+    incremental = true;
   }
 
   const lastRowParsed = parseNotificationRow_(rows[rows.length - 1]);
@@ -2023,7 +2202,64 @@ function handleUploadCapture_(body) {
   const clientPhone = String(body.clientPhone || "").trim();
   const paymentRef = String(body.paymentRef || "").trim();
   const day = String(body.day || "").trim();
-  const slot = String(body.slot || "").trim();
+  const slot = normalizeSlot_(body.slot || "");
+  const serviceId = String(body.serviceId || "").trim();
+  const serviceName = String(body.serviceName || "").trim();
+  const amountUsd = Number(body.amountUsd);
+  const bcvInfo = getBcvRateInfo_();
+  const bcvRate = Number(body.bcvRate) > 0 ? Number(body.bcvRate) : (Number(bcvInfo.bcvRate) || 0);
+  const resolvedUsd = Number.isFinite(amountUsd) && amountUsd >= 0 ? amountUsd : getFallbackBookingUsd_(serviceId, day + "|" + slot);
+  const amountBs = Number(body.amountBs) > 0
+    ? Number(body.amountBs)
+    : (bcvRate > 0 ? Number((resolvedUsd * bcvRate).toFixed(2)) : 0);
+
+  if (day && slot) {
+    try {
+      const cfg = getAdminConfig_();
+      const capturesMap = (cfg && cfg.bookingCaptures && typeof cfg.bookingCaptures === "object")
+        ? Object.assign({}, cfg.bookingCaptures)
+        : {};
+      capturesMap[day + "|" + slot] = {
+        captureUrl: fileUrl,
+        paymentRef: paymentRef,
+        amountUsd: resolvedUsd,
+        bcvRate: bcvRate,
+        amountBs: amountBs,
+        serviceId: serviceId,
+        serviceName: serviceName,
+        clientName: clientName,
+        clientPhone: clientPhone,
+        hasCapture: Boolean(fileUrl || paymentRef),
+        updatedAt: new Date().toISOString(),
+      };
+      setAdminConfigKey_("bookingCaptures", capturesMap);
+    } catch (capErr) {
+      Logger.log("Error guardando metadata de capture: " + capErr);
+    }
+
+    if ((fileUrl || paymentRef) && resolvedUsd > 0) {
+      try {
+        saveFinanceEntryInternal_({
+          date: day,
+          kind: "income",
+          category: serviceId || "corte-clasico",
+          description: (serviceName || serviceId || "Servicio") + " (" + slot + ")" + (paymentRef ? " · Ref: " + paymentRef : ""),
+          clientName: clientName,
+          clientPhone: clientPhone,
+          paymentMethod: "pago_movil",
+          amountUsd: resolvedUsd,
+          bcvRate: bcvRate,
+          amountBs: amountBs,
+          status: "pending",
+          origin: "auto_capture",
+          sourceRef: "booking:" + day + "|" + slot,
+          preserveExistingStatus: true,
+        });
+      } catch (finErr) {
+        Logger.log("Error registrando pendiente en Finanzas_Log: " + finErr);
+      }
+    }
+  }
 
   const evt = logNotificationEvent_({
     type: "payment_pending",
@@ -2046,6 +2282,31 @@ function handleUploadCapture_(body) {
   };
 }
 
+function handleRemoveCapture_(body) {
+  const day = String(body.day || "").trim();
+  const slot = normalizeSlot_(body.slot || "");
+  if (!day || !slot) {
+    return { ok: false, message: "Datos insuficientes." };
+  }
+  const key = day + "|" + slot;
+  try {
+    const cfg = getAdminConfig_();
+    const capturesMap = (cfg && cfg.bookingCaptures && typeof cfg.bookingCaptures === "object")
+      ? Object.assign({}, cfg.bookingCaptures)
+      : {};
+    if (capturesMap[key]) {
+      capturesMap[key] = Object.assign({}, capturesMap[key], {
+        captureUrl: "",
+        hasCapture: false,
+        updatedAt: new Date().toISOString(),
+      });
+      setAdminConfigKey_("bookingCaptures", capturesMap);
+    }
+  } catch (err) {}
+  updateFinanceStatusBySourceRef_("booking:" + key, "pending");
+  return { ok: true, removed: true };
+}
+
 // --- 4. Sistema Administrativo / Finanzas Semanales (pestaña dedicada: Finanzas_Log) ---
 const FINANZAS_SHEET_NAME = "Finanzas_Log";
 const FINANZAS_HEADERS = [
@@ -2064,6 +2325,7 @@ const FINANZAS_HEADERS = [
   "status",
   "sourceRef",
   "createdAt",
+  "origin",
 ];
 
 function getFinanzasSheet_() {
@@ -2074,8 +2336,223 @@ function getFinanzasSheet_() {
     sheet.appendRow(FINANZAS_HEADERS);
   } else if (sheet.getLastRow() === 0) {
     sheet.appendRow(FINANZAS_HEADERS);
+  } else if (sheet.getLastColumn() < FINANZAS_HEADERS.length) {
+    sheet.getRange(1, FINANZAS_HEADERS.length).setValue("origin");
   }
   return sheet;
+}
+
+function normalizeFinanceStatus_(raw) {
+  const s = normalizeText_(raw || "confirmed");
+  if (s === "doubtful" || s === "dudoso" || s === "sospechoso" || s === "rechazado" || s === "rejected") {
+    return "doubtful";
+  }
+  if (s === "pending" || s === "pendiente" || s === "por_verificar" || s === "por verificar" || s === "sin_confirmar") {
+    return "pending";
+  }
+  return "confirmed";
+}
+
+function inferFinanceOrigin_(rawOrigin, sourceRef, paymentMethod) {
+  const o = normalizeText_(rawOrigin || "");
+  if (o === "auto_capture" || o === "manual") return o;
+  const ref = String(sourceRef || "").trim();
+  const pm = normalizeText_(paymentMethod || "");
+  if (ref.indexOf("bono:") === 0) return "auto_capture";
+  if (ref.indexOf("booking:") === 0 && pm === "pago_movil") return "auto_capture";
+  return "manual";
+}
+
+function getFallbackBookingUsd_(serviceId, reviewKey) {
+  const sid = normalizeText_(serviceId || "");
+  try {
+    const cfg = getAdminConfig_();
+    if (cfg && Array.isArray(cfg.services)) {
+      const svc = cfg.services.find(function (s) {
+        return s && normalizeText_(s.id) === sid && Number(s.priceUsd) > 0;
+      });
+      if (svc) return Number(svc.priceUsd);
+    }
+    if (reviewKey && cfg && cfg.bookingCaptures && cfg.bookingCaptures[reviewKey]) {
+      const cap = cfg.bookingCaptures[reviewKey];
+      if (Number(cap.amountUsd) > 0) return Number(cap.amountUsd);
+    }
+  } catch (e) {}
+  if (sid === "corte-barba" || (sid.indexOf("barba") !== -1 && sid.indexOf("corte") !== -1)) return 6;
+  if (sid === "perfilado-barba") return 1;
+  if (sid === "corte-clasico") return 5;
+  return 5;
+}
+
+function deleteFinanceBySourceRef_(sourceRef, onlyAutoCapture) {
+  try {
+    const ref = String(sourceRef || "").trim();
+    if (!ref) return false;
+    const sheet = getFinanzasSheet_();
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return false;
+    const rows = sheet.getRange(2, 1, lastRow - 1, FINANZAS_HEADERS.length).getValues();
+    let deleted = false;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (String(rows[i][13] || "").trim() === ref) {
+        const parsed = parseFinanceRow_(rows[i]);
+        if (!onlyAutoCapture || parsed.origin === "auto_capture") {
+          sheet.deleteRow(i + 2);
+          deleted = true;
+        }
+      }
+    }
+    return deleted;
+  } catch (err) {
+    Logger.log("Error eliminando movimiento por sourceRef: " + err);
+    return false;
+  }
+}
+
+function syncAutoCaptureFinances_() {
+  try {
+    const cfg = getAdminConfig_();
+    const reviews = (cfg && cfg.paymentReviews && typeof cfg.paymentReviews === "object") ? cfg.paymentReviews : {};
+    const captures = (cfg && cfg.bookingCaptures && typeof cfg.bookingCaptures === "object") ? cfg.bookingCaptures : {};
+    const bookings = readBookings_(getBookingsSheet_());
+    const finSheet = getFinanzasSheet_();
+    const existingByRef = {};
+    const finLastRow = finSheet.getLastRow();
+    if (finLastRow >= 2) {
+      const finRows = finSheet.getRange(2, 1, finLastRow - 1, FINANZAS_HEADERS.length).getValues();
+      finRows.forEach(function (r) {
+        const parsed = parseFinanceRow_(r);
+        if (parsed.sourceRef && !existingByRef[parsed.sourceRef]) {
+          existingByRef[parsed.sourceRef] = parsed;
+        }
+      });
+    }
+
+    bookings.forEach(function (b) {
+      const reviewKey = String(b.day || "").trim() + "|" + String(b.slot || "").trim();
+      const sourceRef = "booking:" + reviewKey;
+      const revStatus = normalizeText_(reviews[reviewKey] || "");
+      const hasSheetVerified = isTruthyVerified_(b.Capture_Verificado);
+      const capMeta = captures[reviewKey] || null;
+      const hasCap = Boolean(capMeta && capMeta.hasCapture);
+      const existing = existingByRef[sourceRef] || null;
+
+      if (revStatus === "dudoso") {
+        if (existing && existing.status !== "doubtful") {
+          updateFinanceStatusBySourceRef_(sourceRef, "doubtful");
+        }
+        return;
+      }
+
+      if (hasSheetVerified || revStatus === "aprobado") {
+        if (!existing || existing.status !== "confirmed") {
+          const usd = (existing && existing.amountUsd > 0)
+            ? existing.amountUsd
+            : (capMeta && Number(capMeta.amountUsd) > 0 ? Number(capMeta.amountUsd) : getFallbackBookingUsd_(b.serviceId, reviewKey));
+          const rate = (capMeta && Number(capMeta.bcvRate) > 0) ? Number(capMeta.bcvRate) : undefined;
+          const bs = (capMeta && Number(capMeta.amountBs) > 0) ? Number(capMeta.amountBs) : undefined;
+          saveFinanceEntryInternal_({
+            date: b.day,
+            kind: "income",
+            category: b.serviceId || "corte-clasico",
+            description: (b.serviceId || "Cita") + " (" + b.slot + ")",
+            clientName: b.clientName || "",
+            clientPhone: b.clientPhone || "",
+            paymentMethod: (existing && existing.paymentMethod) || "pago_movil",
+            amountUsd: usd,
+            bcvRate: rate,
+            amountBs: bs,
+            status: "confirmed",
+            origin: existing && existing.origin === "manual" ? "manual" : "auto_capture",
+            sourceRef: sourceRef,
+            preserveExistingAmounts: true,
+          });
+        }
+      } else if (existing && existing.origin === "auto_capture" && existing.status === "confirmed") {
+        updateFinanceStatusBySourceRef_(sourceRef, "pending");
+      } else if (hasCap && !existing) {
+        const usd = Number(capMeta.amountUsd) > 0 ? Number(capMeta.amountUsd) : getFallbackBookingUsd_(b.serviceId, reviewKey);
+        if (usd > 0) {
+          saveFinanceEntryInternal_({
+            date: b.day,
+            kind: "income",
+            category: b.serviceId || "corte-clasico",
+            description: (capMeta.serviceName || b.serviceId || "Servicio") + " (" + b.slot + ")" + (capMeta.paymentRef ? " · Ref: " + capMeta.paymentRef : ""),
+            clientName: b.clientName || capMeta.clientName || "",
+            clientPhone: b.clientPhone || capMeta.clientPhone || "",
+            paymentMethod: "pago_movil",
+            amountUsd: usd,
+            bcvRate: capMeta.bcvRate,
+            amountBs: capMeta.amountBs,
+            status: "pending",
+            origin: "auto_capture",
+            sourceRef: sourceRef,
+          });
+        }
+      }
+    });
+
+    const bonosSheet = getBonosSheet_();
+    const bLastRow = bonosSheet.getLastRow();
+    if (bLastRow >= 2) {
+      const bonos = bonosSheet.getRange(2, 1, bLastRow - 1, BONOS_HEADERS.length).getValues().map(parseBonoRow_);
+      bonos.forEach(function (bo) {
+        if (!bo.id || bo.status === "cancelled") return;
+        const sourceRef = "bono:" + bo.id;
+        const existing = existingByRef[sourceRef] || null;
+        if (bo.status === "doubtful") {
+          if (existing && existing.status !== "doubtful") {
+            updateFinanceStatusBySourceRef_(sourceRef, "doubtful");
+          }
+          return;
+        }
+        if (isTruthyVerified_(bo.Capture_Verificado) && bo.priceUsd > 0) {
+          if (!existing || existing.status !== "confirmed" || Number(existing.amountUsd) !== Number(bo.priceUsd)) {
+            saveFinanceEntryInternal_({
+              date: extractDateStr_(bo.createdAt, "America/Caracas") || Utilities.formatDate(new Date(), "America/Caracas", "yyyy-MM-dd"),
+              kind: "income",
+              category: "bono",
+              description: "Bono: " + bo.packageName + " (" + bo.totalSessions + " ses.)",
+              clientName: bo.clientName,
+              clientPhone: bo.phone,
+              paymentMethod: "pago_movil",
+              amountUsd: bo.priceUsd,
+              status: "confirmed",
+              origin: "auto_capture",
+              sourceRef: sourceRef,
+            });
+          }
+        } else if (existing && existing.origin === "auto_capture" && existing.status === "confirmed") {
+          updateFinanceStatusBySourceRef_(sourceRef, "pending");
+        }
+      });
+    }
+  } catch (err) {
+    Logger.log("Error en syncAutoCaptureFinances_: " + err);
+  }
+}
+
+function relocateFinanceSourceRef_(oldRef, newRef, newDate) {
+  try {
+    if (!oldRef || !newRef || oldRef === newRef) return false;
+    const sheet = getFinanzasSheet_();
+    const lastRow = sheet.getLastRow();
+    if (lastRow < 2) return false;
+    const rows = sheet.getRange(2, 1, lastRow - 1, FINANZAS_HEADERS.length).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][13] || "").trim() === oldRef) {
+        const dt = String(newDate || "").trim() || String(rows[i][1] || "").trim();
+        sheet.getRange(i + 2, 2).setValue(dt);
+        sheet.getRange(i + 2, 3).setValue(getIsoWeekKey_(dt));
+        sheet.getRange(i + 2, 14).setValue(newRef);
+        return true;
+      }
+    }
+    return false;
+  } catch (err) {
+    Logger.log("Error reubicando sourceRef en Finanzas_Log: " + err);
+    return false;
+  }
 }
 
 function getIsoWeekKey_(dateStr) {
@@ -2093,8 +2570,9 @@ function parseFinanceRow_(r) {
   const timeZone = "America/Caracas";
   const dateStr = extractDateStr_(r[1], timeZone) || String(r[1] || "").trim();
   const kind = normalizeText_(r[3]) === "expense" ? "expense" : "income";
-  const statusRaw = normalizeText_(r[12] || "confirmed");
-  const status = (statusRaw === "pending" || statusRaw === "doubtful") ? statusRaw : "confirmed";
+  const status = normalizeFinanceStatus_(r[12] || "confirmed");
+  const paymentMethod = normalizeText_(r[8] || "efectivo_usd");
+  const sourceRef = String(r[13] || "").trim();
   return {
     id: String(r[0] || "").trim(),
     date: dateStr,
@@ -2104,13 +2582,14 @@ function parseFinanceRow_(r) {
     description: String(r[5] || "").trim(),
     clientName: String(r[6] || "").trim(),
     clientPhone: String(r[7] || "").trim(),
-    paymentMethod: normalizeText_(r[8] || "efectivo_usd"),
+    paymentMethod: paymentMethod,
     amountUsd: Number(r[9]) || 0,
     bcvRate: Number(r[10]) || 0,
     amountBs: Number(r[11]) || 0,
     status: status,
-    sourceRef: String(r[13] || "").trim(),
+    sourceRef: sourceRef,
     createdAt: String(r[14] || "").trim(),
+    origin: inferFinanceOrigin_(r[15], sourceRef, paymentMethod),
   };
 }
 
@@ -2131,9 +2610,9 @@ function saveFinanceEntryInternal_(raw) {
   const amountBs = Number(raw.amountBs) > 0
     ? Number(Number(raw.amountBs).toFixed(2))
     : (bcvRate > 0 ? Number((amountUsd * bcvRate).toFixed(2)) : 0);
-  const statusRaw = normalizeText_(raw.status || "confirmed");
-  const status = (statusRaw === "pending" || statusRaw === "doubtful") ? statusRaw : "confirmed";
+  const status = normalizeFinanceStatus_(raw.status || "confirmed");
   const sourceRef = String(raw.sourceRef || "").trim().slice(0, 120);
+  const origin = inferFinanceOrigin_(raw.origin, sourceRef, paymentMethod);
   const now = new Date().toISOString();
   const id = String(raw.id || ("fin-" + Date.now() + "-" + Math.floor(Math.random() * 1000))).trim();
 
@@ -2145,12 +2624,22 @@ function saveFinanceEntryInternal_(raw) {
       const rowId = String(rows[i][0] || "").trim();
       const rowRef = String(rows[i][13] || "").trim();
       if (rowId === id || (sourceRef && rowRef === sourceRef)) {
+        const prev = parseFinanceRow_(rows[i]);
         const keepId = rowId || id;
-        const keepCreated = String(rows[i][14] || now).trim() || now;
+        const keepCreated = prev.createdAt || now;
+        const keepStatus = (raw.preserveExistingStatus && (prev.status === "confirmed" || prev.status === "doubtful"))
+          ? prev.status
+          : status;
+        const finalUsd = (raw.preserveExistingAmounts && prev.amountUsd > 0) ? prev.amountUsd : amountUsd;
+        const finalRate = (raw.preserveExistingAmounts && prev.bcvRate > 0) ? prev.bcvRate : bcvRate;
+        const finalBs = (raw.preserveExistingAmounts && prev.amountBs > 0)
+          ? prev.amountBs
+          : (finalRate > 0 ? Number((finalUsd * finalRate).toFixed(2)) : amountBs);
+        const finalOrigin = raw.origin ? origin : prev.origin;
         const updatedRow = [
-          keepId, dateStr, weekKey, kind, category, description,
-          clientName, clientPhone, paymentMethod, amountUsd, bcvRate, amountBs,
-          status, sourceRef, keepCreated,
+          keepId, dateStr, weekKey, kind, category, description || prev.description,
+          clientName || prev.clientName, clientPhone || prev.clientPhone, paymentMethod || prev.paymentMethod,
+          finalUsd, finalRate, finalBs, keepStatus, sourceRef, keepCreated, finalOrigin,
         ];
         sheet.getRange(i + 2, 1, 1, FINANZAS_HEADERS.length).setValues([updatedRow]);
         return { entry: parseFinanceRow_(updatedRow), updated: true };
@@ -2161,7 +2650,7 @@ function saveFinanceEntryInternal_(raw) {
   const newRow = [
     id, dateStr, weekKey, kind, category, description,
     clientName, clientPhone, paymentMethod, amountUsd, bcvRate, amountBs,
-    status, sourceRef, now,
+    status, sourceRef, now, origin,
   ];
   sheet.appendRow(newRow);
   return { entry: parseFinanceRow_(newRow), updated: false };
@@ -2171,16 +2660,16 @@ function updateFinanceStatusBySourceRef_(sourceRef, newStatus) {
   try {
     const ref = String(sourceRef || "").trim();
     if (!ref) return false;
-    const statusRaw = normalizeText_(newStatus || "confirmed");
-    const status = (statusRaw === "pending" || statusRaw === "doubtful") ? statusRaw : "confirmed";
+    const status = normalizeFinanceStatus_(newStatus || "confirmed");
     const sheet = getFinanzasSheet_();
     const lastRow = sheet.getLastRow();
     if (lastRow < 2) return false;
-    const refs = sheet.getRange(2, 14, lastRow - 1, 1).getValues();
-    for (let i = 0; i < refs.length; i++) {
-      if (String(refs[i][0] || "").trim() === ref) {
+    const rows = sheet.getRange(2, 1, lastRow - 1, FINANZAS_HEADERS.length).getValues();
+    for (let i = 0; i < rows.length; i++) {
+      if (String(rows[i][13] || "").trim() === ref) {
         sheet.getRange(i + 2, 13).setValue(status);
-        return true;
+        rows[i][12] = status;
+        return parseFinanceRow_(rows[i]);
       }
     }
     return false;
@@ -2194,6 +2683,7 @@ function getFinanzasAll_(params) {
   const pinCheck = verifyBarberPin_(params.pin);
   if (!pinCheck.ok) return pinCheck;
 
+  syncAutoCaptureFinances_();
   const sheet = getFinanzasSheet_();
   const lastRow = sheet.getLastRow();
   const cfg = getAdminConfig_();
@@ -2206,13 +2696,22 @@ function getFinanzasAll_(params) {
       entries: [],
       weeklyGoalUsd: weeklyGoalUsd,
       bcvRate: bcvInfo.bcvRate,
+      bcvRateUpdatedAt: bcvInfo.bcvRateUpdatedAt,
     };
   }
 
   const rows = sheet.getRange(2, 1, lastRow - 1, FINANZAS_HEADERS.length).getValues();
+  const seenRefs = {};
   const entries = rows
     .map(parseFinanceRow_)
-    .filter(function (e) { return Boolean(e.id && e.date); })
+    .filter(function (e) {
+      if (!e.id || !e.date) return false;
+      if (e.sourceRef) {
+        if (seenRefs[e.sourceRef]) return false;
+        seenRefs[e.sourceRef] = true;
+      }
+      return true;
+    })
     .sort(function (a, b) {
       const d = String(b.date || "").localeCompare(String(a.date || ""));
       return d !== 0 ? d : String(b.createdAt || "").localeCompare(String(a.createdAt || ""));
@@ -2223,6 +2722,7 @@ function getFinanzasAll_(params) {
     entries: entries,
     weeklyGoalUsd: weeklyGoalUsd,
     bcvRate: bcvInfo.bcvRate,
+    bcvRateUpdatedAt: bcvInfo.bcvRateUpdatedAt,
   };
 }
 
@@ -2288,7 +2788,9 @@ function doGet(e) {
       return jsonResponse_(getPhotoRatings_());
     }
     if (normalizeText_(params.action) === "adminconfig") {
-      return jsonResponse_({ ok: true, adminConfig: getAdminConfig_() });
+      const pubCfg = getAdminConfig_();
+      delete pubCfg.bookingCaptures;
+      return jsonResponse_({ ok: true, adminConfig: pubCfg });
     }
     if (normalizeText_(params.action) === "news") {
       return jsonResponse_(getNewsList_());
@@ -2464,6 +2966,9 @@ function doPost(e) {
     }
     if (normalizeText_(body.action) === "uploadcapture") {
       return jsonResponse_(handleUploadCapture_(body));
+    }
+    if (normalizeText_(body.action) === "removecapture") {
+      return jsonResponse_(handleRemoveCapture_(body));
     }
     if (normalizeText_(body.action) === "mark_notification_read") {
       return jsonResponse_(markNotificationRead_(body));

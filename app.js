@@ -261,6 +261,38 @@
     return digits || DEFAULT_WHATSAPP;
   }
 
+  let bcvFetchPromise = null;
+  let bcvBonosRefreshHook = null;
+  let bcvFinanzasRefreshHook = null;
+
+  function notifyBcvRateUpdated() {
+    try {
+      if (state.config && els.servicesList) renderServices();
+    } catch (_) {}
+    try {
+      if (state.config && els.summaryPrice) updateSummary();
+    } catch (_) {}
+    try {
+      if (state.config && els.pagoMovilDetails) renderPagoMovilDetails();
+    } catch (_) {}
+    try {
+      if (typeof bcvBonosRefreshHook === "function") bcvBonosRefreshHook();
+    } catch (_) {}
+    try {
+      if (typeof bcvFinanzasRefreshHook === "function") bcvFinanzasRefreshHook();
+    } catch (_) {}
+  }
+
+  function applyRemoteBcvRate(rate, updatedAt) {
+    const numericRate = Number(rate);
+    if (!Number.isFinite(numericRate) || numericRate <= 0) return null;
+    state.bcvRate = numericRate;
+    state.bcvRateUpdatedAt = updatedAt || new Date().toISOString();
+    saveBcvRateToCache(state.bcvRate, state.bcvRateUpdatedAt);
+    notifyBcvRateUpdated();
+    return state.bcvRate;
+  }
+
   function saveBcvRateToCache(rate, updatedAt) {
     if (!Number.isFinite(Number(rate)) || Number(rate) <= 0) return;
     try {
@@ -281,10 +313,7 @@
       const raw = localStorage.getItem(BCV_RATE_STORAGE_KEY);
       if (!raw) return;
       const parsed = JSON.parse(raw);
-      const updatedMs = parsed?.updatedAt ? Date.parse(parsed.updatedAt) : NaN;
-      const isFresh =
-        Number.isFinite(updatedMs) && Date.now() - updatedMs < BCV_CACHE_MAX_AGE_MS;
-      if (parsed && Number(parsed.rate) > 0 && isFresh) {
+      if (parsed && Number(parsed.rate) > 0) {
         state.bcvRate = Number(parsed.rate);
         state.bcvRateUpdatedAt = parsed.updatedAt || null;
       }
@@ -293,55 +322,113 @@
     }
   }
 
-  async function fetchLiveBcvRate() {
-    const endpoint = state.config?.bookings?.endpointUrl?.trim();
-    if (endpoint) {
+  async function fetchLiveBcvRate(force = false) {
+    if (!force && bcvFetchPromise) {
+      return bcvFetchPromise;
+    }
+
+    bcvFetchPromise = (async () => {
+      const endpoint = state.config?.bookings?.endpointUrl?.trim();
+      if (endpoint) {
+        try {
+          const sep = endpoint.includes("?") ? "&" : "?";
+          const res = await fetch(`${endpoint}${sep}t=${Date.now()}`, { redirect: "follow" });
+          if (res.ok) {
+            const data = await res.json();
+            if (data && Number(data.bcvRate) > 0) {
+              console.info("[BCV] Tasa obtenida desde Apps Script:", Number(data.bcvRate));
+              return applyRemoteBcvRate(data.bcvRate, data.bcvRateUpdatedAt);
+            }
+          }
+        } catch (err) {
+          console.warn("[BCV] No se pudo obtener tasa desde Apps Script:", err);
+        }
+      }
+
       try {
-        const sep = endpoint.includes("?") ? "&" : "?";
-        const res = await fetch(`${endpoint}${sep}t=${Date.now()}`, { redirect: "follow" });
+        const res = await fetch("https://ve.dolarapi.com/v1/dolares/oficial");
         if (res.ok) {
-          const data = await res.json();
-          if (data && Number(data.bcvRate) > 0) {
-            state.bcvRate = Number(data.bcvRate);
-            state.bcvRateUpdatedAt = data.bcvRateUpdatedAt || new Date().toISOString();
-            saveBcvRateToCache(state.bcvRate, state.bcvRateUpdatedAt);
-            console.info("[BCV] Tasa obtenida desde Apps Script:", state.bcvRate);
-            renderServices();
-            return state.bcvRate;
+          const json = await res.json();
+          const rate = Number(json && (json.promedio || json.venta || json.compra));
+          if (Number.isFinite(rate) && rate > 0) {
+            console.info("[BCV] Tasa obtenida desde ve.dolarapi.com:", rate);
+            return applyRemoteBcvRate(rate, json.fechaActualizacion);
           }
         }
       } catch (err) {
-        console.warn("[BCV] No se pudo obtener tasa desde Apps Script:", err);
+        console.warn("[BCV] No se pudo obtener tasa desde ve.dolarapi.com:", err);
       }
-    }
+
+      try {
+        const res = await fetch("https://pydolarve.org/api/v1/dollar?page=bcv");
+        if (res.ok) {
+          const json = await res.json();
+          const rate = Number(json && json.monitors && json.monitors.usd && json.monitors.usd.price);
+          if (Number.isFinite(rate) && rate > 0) {
+            console.info("[BCV] Tasa obtenida desde pydolarve.org:", rate);
+            return applyRemoteBcvRate(rate, new Date().toISOString());
+          }
+        }
+      } catch (err) {
+        console.warn("[BCV] No se pudo obtener tasa desde pydolarve.org:", err);
+      }
+
+      return getEffectiveBcvRate();
+    })();
 
     try {
-      const res = await fetch("https://ve.dolarapi.com/v1/dolares/oficial");
-      if (res.ok) {
-        const json = await res.json();
-        const rate = Number(json && (json.promedio || json.venta || json.compra));
-        if (Number.isFinite(rate) && rate > 0) {
-          state.bcvRate = rate;
-          state.bcvRateUpdatedAt = json.fechaActualizacion || new Date().toISOString();
-          saveBcvRateToCache(state.bcvRate, state.bcvRateUpdatedAt);
-          console.info("[BCV] Tasa obtenida desde ve.dolarapi.com:", state.bcvRate);
-          renderServices();
-          return state.bcvRate;
-        }
-      }
-    } catch (err) {
-      console.warn("[BCV] No se pudo obtener tasa desde ve.dolarapi.com:", err);
+      return await bcvFetchPromise;
+    } finally {
+      bcvFetchPromise = null;
     }
+  }
 
-    return getEffectiveBcvRate();
+  async function ensureLiveBcvRate() {
+    const updatedMs = state.bcvRateUpdatedAt ? Date.parse(state.bcvRateUpdatedAt) : NaN;
+    const isFresh =
+      Number.isFinite(Number(state.bcvRate)) &&
+      Number(state.bcvRate) > 0 &&
+      Number.isFinite(updatedMs) &&
+      Date.now() - updatedMs < BCV_CACHE_MAX_AGE_MS;
+    if (isFresh) return Number(state.bcvRate);
+    return fetchLiveBcvRate();
   }
 
   function getEffectiveBcvRate() {
-    if (Number.isFinite(Number(state.bcvRate)) && Number(state.bcvRate) > 0) {
-      return Number(state.bcvRate);
-    }
+    const cachedRate = Number(state.bcvRate);
     const fallback = Number(state.config?.business?.currency?.bcvRateFallback);
+    if (Number.isFinite(cachedRate) && cachedRate > 0) {
+      const cachedMs = state.bcvRateUpdatedAt ? Date.parse(state.bcvRateUpdatedAt) : NaN;
+      const fallbackMs = state.config?.business?.currency?.rateUpdatedAt
+        ? Date.parse(state.config.business.currency.rateUpdatedAt)
+        : NaN;
+      if (
+        Number.isFinite(fallback) &&
+        fallback > 0 &&
+        Number.isFinite(fallbackMs) &&
+        (!Number.isFinite(cachedMs) || fallbackMs > cachedMs)
+      ) {
+        return fallback;
+      }
+      return cachedRate;
+    }
     return Number.isFinite(fallback) && fallback > 0 ? fallback : null;
+  }
+
+  function convertUsdToBs(amountUsd, customRate) {
+    const rate = Number(customRate) > 0 ? Number(customRate) : getEffectiveBcvRate();
+    const numericUsd = Number(amountUsd);
+    if (!rate || !Number.isFinite(numericUsd)) return null;
+    return Number((numericUsd * rate).toFixed(2));
+  }
+
+  function formatBsAmount(bsValue) {
+    const numericBs = Number(bsValue);
+    if (!Number.isFinite(numericBs)) return "";
+    return `Bs. ${numericBs.toLocaleString("es-VE", {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    })}`;
   }
 
   function initSocialLinks() {
@@ -372,15 +459,10 @@
     }
   }
 
-  function formatBs(amountUsd) {
-    const rate = getEffectiveBcvRate();
-    const numericUsd = Number(amountUsd);
-    if (!rate || !Number.isFinite(numericUsd)) return "";
-    const bsValue = numericUsd * rate;
-    return `Bs. ${bsValue.toLocaleString("es-VE", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    })}`;
+  function formatBs(amountUsd, customRate) {
+    const bsValue = convertUsdToBs(amountUsd, customRate);
+    if (bsValue === null) return "";
+    return formatBsAmount(bsValue);
   }
 
   function formatPrice(amount) {
@@ -756,9 +838,7 @@
         throw new Error(data.error || data.message || "Error en el servidor de reservas");
       }
       if (data && Number(data.bcvRate) > 0) {
-        state.bcvRate = Number(data.bcvRate);
-        state.bcvRateUpdatedAt = data.bcvRateUpdatedAt || new Date().toISOString();
-        saveBcvRateToCache(state.bcvRate, state.bcvRateUpdatedAt);
+        applyRemoteBcvRate(data.bcvRate, data.bcvRateUpdatedAt);
       }
       const rawItems = Array.isArray(data)
         ? data
@@ -841,6 +921,9 @@
     const endpoint = state.config?.bookings?.endpointUrl?.trim();
     if (!endpoint) {
       saveAllLocal();
+      if (barberMode.active) {
+        setTimeout(() => pollBarberNotificationsIncremental(false), 500);
+      }
       return { ok: true };
     }
 
@@ -870,10 +953,16 @@
       }
 
       saveAllLocal();
+      if (barberMode.active) {
+        setTimeout(() => pollBarberNotificationsIncremental(false), 500);
+      }
       return { ok: true };
     } catch (err) {
       console.warn("No se pudo registrar la reserva en el servidor remoto:", err);
       saveAllLocal();
+      if (barberMode.active) {
+        setTimeout(() => pollBarberNotificationsIncremental(false), 500);
+      }
       return { ok: true };
     }
   }
@@ -1855,10 +1944,8 @@
   }
 
   function getPagoMovilExactBsNumeric(usdAmount) {
-    const rate = getEffectiveBcvRate();
-    const numericUsd = Number(usdAmount);
-    if (!rate || !Number.isFinite(numericUsd)) return "";
-    return (numericUsd * rate).toFixed(2);
+    const bsValue = convertUsdToBs(usdAmount);
+    return bsValue === null ? "" : bsValue.toFixed(2);
   }
 
   function getPagoMovilCleanId(rawId) {
@@ -1963,6 +2050,9 @@
     const endpoint = state.config?.bookings?.endpointUrl?.trim();
     if (!endpoint || !compressed?.base64) return "";
     try {
+      const amountUsd = getPagoMovilEffectiveUsd();
+      const bcvRate = getEffectiveBcvRate() || 0;
+      const amountBs = convertUsdToBs(amountUsd, bcvRate) || 0;
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "text/plain;charset=utf-8" },
@@ -1976,10 +2066,18 @@
           paymentRef: (els.pagoMovilRef?.value || paymentState.reference || "").trim(),
           day: state.selectedDay?.day || "",
           slot: state.selectedSlot || "",
+          serviceId: state.selectedService?.id || "",
+          serviceName: state.selectedService?.name || "",
+          amountUsd,
+          bcvRate,
+          amountBs,
         }),
       });
       if (!res.ok) return "";
       const data = await res.json();
+      if (barberMode.active) {
+        setTimeout(() => pollBarberNotificationsIncremental(false), 500);
+      }
       return data?.ok && data?.url ? String(data.url) : "";
     } catch (err) {
       console.warn("No se pudo subir el capture a Google Apps Script:", err);
@@ -2943,6 +3041,7 @@
 
     if (els.btnPagoMovilCaptureRemove) {
       els.btnPagoMovilCaptureRemove.addEventListener("click", () => {
+        const hadRemoteUrl = Boolean(paymentState.captureUrl);
         paymentState.captureFile = null;
         paymentState.captureCompressed = null;
         paymentState.captureUrl = "";
@@ -2962,6 +3061,18 @@
         updatePromoEligibilityUi();
         renderLoyaltyCard(false);
         updateSummary();
+        const endpoint = state.config?.bookings?.endpointUrl?.trim();
+        if (hadRemoteUrl && endpoint && state.selectedDay?.day && state.selectedSlot) {
+          fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify({
+              action: "removeCapture",
+              day: state.selectedDay.day,
+              slot: state.selectedSlot,
+            }),
+          }).catch(() => {});
+        }
       });
     }
 
@@ -3408,6 +3519,7 @@
       state.basePagoMovilConfig = state.config?.pagoMovil ? Object.assign({}, state.config.pagoMovil) : null;
       await applyRemoteAdminConfig();
       applyThemeAndBusiness();
+      fetchLiveBcvRate();
       initSocialLinks();
       renderReferrals();
       renderBarbers();
@@ -3806,11 +3918,11 @@
     const getReviewKey = (b) => `${b.day || ""}|${b.slot || ""}`;
 
     const isBookingVerified = (b) => {
+      const rev = (state.adminPaymentReviews || {})[getReviewKey(b)];
+      if (rev === "dudoso") return false;
+      if (rev === "aprobado") return true;
       const val = String(b.Capture_Verificado ?? b.captureVerified ?? "").trim().toLowerCase();
-      if (val === "si" || val === "sí" || val === "true" || val === "1" || val === "verificado") {
-        return true;
-      }
-      return (state.adminPaymentReviews || {})[getReviewKey(b)] === "aprobado";
+      return val === "si" || val === "sí" || val === "true" || val === "1" || val === "verificado";
     };
 
     const renderFilteredBookings = () => {
@@ -4013,7 +4125,8 @@
         }
 
         const bookingFinRef = `booking:${b.day || ""}|${b.slot || ""}`;
-        const existingFin = (Array.isArray(finanzasCache) ? finanzasCache : []).find((f) => f && f.sourceRef === bookingFinRef && f.status === "confirmed");
+        const existingFinAny = (Array.isArray(finanzasCache) ? finanzasCache : []).find((f) => f && f.sourceRef === bookingFinRef);
+        const existingFin = existingFinAny && normalizeFinanceStatus(existingFinAny.status, bookingFinRef) === "confirmed" ? existingFinAny : null;
         const chargeBtn = document.createElement("button");
         chargeBtn.type = "button";
         chargeBtn.className = existingFin ? "btn btn-secondary" : "btn btn-primary";
@@ -4027,13 +4140,14 @@
           openBarberAdminModal("finanzas", {
             kind: "income",
             category: svcObj ? svcObj.id : "corte-clasico",
-            amountUsd: existingFin ? existingFin.amountUsd : (svcObj ? Number(svcObj.price || 5) : 5),
+            amountUsd: existingFinAny ? existingFinAny.amountUsd : (svcObj ? Number(svcObj.price || 5) : 5),
             date: b.day || getCaracasNowInfo().dateStr,
             description: `${svcObj ? svcObj.name : (b.serviceId || "Servicio")} (${b.slot || ""})`,
             clientName: displayName,
             clientPhone: phone,
-            paymentMethod: existingFin ? existingFin.paymentMethod : (verified ? "pago_movil" : "efectivo_usd"),
+            paymentMethod: existingFinAny ? existingFinAny.paymentMethod : (verified ? "pago_movil" : "efectivo_usd"),
             status: curReview === "dudoso" ? "doubtful" : "confirmed",
+            origin: existingFinAny ? inferFinanceOrigin(existingFinAny) : "manual",
             sourceRef: bookingFinRef,
           });
         };
@@ -4065,9 +4179,17 @@
         approveBtn.textContent = "✅ Aprobar Pago";
         const submitBookingReview = async (status, btnEl) => {
           btnEl.disabled = true;
+          const svcObj = (state.config?.services || []).find((s) => s.id === b.serviceId || s.name === b.serviceId);
+          const estUsd = existingFinAny && Number(existingFinAny.amountUsd) > 0
+            ? Number(existingFinAny.amountUsd)
+            : (svcObj ? Number(svcObj.priceUsd ?? svcObj.price ?? 5) : 5) * Math.max(1, Number(b.cutsCount) || 1);
+          const rate = getEffectiveBcvRate() || 0;
+          const estBs = convertUsdToBs(estUsd, rate) || 0;
+          const descText = `${svcObj ? svcObj.name : (b.serviceId || "Cita Pago Móvil")} (${b.slot || ""})`;
           const nextLocal = Object.assign({}, state.adminPaymentReviews || {}, { [reviewKey]: status });
           state.adminPaymentReviews = nextLocal;
           let handledByNewEndpoint = false;
+          let syncedRemoteFinance = null;
           if (endpoint && barberMode.pin) {
             try {
               const res = await fetch(endpoint, {
@@ -4080,6 +4202,11 @@
                   status,
                   phone,
                   clientName: displayName,
+                  serviceId: b.serviceId || "corte-clasico",
+                  description: descText,
+                  amountUsd: estUsd,
+                  bcvRate: rate,
+                  amountBs: estBs,
                   hadReferral: Boolean(String(b.referralName || "").trim()),
                 }),
               });
@@ -4092,6 +4219,10 @@
                   cur.paymentReviews = data.paymentReviews;
                   localStorage.setItem(ADMIN_CONFIG_STORAGE_KEY, JSON.stringify(cur));
                 } catch (_) {}
+                if (data.financeEntry) {
+                  syncedRemoteFinance = data.financeEntry;
+                  upsertFinanceCacheEntry(data.financeEntry);
+                }
                 handledByNewEndpoint = true;
                 if (status === "dudoso" && data.message) {
                   alert(data.message);
@@ -4106,6 +4237,17 @@
             if (saveRes && saveRes.ok === false && saveRes.message) {
               alert(saveRes.message);
             }
+          }
+          if (!syncedRemoteFinance) {
+            syncBookingReviewToFinance({
+              day: b.day,
+              slot: b.slot,
+              serviceId: b.serviceId,
+              clientName: displayName,
+              clientPhone: phone,
+              amountUsd: estUsd,
+              description: descText,
+            }, status, !handledByNewEndpoint);
           }
           renderFilteredBookings();
         };
@@ -6740,9 +6882,19 @@
 
   function isBonoVerified(bono) {
     if (!bono) return false;
+    if (normalizeText(bono.status) === "doubtful" || normalizeText(bono.status) === "dudoso") return false;
     const raw = bono.Capture_Verificado ?? bono.captureVerified ?? "";
     const s = normalizeText(raw);
     return raw === true || s === "si" || s === "sí" || s === "true" || s === "1" || s === "verificado";
+  }
+
+  function isBonoDoubtful(bono) {
+    if (!bono) return false;
+    const st = normalizeText(bono.status || "");
+    if (st === "doubtful" || st === "dudoso") return true;
+    if (st === "active" || st === "exhausted") return false;
+    const rev = normalizeText((state.adminPaymentReviews || {})[`bono:${bono.id || ""}`] || "");
+    return rev === "dudoso" || rev === "doubtful";
   }
 
   function normalizeBonoObj(raw) {
@@ -6750,10 +6902,14 @@
     const total = Math.max(1, Number(raw.totalSessions) || 1);
     const used = Math.max(0, Math.min(total, Number(raw.usedSessions) || 0));
     const remaining = Math.max(0, total - used);
-    const verified = isBonoVerified(raw);
+    const rawStatus = normalizeText(raw.status || "");
+    const doubtful = rawStatus === "doubtful" || rawStatus === "dudoso";
+    const verified = doubtful ? false : isBonoVerified(raw);
     const status =
-      raw.status === "cancelled"
+      rawStatus === "cancelled"
         ? "cancelled"
+        : doubtful
+        ? "doubtful"
         : remaining <= 0
         ? "exhausted"
         : verified
@@ -7331,9 +7487,20 @@
     const updateBsPreview = () => {
       if (!bsPreviewEl) return;
       const usd = Number(priceInp?.value || 0);
+      const rate = getEffectiveBcvRate();
       const bsText = formatBs(usd);
-      bsPreviewEl.textContent = bsText ? `Total: $${usd} USD (${bsText})` : `Total: $${usd} USD`;
+      bsPreviewEl.textContent = bsText
+        ? `Total: $${usd.toFixed(2)} USD (${bsText}${rate ? ` · BCV ${rate.toFixed(2)}` : ""})`
+        : `Total: $${usd.toFixed(2)} USD`;
     };
+    bcvBonosRefreshHook = () => {
+      updateBsPreview();
+      if (typeof renderBonosList === "function") renderBonosList();
+    };
+    ensureLiveBcvRate().then(() => {
+      updateBsPreview();
+      if (typeof renderBonosList === "function") renderBonosList();
+    }).catch(() => {});
 
     const applyPackagePreset = () => {
       const selected = packages.find((p) => p.id === pkgSel.value);
@@ -7440,7 +7607,8 @@
       const q = (searchInp?.value || "").trim().toLowerCase();
       const filtered = bonosCache.filter((b) => {
         if (!b || b.status === "cancelled") return false;
-        const verified = isBonoVerified(b);
+        const doubtful = isBonoDoubtful(b);
+        const verified = !doubtful && isBonoVerified(b);
         if (activeFilter === "active" && (!verified || b.remainingSessions <= 0)) return false;
         if (activeFilter === "pending" && verified) return false;
         if (activeFilter === "exhausted" && b.remainingSessions > 0) return false;
@@ -7455,14 +7623,18 @@
       }
 
       filtered.forEach((b) => {
-        const verified = isBonoVerified(b);
+        const doubtful = isBonoDoubtful(b);
+        const verified = !doubtful && isBonoVerified(b);
         const card = document.createElement("div");
         card.className = "admin-item-card";
-        const pillHtml = b.remainingSessions <= 0
+        const pillHtml = doubtful
+          ? '<span class="bono-pill is-doubtful">⚠️ Pago dudoso</span>'
+          : b.remainingSessions <= 0
           ? '<span class="bono-pill is-exhausted">Agotado</span>'
           : verified
           ? '<span class="bono-pill">✅ Capture_Verificado</span>'
           : '<span class="bono-pill is-pending">⏳ Por verificar</span>';
+        const bsFormatted = formatBs(b.priceUsd || 0);
 
         const dots = [];
         for (let i = 1; i <= b.totalSessions; i++) {
@@ -7475,7 +7647,7 @@
             <strong>${escapeHtml(b.clientName || "Cliente")}</strong>
             ${pillHtml}
           </div>
-          <div style="font-size:0.76rem; opacity:0.86;">${escapeHtml(b.phone || "")} · <strong>${escapeHtml(b.packageName || "Bono")}</strong> ($${Number(b.priceUsd || 0).toFixed(2)})</div>
+          <div style="font-size:0.76rem; opacity:0.86;">${escapeHtml(b.phone || "")} · <strong>${escapeHtml(b.packageName || "Bono")}</strong> ($${Number(b.priceUsd || 0).toFixed(2)}${bsFormatted ? ` · ${escapeHtml(bsFormatted)}` : ""})</div>
           <div style="font-size:0.76rem; color:${b.remainingSessions > 0 ? "#86efac" : "#cbd5e1"}; font-weight:700;">Saldo restante: ${b.remainingSessions} de ${b.totalSessions} sesiones</div>
           <div class="bono-sessions-dots">${dots.join("")}</div>
           ${b.paymentRef ? `<div style="font-size:0.72rem; opacity:0.78;">Ref. Pago Móvil: ${escapeHtml(b.paymentRef)}</div>` : ""}
@@ -7501,14 +7673,17 @@
           acts.appendChild(redeemBtn);
         }
 
-        const verifyBtn = document.createElement("button");
-        verifyBtn.type = "button";
-        verifyBtn.className = "btn btn-secondary";
-        verifyBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
-        verifyBtn.textContent = verified ? "Marcar pendiente" : "✅ Verificar capture";
-        verifyBtn.onclick = async () => {
-          verifyBtn.disabled = true;
-          const nextVerified = !verified;
+        const runBonoVerification = async (nextVerified, markDoubtful, btnEl) => {
+          btnEl.disabled = true;
+          const rate = getEffectiveBcvRate() || 0;
+          const amountBs = convertUsdToBs(b.priceUsd || 0, rate) || 0;
+          const nextReviews = Object.assign({}, state.adminPaymentReviews || {});
+          if (markDoubtful) {
+            nextReviews[`bono:${b.id}`] = "dudoso";
+          } else {
+            delete nextReviews[`bono:${b.id}`];
+          }
+          state.adminPaymentReviews = nextReviews;
           if (endpoint) {
             try {
               const res = await fetch(endpoint, {
@@ -7518,13 +7693,23 @@
                   action: "verify_bono_payment",
                   pin: barberMode.pin,
                   id: b.id,
-                  verified: nextVerified,
+                  verified: markDoubtful ? false : nextVerified,
+                  doubtful: Boolean(markDoubtful),
+                  status: markDoubtful ? "dudoso" : "",
+                  bcvRate: rate,
+                  amountBs,
                 }),
               });
               const data = await res.json();
               if (data && data.ok && data.bono) {
-                bonosCache = bonosCache.map((x) => (x.id === b.id ? normalizeBonoObj(data.bono) : x));
+                const normalizedBono = normalizeBonoObj(data.bono);
+                bonosCache = bonosCache.map((x) => (x.id === b.id ? normalizedBono : x));
                 saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+                if (data.financeEntry) {
+                  upsertFinanceCacheEntry(data.financeEntry);
+                } else {
+                  syncBonoToFinance(normalizedBono, Boolean(markDoubtful), false);
+                }
                 showFb(data.message || "Estado actualizado.");
                 renderBonosList();
                 return;
@@ -7537,16 +7722,39 @@
             x.id === b.id
               ? {
                   ...x,
-                  Capture_Verificado: nextVerified ? "SI" : "NO",
-                  status: x.remainingSessions <= 0 ? "exhausted" : nextVerified ? "active" : "pending_verification",
+                  Capture_Verificado: !markDoubtful && nextVerified ? "SI" : "NO",
+                  status: markDoubtful
+                    ? "doubtful"
+                    : x.remainingSessions <= 0
+                    ? "exhausted"
+                    : nextVerified
+                    ? "active"
+                    : "pending_verification",
                 }
               : x
           );
           saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
-          showFb(nextVerified ? "Capture verificado (local)." : "Marcado pendiente (local).");
+          const updatedLocal = bonosCache.find((x) => x.id === b.id);
+          if (updatedLocal) syncBonoToFinance(updatedLocal, Boolean(markDoubtful), true);
+          showFb(markDoubtful ? "Bono marcado como dudoso (no suma en Finanzas)." : (nextVerified ? "Capture verificado (local)." : "Marcado pendiente (local)."));
           renderBonosList();
         };
+
+        const verifyBtn = document.createElement("button");
+        verifyBtn.type = "button";
+        verifyBtn.className = "btn btn-secondary";
+        verifyBtn.style.cssText = "padding:4px 8px; font-size:0.72rem;";
+        verifyBtn.textContent = verified ? "Marcar pendiente" : "✅ Verificar capture";
+        verifyBtn.onclick = () => runBonoVerification(!verified, false, verifyBtn);
         acts.appendChild(verifyBtn);
+
+        const doubtBonoBtn = document.createElement("button");
+        doubtBonoBtn.type = "button";
+        doubtBonoBtn.className = doubtful ? "btn btn-primary" : "btn btn-secondary";
+        doubtBonoBtn.style.cssText = "padding:4px 8px; font-size:0.72rem; color:#fde68a;";
+        doubtBonoBtn.textContent = "⚠️ Dudoso";
+        doubtBonoBtn.onclick = () => runBonoVerification(false, !doubtful, doubtBonoBtn);
+        acts.appendChild(doubtBonoBtn);
 
         const waPhone = formatVeWhatsappPhone(b.phone || "");
         const waBtn = document.createElement("button");
@@ -7556,11 +7764,12 @@
         waBtn.textContent = "💬 Recibo WA";
         waBtn.disabled = !waPhone;
         waBtn.onclick = () => {
+          const bBsText = formatBs(b.priceUsd || 0);
           const msg = [
             `🎟️ *Bono Prepago ManuBarbershop*`,
             `Cliente: ${b.clientName}`,
-            `Paquete: ${b.packageName} ($${Number(b.priceUsd || 0).toFixed(2)} USD)`,
-            `Estado de pago: ${verified ? "Pago Móvil verificado ✅" : "Pendiente por verificar ⏳"}`,
+            `Paquete: ${b.packageName} ($${Number(b.priceUsd || 0).toFixed(2)} USD${bBsText ? ` / ${bBsText}` : ""})`,
+            `Estado de pago: ${doubtful ? "Pago en revisión (Dudoso) ⚠️" : (verified ? "Pago Móvil verificado ✅" : "Pendiente por verificar ⏳")}`,
             `Saldo restante: *${b.remainingSessions} de ${b.totalSessions}* sesiones`,
             ...(b.paymentRef ? [`Ref.: ${b.paymentRef}`] : []),
             "",
@@ -7603,6 +7812,7 @@
           }
           bonosCache = bonosCache.filter((x) => x.id !== b.id);
           saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+          removeAutoCaptureFinanceBySourceRef(`bono:${b.id}`);
           showFb("Bono eliminado.");
           renderBonosList();
         };
@@ -7642,6 +7852,7 @@
         }
         const totalSessions = Math.max(1, Math.min(20, Math.round(Number(sessionsInp?.value || 3))));
         const priceUsd = Math.max(0, Number(priceInp?.value || 0));
+        const rate = getEffectiveBcvRate() || 0;
         const bonoPayload = {
           id: (idInp?.value || "").trim() || `bono-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
           phone,
@@ -7650,6 +7861,8 @@
           packageName: (pkgNameInp?.value || "").trim() || "Bono prepago",
           totalSessions,
           priceUsd,
+          bcvRate: rate,
+          amountBs: convertUsdToBs(priceUsd, rate) || 0,
           paymentRef: (refInp?.value || "").trim(),
           captureUrl: (capUrlInp?.value || "").trim(),
           Capture_Verificado: verifiedChk?.checked ? "SI" : "NO",
@@ -7672,6 +7885,11 @@
                   ? bonosCache.map((x) => (x.id === saved.id ? saved : x))
                   : [saved, ...bonosCache];
                 saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+                if (data.financeEntry) {
+                  upsertFinanceCacheEntry(data.financeEntry);
+                } else {
+                  syncBonoToFinance(saved, isBonoDoubtful(saved), false);
+                }
                 showFb(data.message || "Bono guardado en Google Sheets.");
                 clearBonoForm();
                 renderBonosList();
@@ -7697,6 +7915,7 @@
             ? bonosCache.map((x) => (x.id === localBono.id ? localBono : x))
             : [localBono, ...bonosCache];
           saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+          syncBonoToFinance(localBono, isBonoDoubtful(localBono), true);
           showFb("Bono guardado localmente (sin conexión).");
           clearBonoForm();
           renderBonosList();
@@ -7728,6 +7947,7 @@
   let alertsUserInteracted = false;
   let alertsBackendAvailable = true;
   let alertsRenderHook = null;
+  let alertsPollInFlight = null;
 
   ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
     document.addEventListener(evt, () => { alertsUserInteracted = true; }, { passive: true, once: true });
@@ -7825,7 +8045,7 @@
     if (toast) toast.hidden = true;
   }
 
-  function showBarberAlertToast(alertItem) {
+  function showBarberAlertToast(alertItem, extraCount = 0) {
     const prefs = loadNotificationsPrefs();
     if (!barberMode.active || prefs.dnd || !alertItem) return;
     const toast = document.getElementById("barber-alert-toast");
@@ -7836,18 +8056,31 @@
     if (!toast) return;
 
     if (titleEl) titleEl.textContent = `🔔 ${alertItem.title || "Nueva alerta"}`;
-    if (msgEl) msgEl.textContent = alertItem.message || "";
+    const suffix = extraCount > 0 ? ` (+${extraCount} más)` : "";
+    if (msgEl) msgEl.textContent = `${alertItem.message || ""}${suffix}`;
     if (openBtn) {
       openBtn.onclick = () => {
         hideBarberAlertToast();
+        ["barber-bookings-list-modal", "barber-reschedule-modal", "waitlist-notify-modal"].forEach((id) => {
+          const m = document.getElementById(id);
+          if (m) {
+            m.hidden = true;
+            m.setAttribute("aria-hidden", "true");
+          }
+        });
         openBarberAdminModal("alerts");
       };
     }
-    if (closeBtn) closeBtn.onclick = hideBarberAlertToast;
+    if (closeBtn) {
+      closeBtn.onclick = (e) => {
+        e.stopPropagation();
+        hideBarberAlertToast();
+      };
+    }
 
     toast.hidden = false;
     clearTimeout(alertsToastTimer);
-    alertsToastTimer = setTimeout(hideBarberAlertToast, 6000);
+    alertsToastTimer = setTimeout(hideBarberAlertToast, 6500);
   }
 
   function getAlertTypeMeta(type) {
@@ -7879,64 +8112,80 @@
 
   async function pollBarberNotificationsIncremental(forceFull) {
     if (!barberMode.active || !barberMode.pin || document.hidden) return { ok: false, added: 0 };
+    if (alertsPollInFlight && !forceFull) {
+      return alertsPollInFlight;
+    }
     const endpoint = state.config?.bookings?.endpointUrl?.trim();
     if (!endpoint) return { ok: false, added: 0 };
 
-    const store = loadNotificationsStore();
-    const sep = endpoint.includes("?") ? "&" : "?";
-    let url = `${endpoint}${sep}action=notifications&pin=${encodeURIComponent(barberMode.pin)}&limit=60&t=${Date.now()}`;
-    if (!forceFull && store.lastEventId) {
-      url += `&lastEventId=${encodeURIComponent(store.lastEventId)}`;
-    } else if (!forceFull && store.lastTimestamp) {
-      url += `&since=${encodeURIComponent(store.lastTimestamp)}`;
-    }
+    const runPoll = async () => {
+      const store = loadNotificationsStore();
+      const sep = endpoint.includes("?") ? "&" : "?";
+      let url = `${endpoint}${sep}action=notifications&pin=${encodeURIComponent(barberMode.pin)}&limit=60&t=${Date.now()}`;
+      if (!forceFull && store.lastEventId) {
+        url += `&lastEventId=${encodeURIComponent(store.lastEventId)}`;
+      }
+      if (!forceFull && store.lastTimestamp) {
+        url += `&since=${encodeURIComponent(store.lastTimestamp)}`;
+      }
 
-    try {
-      const res = await fetch(url, { redirect: "follow" });
-      const data = await res.json();
-      if (!data || data.ok !== true || !Array.isArray(data.notifications)) {
-        alertsBackendAvailable = false;
+      try {
+        const res = await fetch(url, { redirect: "follow" });
+        const data = await res.json();
+        if (!data || data.ok !== true || !Array.isArray(data.notifications)) {
+          alertsBackendAvailable = false;
+          return { ok: false, added: 0 };
+        }
+        alertsBackendAvailable = true;
+
+        const hadInitializedHistory = store.seenIds.length > 0 || store.items.length > 0 || Boolean(store.lastEventId);
+        const seenSet = new Set(store.seenIds);
+        const existingMap = new Map(store.items.map((x) => [x.event_id, x]));
+        const newlyArrived = [];
+
+        data.notifications.forEach((n) => {
+          if (!n || !n.event_id) return;
+          const alreadySeen = seenSet.has(n.event_id) || existingMap.has(n.event_id);
+          if (!alreadySeen) {
+            newlyArrived.push({ ...n, read: Boolean(n.read) });
+            seenSet.add(n.event_id);
+          }
+        });
+
+        if (newlyArrived.length) {
+          store.items = [...newlyArrived, ...store.items]
+            .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+            .slice(0, 200);
+        }
+        store.seenIds = Array.from(seenSet).slice(-MAX_SEEN_EVENT_IDS);
+        if (data.latestEventId) store.lastEventId = data.latestEventId;
+        if (data.latestTimestamp) store.lastTimestamp = data.latestTimestamp;
+        saveNotificationsStore(store);
+
+        updateBarberAlertsBadges();
+        if (typeof alertsRenderHook === "function") alertsRenderHook();
+
+        const unreadNew = newlyArrived.filter((n) => !n.read);
+        const newestMs = unreadNew[0]?.createdAt ? Date.parse(unreadNew[0].createdAt) : NaN;
+        const isRecentInitial = Number.isFinite(newestMs) && Date.now() - newestMs < 24 * 60 * 60 * 1000;
+        const shouldShowBanner = unreadNew.length > 0 && (alertsBootstrapDone || hadInitializedHistory || isRecentInitial);
+        if (shouldShowBanner) {
+          showBarberAlertToast(unreadNew[0], unreadNew.length - 1);
+          playSoftAlertChime();
+        }
+        alertsBootstrapDone = true;
+        return { ok: true, added: newlyArrived.length };
+      } catch (err) {
+        console.warn("[Alertas] No se pudo consultar Notificaciones_Log:", err);
         return { ok: false, added: 0 };
       }
-      alertsBackendAvailable = true;
+    };
 
-      const seenSet = new Set(store.seenIds);
-      const existingMap = new Map(store.items.map((x) => [x.event_id, x]));
-      const newlyArrived = [];
-
-      data.notifications.forEach((n) => {
-        if (!n || !n.event_id) return;
-        const alreadySeen = seenSet.has(n.event_id) || existingMap.has(n.event_id);
-        if (!alreadySeen) {
-          newlyArrived.push({ ...n, read: Boolean(n.read) });
-          seenSet.add(n.event_id);
-        }
-      });
-
-      if (newlyArrived.length) {
-        store.items = [...newlyArrived, ...store.items]
-          .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-          .slice(0, 200);
-      }
-      store.seenIds = Array.from(seenSet).slice(-MAX_SEEN_EVENT_IDS);
-      if (data.latestEventId) store.lastEventId = data.latestEventId;
-      if (data.latestTimestamp) store.lastTimestamp = data.latestTimestamp;
-      saveNotificationsStore(store);
-
-      updateBarberAlertsBadges();
-      if (typeof alertsRenderHook === "function") alertsRenderHook();
-
-      const unreadNew = newlyArrived.filter((n) => !n.read);
-      if (alertsBootstrapDone && unreadNew.length > 0) {
-        showBarberAlertToast(unreadNew[0]);
-        playSoftAlertChime();
-      }
-      alertsBootstrapDone = true;
-      return { ok: true, added: newlyArrived.length };
-    } catch (err) {
-      console.warn("[Alertas] No se pudo consultar Notificaciones_Log:", err);
-      return { ok: false, added: 0 };
-    }
+    const p = runPoll().finally(() => {
+      if (alertsPollInFlight === p) alertsPollInFlight = null;
+    });
+    alertsPollInFlight = p;
+    return p;
   }
 
   function startBarberAlertsPolling() {
@@ -8196,7 +8445,197 @@
   // =========================================================================
   const FINANZAS_STORAGE_KEY = "manubarbershop_finanzas_v1";
   const FINANZAS_GOAL_KEY = "manubarbershop_finanzas_goal_v1";
-  let finanzasCache = loadLocalJson(FINANZAS_STORAGE_KEY, []);
+
+  function inferFinanceOrigin(entry) {
+    if (!entry || typeof entry !== "object") return "manual";
+    const raw = normalizeText(entry.origin || "");
+    if (raw === "auto_capture" || raw === "manual") return raw;
+    const ref = String(entry.sourceRef || "").trim();
+    const pm = normalizeText(entry.paymentMethod || "");
+    if (ref.startsWith("bono:")) return "auto_capture";
+    if (ref.startsWith("booking:") && pm === "pago_movil") return "auto_capture";
+    return "manual";
+  }
+
+  function normalizeFinanceStatus(rawStatus, sourceRef, origin) {
+    const s = normalizeText(rawStatus || "confirmed");
+    let normalized = "confirmed";
+    if (s === "doubtful" || s === "dudoso" || s === "sospechoso" || s === "rechazado" || s === "rejected") {
+      normalized = "doubtful";
+    } else if (s === "pending" || s === "pendiente" || s === "por_verificar" || s === "por verificar" || s === "sin_confirmar") {
+      normalized = "pending";
+    }
+    const ref = String(sourceRef || "").trim();
+    if (ref.startsWith("booking:")) {
+      const reviewKey = ref.slice("booking:".length);
+      const rev = normalizeText((state.adminPaymentReviews || {})[reviewKey] || "");
+      if (rev === "dudoso" || rev === "doubtful") return "doubtful";
+    } else if (ref.startsWith("bono:")) {
+      const rev = normalizeText((state.adminPaymentReviews || {})[ref] || "");
+      if (rev === "dudoso" || rev === "doubtful") return "doubtful";
+      const bonoId = ref.slice("bono:".length);
+      const matchedBono = (Array.isArray(bonosCache) ? bonosCache : []).find((b) => b && b.id === bonoId);
+      if (matchedBono) {
+        if (isBonoDoubtful(matchedBono)) return "doubtful";
+        if (origin === "auto_capture" && !isBonoVerified(matchedBono)) return "pending";
+      }
+    }
+    return normalized;
+  }
+
+  function normalizeFinanceEntry(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const origin = inferFinanceOrigin(raw);
+    const sourceRef = String(raw.sourceRef || "").trim();
+    const status = normalizeFinanceStatus(raw.status, sourceRef, origin);
+    return {
+      ...raw,
+      id: String(raw.id || "").trim(),
+      date: String(raw.date || "").trim(),
+      kind: normalizeText(raw.kind) === "expense" ? "expense" : "income",
+      paymentMethod: normalizeText(raw.paymentMethod || "efectivo_usd"),
+      amountUsd: Number(raw.amountUsd) || 0,
+      bcvRate: Number(raw.bcvRate) || 0,
+      amountBs: Number(raw.amountBs) || 0,
+      status,
+      sourceRef,
+      origin,
+    };
+  }
+
+  function dedupeAndNormalizeFinanzas(list) {
+    const out = [];
+    const seenRefs = new Set();
+    const seenIds = new Set();
+    (Array.isArray(list) ? list : []).forEach((item) => {
+      const norm = normalizeFinanceEntry(item);
+      if (!norm || !norm.id || !norm.date) return;
+      if (norm.sourceRef) {
+        if (seenRefs.has(norm.sourceRef)) return;
+        seenRefs.add(norm.sourceRef);
+      }
+      if (seenIds.has(norm.id)) return;
+      seenIds.add(norm.id);
+      out.push(norm);
+    });
+    return out;
+  }
+
+  let finanzasCache = dedupeAndNormalizeFinanzas(loadLocalJson(FINANZAS_STORAGE_KEY, []));
+
+  function upsertFinanceCacheEntry(rawEntry, silent = false) {
+    const norm = normalizeFinanceEntry(rawEntry);
+    if (!norm || !norm.id) return null;
+    const ref = norm.sourceRef;
+    const exists = finanzasCache.some((x) => x && (x.id === norm.id || (ref && x.sourceRef === ref)));
+    finanzasCache = dedupeAndNormalizeFinanzas(
+      exists
+        ? finanzasCache.map((x) => (x && (x.id === norm.id || (ref && x.sourceRef === ref)) ? { ...x, ...norm } : x))
+        : [norm, ...finanzasCache]
+    );
+    saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
+    if (!silent && typeof bcvFinanzasRefreshHook === "function") {
+      try { bcvFinanzasRefreshHook(); } catch (_) {}
+    }
+    return norm;
+  }
+
+  function removeAutoCaptureFinanceBySourceRef(sourceRef) {
+    const ref = String(sourceRef || "").trim();
+    if (!ref) return;
+    finanzasCache = finanzasCache.filter((x) => !(x && x.sourceRef === ref && inferFinanceOrigin(x) === "auto_capture"));
+    saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
+    if (typeof bcvFinanzasRefreshHook === "function") {
+      try { bcvFinanzasRefreshHook(); } catch (_) {}
+    }
+  }
+
+  function pushFinanceEntryToServerBg(entryPayload) {
+    const endpoint = state.config?.bookings?.endpointUrl?.trim();
+    if (!endpoint || !barberMode.active || !barberMode.pin) return;
+    fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify({ action: "save_finance_entry", pin: barberMode.pin, entry: entryPayload }),
+    })
+      .then((r) => r.json())
+      .then((data) => {
+        if (data && data.ok && data.entry) {
+          upsertFinanceCacheEntry(data.entry);
+        }
+      })
+      .catch(() => {});
+  }
+
+  function syncBonoToFinance(bono, forceDoubtful = false, pushRemote = false) {
+    if (!bono || !bono.id) return null;
+    const sourceRef = `bono:${bono.id}`;
+    const existing = finanzasCache.find((x) => x && x.sourceRef === sourceRef);
+    const verified = !forceDoubtful && isBonoVerified(bono);
+    const hasAttachment = Boolean(String(bono.captureUrl || "").trim() || String(bono.paymentRef || "").trim());
+    const status = forceDoubtful ? "doubtful" : verified ? "confirmed" : "pending";
+    if (!existing && status === "pending" && !hasAttachment) {
+      return null;
+    }
+    const usd = Number(bono.priceUsd) || (existing ? Number(existing.amountUsd) || 0 : 0);
+    if (usd <= 0 && !existing) return null;
+    const rate = getEffectiveBcvRate() || (existing ? Number(existing.bcvRate) || 0 : 0);
+    const amountBs = convertUsdToBs(usd, rate) || 0;
+    const dateVal = existing?.date || String(bono.createdAt || "").slice(0, 10) || getCaracasNowInfo().dateStr;
+    const payload = {
+      id: existing?.id || `fin-bono-${bono.id}`,
+      date: dateVal,
+      weekKey: getIsoWeekKeyClient(dateVal),
+      kind: "income",
+      category: "bono",
+      description: `Bono: ${bono.packageName || "Prepago"} (${bono.totalSessions || 1} ses.)`,
+      clientName: bono.clientName || "",
+      clientPhone: bono.phone || "",
+      paymentMethod: "pago_movil",
+      amountUsd: Number(usd.toFixed(2)),
+      bcvRate: rate,
+      amountBs,
+      status,
+      origin: "auto_capture",
+      sourceRef,
+      createdAt: existing?.createdAt || bono.createdAt || new Date().toISOString(),
+    };
+    const saved = upsertFinanceCacheEntry(payload, !pushRemote);
+    if (pushRemote && saved) pushFinanceEntryToServerBg(saved);
+    return saved;
+  }
+
+  function syncBookingReviewToFinance(booking, reviewStatus, pushRemote = false) {
+    if (!booking || !booking.day || !booking.slot) return null;
+    const sourceRef = `booking:${booking.day}|${booking.slot}`;
+    const existing = finanzasCache.find((x) => x && x.sourceRef === sourceRef);
+    const isDoubtful = normalizeText(reviewStatus) === "dudoso" || normalizeText(reviewStatus) === "doubtful";
+    const status = isDoubtful ? "doubtful" : "confirmed";
+    const usd = existing && Number(existing.amountUsd) > 0 ? Number(existing.amountUsd) : (Number(booking.amountUsd) || 5);
+    const rate = existing && Number(existing.bcvRate) > 0 ? Number(existing.bcvRate) : (getEffectiveBcvRate() || 0);
+    const amountBs = existing && Number(existing.amountBs) > 0 ? Number(existing.amountBs) : (convertUsdToBs(usd, rate) || 0);
+    const payload = {
+      id: existing?.id || `fin-cita-${booking.day}-${String(booking.slot).replace(/[^0-9]/g, "")}`,
+      date: booking.day,
+      weekKey: getIsoWeekKeyClient(booking.day),
+      kind: "income",
+      category: existing?.category || booking.serviceId || "corte-clasico",
+      description: existing?.description || booking.description || `Cita Pago Móvil (${booking.slot})`,
+      clientName: booking.clientName || existing?.clientName || "",
+      clientPhone: booking.clientPhone || existing?.clientPhone || "",
+      paymentMethod: existing?.paymentMethod || "pago_movil",
+      amountUsd: Number(usd.toFixed(2)),
+      bcvRate: rate,
+      amountBs,
+      status,
+      origin: existing ? inferFinanceOrigin(existing) : "auto_capture",
+      sourceRef,
+      createdAt: existing?.createdAt || new Date().toISOString(),
+    };
+    const saved = upsertFinanceCacheEntry(payload, !pushRemote);
+    if (pushRemote && saved) pushFinanceEntryToServerBg(saved);
+    return saved;
+  }
 
   const INCOME_CATEGORIES = [
     { id: "corte-clasico", label: "Corte Clásico" },
@@ -8281,8 +8720,11 @@
         const sep = endpoint.includes("?") ? "&" : "?";
         const res = await fetch(`${endpoint}${sep}action=finanzas_all&pin=${encodeURIComponent(barberMode.pin)}&t=${Date.now()}`, { redirect: "follow" });
         const data = await res.json();
+        if (data && Number(data.bcvRate) > 0) {
+          applyRemoteBcvRate(data.bcvRate, data.bcvRateUpdatedAt);
+        }
         if (data && data.ok && Array.isArray(data.entries)) {
-          finanzasCache = data.entries;
+          finanzasCache = dedupeAndNormalizeFinanzas(data.entries);
           saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
           if (Number(data.weeklyGoalUsd) > 0) {
             saveLocalJson(FINANZAS_GOAL_KEY, Number(data.weeklyGoalUsd));
@@ -8293,7 +8735,7 @@
         console.warn("[Finanzas] Usando respaldo local:", err);
       }
     }
-    finanzasCache = loadLocalJson(FINANZAS_STORAGE_KEY, []);
+    finanzasCache = dedupeAndNormalizeFinanzas(loadLocalJson(FINANZAS_STORAGE_KEY, []));
     return { ok: false, entries: finanzasCache, weeklyGoalUsd: Number(loadLocalJson(FINANZAS_GOAL_KEY, 100)) || 100 };
   }
 
@@ -8332,6 +8774,7 @@
 
     const idInp = document.getElementById("fin-entry-id");
     const refInp = document.getElementById("fin-entry-sourceref");
+    const originInp = document.getElementById("fin-entry-origin");
     const kindSel = document.getElementById("fin-entry-kind");
     const catSel = document.getElementById("fin-entry-category");
     const dateInp = document.getElementById("fin-entry-date");
@@ -8368,13 +8811,17 @@
     const updateBsPreview = () => {
       if (!bsPreviewEl) return;
       const usd = Number(amountInp?.value || 0);
+      const rate = getEffectiveBcvRate();
       const bsText = formatBs(usd);
-      bsPreviewEl.textContent = bsText ? `Monto BCV: ${bsText}` : "Monto BCV: —";
+      bsPreviewEl.textContent = bsText
+        ? `Monto BCV: ${bsText}${rate ? ` (Tasa: ${rate.toFixed(2)})` : ""}`
+        : "Monto BCV: —";
     };
 
     const clearForm = () => {
       if (idInp) idInp.value = "";
       if (refInp) refInp.value = "";
+      if (originInp) originInp.value = "manual";
       if (kindSel) kindSel.value = "income";
       populateCategories("income");
       if (dateInp) dateInp.value = todayStr;
@@ -8396,6 +8843,7 @@
     // Prefill si viene desde botón "💰 Cobrar" en Citas agendadas
     if (prefill && prefill.sourceRef && String(prefill.sourceRef).startsWith("booking:")) {
       if (refInp) refInp.value = prefill.sourceRef;
+      if (originInp) originInp.value = prefill.origin || "manual";
       if (kindSel) kindSel.value = prefill.kind || "income";
       populateCategories(prefill.kind || "income", prefill.category);
       if (dateInp) dateInp.value = prefill.date || todayStr;
@@ -8413,7 +8861,7 @@
 
     const computeWeekStats = (mondayStr) => {
       const sundayStr = shiftDateStr(mondayStr, 6);
-      const entries = (Array.isArray(finanzasCache) ? finanzasCache : []).filter(
+      const entries = dedupeAndNormalizeFinanzas(finanzasCache).filter(
         (e) => e && e.date >= mondayStr && e.date <= sundayStr
       );
       let incomeUsd = 0, incomeBs = 0, expenseUsd = 0, expenseBs = 0, count = 0;
@@ -8424,18 +8872,25 @@
 
       entries.forEach((e) => {
         const usd = Number(e.amountUsd) || 0;
-        const bs = Number(e.amountBs) > 0 ? Number(e.amountBs) : ((getEffectiveBcvRate() || 0) * usd);
-        if (e.kind === "income") {
-          if (e.status === "doubtful") {
+        const bs = Number(e.amountBs) > 0
+          ? Number(e.amountBs)
+          : (convertUsdToBs(usd, e.bcvRate) || 0);
+        const effStatus = normalizeFinanceStatus(e.status, e.sourceRef, inferFinanceOrigin(e));
+        if (effStatus === "doubtful") {
+          if (e.kind === "income") {
             doubtfulUsd += usd;
             doubtfulCount += 1;
-            return;
           }
-          if (e.status === "pending") {
+          return;
+        }
+        if (effStatus === "pending") {
+          if (e.kind === "income") {
             pendingUsd += usd;
             pendingCount += 1;
-            return;
           }
+          return;
+        }
+        if (e.kind === "income") {
           incomeUsd += usd;
           incomeBs += bs;
           count += 1;
@@ -8446,7 +8901,7 @@
           }
           byMethod[e.paymentMethod || "otro"] = (byMethod[e.paymentMethod || "otro"] || 0) + usd;
           byCat[e.category || "otro_ingreso"] = (byCat[e.category || "otro_ingreso"] || 0) + usd;
-        } else if (e.kind === "expense" && e.status !== "doubtful") {
+        } else if (e.kind === "expense") {
           expenseUsd += usd;
           expenseBs += bs;
         }
@@ -8484,7 +8939,7 @@
         .join("");
     };
 
-    const fmtBsRaw = (bs) => `Bs. ${Number(bs || 0).toLocaleString("es-VE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    const fmtBsRaw = (bs) => formatBsAmount(Number(bs || 0)) || "Bs. 0,00";
 
     let latestWeekStats = null;
 
@@ -8567,17 +9022,26 @@
         entriesListEl.innerHTML = '<div style="opacity:0.68; font-size:0.78rem;">No hay movimientos registrados esta semana.</div>';
       } else {
         stats.entries.forEach((e) => {
+          const effStatus = normalizeFinanceStatus(e.status, e.sourceRef, inferFinanceOrigin(e));
+          const originType = inferFinanceOrigin(e);
+          const originPill = originType === "auto_capture"
+            ? '<span class="fin-origin-pill is-auto">⚡ Automático · Capture</span>'
+            : '<span class="fin-origin-pill is-manual">✍️ Manual</span>';
           const card = document.createElement("div");
-          card.className = `fin-entry-card ${e.kind === "expense" ? "is-expense" : ""} ${e.status === "doubtful" ? "is-doubtful" : ""}`;
+          card.className = `fin-entry-card ${e.kind === "expense" ? "is-expense" : ""} ${effStatus === "doubtful" ? "is-doubtful" : ""}`;
           const sign = e.kind === "expense" ? "-" : "+";
-          const color = e.status === "doubtful" ? "#fde68a" : (e.kind === "expense" ? "#fca5a5" : "#86efac");
-          const statusLabel = e.status === "doubtful" ? " · Dudoso" : (e.status === "pending" ? " · Pendiente" : "");
+          const color = effStatus === "doubtful" ? "#fde68a" : (effStatus === "pending" ? "#93c5fd" : (e.kind === "expense" ? "#fca5a5" : "#86efac"));
+          const statusLabel = effStatus === "doubtful" ? " · Dudoso (no suma)" : (effStatus === "pending" ? " · Pendiente (no suma)" : "");
+          const bsDisplay = Number(e.amountBs) > 0 ? fmtBsRaw(e.amountBs) : formatBs(e.amountUsd || 0);
           card.innerHTML = `
             <div style="display:flex; justify-content:space-between; gap:6px; align-items:center;">
-              <strong>${escapeHtml(getCategoryLabel(e.category))}${e.clientName ? ` · ${escapeHtml(e.clientName)}` : ""}</strong>
-              <strong style="color:${color};">${sign}$${Number(e.amountUsd || 0).toFixed(2)}</strong>
+              <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap; min-width:0;">
+                <strong>${escapeHtml(getCategoryLabel(e.category))}${e.clientName ? ` · ${escapeHtml(e.clientName)}` : ""}</strong>
+                ${originPill}
+              </div>
+              <strong style="color:${color}; white-space:nowrap;">${sign}$${Number(e.amountUsd || 0).toFixed(2)}</strong>
             </div>
-            <div style="font-size:0.7rem; opacity:0.8;">${escapeHtml(e.date)} · ${escapeHtml(PAYMENT_METHOD_LABELS[e.paymentMethod] || e.paymentMethod)}${statusLabel}${e.description ? ` · ${escapeHtml(e.description)}` : ""}</div>
+            <div style="font-size:0.7rem; opacity:0.8;">${escapeHtml(e.date)} · ${escapeHtml(PAYMENT_METHOD_LABELS[e.paymentMethod] || e.paymentMethod)}${bsDisplay ? ` · ${escapeHtml(bsDisplay)}` : ""}${statusLabel}${e.description ? ` · ${escapeHtml(e.description)}` : ""}</div>
           `;
           const acts = document.createElement("div");
           acts.style.cssText = "display:flex; gap:5px;";
@@ -8589,6 +9053,7 @@
           editBtn.onclick = () => {
             if (idInp) idInp.value = e.id || "";
             if (refInp) refInp.value = e.sourceRef || "";
+            if (originInp) originInp.value = originType;
             if (kindSel) kindSel.value = e.kind || "income";
             populateCategories(e.kind || "income", e.category);
             if (dateInp) dateInp.value = e.date || todayStr;
@@ -8597,7 +9062,7 @@
             if (descInp) descInp.value = e.description || "";
             if (clientInp) clientInp.value = e.clientName || "";
             if (phoneInp) phoneInp.value = e.clientPhone || "";
-            if (statusSel) statusSel.value = e.status || "confirmed";
+            if (statusSel) statusSel.value = effStatus;
             if (saveEntryBtn) saveEntryBtn.textContent = "Actualizar movimiento";
             updateBsPreview();
             const fAcc = document.getElementById("admin-fin-form-accordion");
@@ -8705,6 +9170,8 @@
         }
         const dateVal = (dateInp?.value || todayStr).trim();
         const rate = getEffectiveBcvRate() || 0;
+        const sourceRefVal = (refInp?.value || "").trim();
+        const entryStatus = statusSel?.value || "confirmed";
         const entryPayload = {
           id: (idInp?.value || "").trim() || `fin-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
           date: dateVal,
@@ -8717,10 +9184,82 @@
           paymentMethod: methodSel?.value || "pago_movil",
           amountUsd: Number(amountUsd.toFixed(2)),
           bcvRate: rate,
-          amountBs: rate > 0 ? Number((amountUsd * rate).toFixed(2)) : 0,
-          status: statusSel?.value || "confirmed",
-          sourceRef: (refInp?.value || "").trim(),
+          amountBs: convertUsdToBs(amountUsd, rate) || 0,
+          status: entryStatus,
+          origin: (originInp?.value || "").trim() || "manual",
+          sourceRef: sourceRefVal,
           createdAt: new Date().toISOString(),
+        };
+
+        const syncLinkedSourceStatus = () => {
+          if (!sourceRefVal) return;
+          if (sourceRefVal.startsWith("booking:")) {
+            const reviewKey = sourceRefVal.slice("booking:".length);
+            const mappedStatus = entryStatus === "doubtful"
+              ? "dudoso"
+              : (entryStatus === "confirmed" ? "aprobado" : "pendiente");
+            const nextReviews = Object.assign({}, state.adminPaymentReviews || {});
+            if (mappedStatus === "pendiente") {
+              delete nextReviews[reviewKey];
+            } else {
+              nextReviews[reviewKey] = mappedStatus;
+            }
+            state.adminPaymentReviews = nextReviews;
+            if (endpoint && barberMode.pin) {
+              fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  action: "set_booking_payment_review",
+                  pin: barberMode.pin,
+                  reviewKey,
+                  status: mappedStatus,
+                  phone: entryPayload.clientPhone,
+                  clientName: entryPayload.clientName,
+                  serviceId: entryPayload.category,
+                  description: entryPayload.description,
+                  amountUsd: entryPayload.amountUsd,
+                  bcvRate: entryPayload.bcvRate,
+                  amountBs: entryPayload.amountBs,
+                }),
+              }).catch(() => {});
+            }
+          } else if (sourceRefVal.startsWith("bono:")) {
+            const bonoId = sourceRefVal.slice("bono:".length);
+            const nextReviews = Object.assign({}, state.adminPaymentReviews || {});
+            if (entryStatus === "doubtful") {
+              nextReviews[sourceRefVal] = "dudoso";
+            } else {
+              delete nextReviews[sourceRefVal];
+            }
+            state.adminPaymentReviews = nextReviews;
+            bonosCache = bonosCache.map((b) =>
+              b && b.id === bonoId
+                ? {
+                    ...b,
+                    Capture_Verificado: entryStatus === "confirmed" ? "SI" : "NO",
+                    status: entryStatus === "doubtful" ? "doubtful" : (entryStatus === "confirmed" ? (b.remainingSessions <= 0 ? "exhausted" : "active") : "pending_verification"),
+                  }
+                : b
+            );
+            saveLocalJson(BONOS_STORAGE_KEY, bonosCache);
+            if (endpoint && barberMode.pin) {
+              fetch(endpoint, {
+                method: "POST",
+                headers: { "Content-Type": "text/plain;charset=utf-8" },
+                body: JSON.stringify({
+                  action: "verify_bono_payment",
+                  pin: barberMode.pin,
+                  id: bonoId,
+                  verified: entryStatus === "confirmed",
+                  doubtful: entryStatus === "doubtful",
+                  status: entryStatus === "doubtful" ? "dudoso" : (entryStatus === "confirmed" ? "aprobado" : "pendiente"),
+                  bcvRate: entryPayload.bcvRate,
+                  amountBs: entryPayload.amountBs,
+                }),
+              }).catch(() => {});
+            }
+          }
         };
 
         saveEntryBtn.disabled = true;
@@ -8735,12 +9274,9 @@
               });
               const data = await res.json();
               if (data && data.ok && data.entry) {
-                const saved = data.entry;
-                finanzasCache = finanzasCache.some((x) => x.id === saved.id || (saved.sourceRef && x.sourceRef === saved.sourceRef))
-                  ? finanzasCache.map((x) => ((x.id === saved.id || (saved.sourceRef && x.sourceRef === saved.sourceRef)) ? saved : x))
-                  : [saved, ...finanzasCache];
-                saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
-                selectedMonday = getMondayOfWeekStr(saved.date || dateVal);
+                syncLinkedSourceStatus();
+                const saved = upsertFinanceCacheEntry(data.entry);
+                selectedMonday = getMondayOfWeekStr(saved?.date || dateVal);
                 clearForm();
                 renderFinanzas();
                 showFb(data.message || "Movimiento guardado en Finanzas_Log.");
@@ -8748,11 +9284,8 @@
               }
             } catch (_) {}
           }
-          const exists = finanzasCache.some((x) => x.id === entryPayload.id || (entryPayload.sourceRef && x.sourceRef === entryPayload.sourceRef));
-          finanzasCache = exists
-            ? finanzasCache.map((x) => ((x.id === entryPayload.id || (entryPayload.sourceRef && x.sourceRef === entryPayload.sourceRef)) ? entryPayload : x))
-            : [entryPayload, ...finanzasCache];
-          saveLocalJson(FINANZAS_STORAGE_KEY, finanzasCache);
+          syncLinkedSourceStatus();
+          upsertFinanceCacheEntry(entryPayload);
           selectedMonday = getMondayOfWeekStr(dateVal);
           clearForm();
           renderFinanzas();
@@ -8788,13 +9321,13 @@
 
     if (exportCsvBtn) {
       exportCsvBtn.onclick = () => {
-        const headers = ["Fecha", "Semana", "Tipo", "Categoría", "Detalle", "Cliente", "WhatsApp", "Método", "USD", "Tasa BCV", "Bs", "Estado", "RefOrigen"];
-        const rows = (Array.isArray(finanzasCache) ? finanzasCache : []).map((e) => [
+        const headers = ["Fecha", "Semana", "Tipo", "Categoría", "Detalle", "Cliente", "WhatsApp", "Método", "USD", "Tasa BCV", "Bs", "Estado", "Origen", "RefOrigen"];
+        const rows = dedupeAndNormalizeFinanzas(finanzasCache).map((e) => [
           e.date, e.weekKey || getIsoWeekKeyClient(e.date), e.kind === "expense" ? "Gasto" : "Ingreso",
           getCategoryLabel(e.category), e.description, e.clientName, e.clientPhone,
           PAYMENT_METHOD_LABELS[e.paymentMethod] || e.paymentMethod,
           Number(e.amountUsd || 0).toFixed(2), Number(e.bcvRate || 0).toFixed(2), Number(e.amountBs || 0).toFixed(2),
-          e.status, e.sourceRef,
+          e.status, inferFinanceOrigin(e) === "auto_capture" ? "Automático (Capture)" : "Manual", e.sourceRef,
         ]);
         const csv = "\uFEFF" + [headers, ...rows].map((r) => r.map(csvEscapeCell).join(",")).join("\r\n");
         const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -8810,10 +9343,27 @@
       };
     }
 
+    bcvFinanzasRefreshHook = () => {
+      updateBsPreview();
+      renderFinanzas();
+    };
+    ensureLiveBcvRate().then(() => {
+      updateBsPreview();
+      renderFinanzas();
+    }).catch(() => {});
+
     renderFinanzas();
     const fetched = await fetchAllFinanzasForBarber();
     weeklyGoalUsd = fetched.weeklyGoalUsd || weeklyGoalUsd;
     if (goalInp) goalInp.value = String(weeklyGoalUsd);
+    (Array.isArray(bonosCache) ? bonosCache : []).forEach((b) => {
+      if (!b || b.status === "cancelled") return;
+      const ref = `bono:${b.id}`;
+      const alreadySynced = finanzasCache.some((f) => f && f.sourceRef === ref);
+      if ((!fetched.ok || !alreadySynced) && (isBonoVerified(b) || isBonoDoubtful(b))) {
+        syncBonoToFinance(b, isBonoDoubtful(b), false);
+      }
+    });
     renderFinanzas();
   }
 

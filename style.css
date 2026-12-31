@@ -3639,6 +3639,12 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::before {
   border-color: rgba(148, 163, 184, 0.35);
 }
 
+.bono-pill.is-doubtful {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.48);
+}
+
 .client-bono-banner {
   padding: 10px 12px;
   border-radius: 12px;
@@ -3805,19 +3811,36 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::before {
   position: fixed;
   left: 14px;
   right: 14px;
-  bottom: 18px;
-  z-index: 90;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 1100;
   max-width: 432px;
   margin: 0 auto;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
+  gap: 10px;
+  padding: 11px 12px;
   border-radius: 14px;
-  background: rgba(15, 23, 42, 0.96);
-  border: 1px solid rgba(249, 115, 22, 0.72);
-  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  background: rgba(15, 23, 42, 0.97);
+  border: 1px solid rgba(249, 115, 22, 0.78);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.62);
+  backdrop-filter: blur(10px);
   color: #f8fafc;
+  animation: barber-toast-in 0.22s ease-out;
+}
+
+.barber-alert-toast[hidden] {
+  display: none !important;
+}
+
+@keyframes barber-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .barber-alert-toast-body {
@@ -3838,25 +3861,37 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::before {
 .barber-alert-toast-body strong {
   font-size: 0.82rem;
   color: #fde68a;
+  line-height: 1.25;
 }
 
 .barber-alert-toast-body span {
   font-size: 0.76rem;
   color: #cbd5e1;
-  white-space: nowrap;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .barber-alert-toast-close {
   flex-shrink: 0;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
+  border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.08);
   color: #f8fafc;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .barber-alert-toast {
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* ==========================================================================
@@ -4112,4 +4147,27 @@ body[class*="theme-"] #waitlist-notify-modal .loyalty-modal-card::before {
 .fin-entry-card.is-doubtful {
   border-color: rgba(251, 191, 36, 0.45);
   opacity: 0.75;
+}
+
+.fin-origin-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.fin-origin-pill.is-auto {
+  background: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+  border: 1px solid rgba(56, 189, 248, 0.42);
+}
+
+.fin-origin-pill.is-manual {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  border: 1px solid rgba(148, 163, 184, 0.34);
 }
