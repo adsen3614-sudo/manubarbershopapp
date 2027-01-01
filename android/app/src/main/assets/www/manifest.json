@@ -1,0 +1,21 @@
+{
+  "name": "ManuBarbershop",
+  "short_name": "ManuBarbershop",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b0d14",
+  "theme_color": "#ea580c",
+  "icons": [
+    {
+      "src": "assets/images/manu.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/images/manu.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

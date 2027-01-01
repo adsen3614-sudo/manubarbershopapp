@@ -9367,8 +9367,46 @@
     renderFinanzas();
   }
 
+  function initAndroidDownloadBanner() {
+    const banner = document.getElementById("android-app-banner");
+    if (!banner) return;
+
+    const ua = navigator.userAgent || "";
+    const isAndroid = /Android/i.test(ua);
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    const isInsideApp =
+      window.location.hostname === "appassets.androidplatform.net" ||
+      /; wv\)/i.test(ua) ||
+      Boolean(window.ManuAppBridge);
+
+    if (!isAndroid || isIOS || isInsideApp) {
+      banner.hidden = true;
+      return;
+    }
+
+    try {
+      if (sessionStorage.getItem("manu_android_banner_dismissed") === "1") {
+        banner.hidden = true;
+        return;
+      }
+    } catch (_) {}
+
+    banner.hidden = false;
+
+    const closeBtn = document.getElementById("android-app-banner-close");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        banner.hidden = true;
+        try {
+          sessionStorage.setItem("manu_android_banner_dismissed", "1");
+        } catch (_) {}
+      });
+    }
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
     init();
     initBarberModeTrigger();
+    initAndroidDownloadBanner();
   });
 })();

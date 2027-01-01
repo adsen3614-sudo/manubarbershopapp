@@ -1,0 +1,1468 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#ea580c" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="assets/images/manu.png" />
+  <title>ManuBarbershop — Reserva tu cita</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=19" />
+  <script src="app.js?v=19" defer></script>
+</head>
+<body>
+  <div id="seasonal-decor" class="seasonal-decor" aria-hidden="true"></div>
+  <button id="app-rating-badge" type="button" class="app-rating-badge" aria-label="Calificar la app">
+    <span class="app-rating-gold">
+      <svg class="rating-star-svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.92 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.08-1.01L12 2z"/></svg>
+      <strong id="app-rating-gold-val">0</strong>
+    </span>
+    <span class="app-rating-sep" aria-hidden="true">·</span>
+    <span class="app-rating-red">
+      <svg class="rating-star-svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.92 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.08-1.01L12 2z"/></svg>
+      <strong id="app-rating-red-val">0</strong>
+    </span>
+  </button>
+  <button id="btn-news-badge" type="button" class="news-corner-btn" aria-label="Ver noticias y novedades" title="Noticias">
+    <svg class="news-corner-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 20H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h10l6 6v8a2 2 0 0 1-2 2z"></path>
+      <polyline points="15 4 15 10 21 10"></polyline>
+      <line x1="7" y1="13" x2="15" y2="13"></line>
+      <line x1="7" y1="16" x2="13" y2="16"></line>
+    </svg>
+    <span>Noticias</span>
+    <span id="news-dot" class="news-corner-dot" hidden aria-hidden="true"></span>
+  </button>
+  <div class="app-shell">
+    <!-- Pantalla 0: Intro -->
+    <section id="screen-intro" class="screen screen-intro active" aria-label="Bienvenida">
+      <div class="intro-content">
+        <div class="intro-badge">BARBERSHOP</div>
+        <h1 id="intro-title" class="intro-title">MANUBARBERSHOP</h1>
+        <p id="intro-subtitle" class="intro-subtitle">Estilo, precisión y actitud</p>
+        <div class="intro-loader" aria-hidden="true">
+          <span class="intro-loader-bar"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Pantalla 1: Selección de barbero (Principal) -->
+    <section id="screen-home" class="screen screen-home" aria-label="Selección de barbero">
+      <header class="home-header">
+        <span id="home-brand-name" class="brand-pill">ManuBarbershop</span>
+        <span id="home-brand-subtitle" class="brand-tagline">Estilo, precisión y actitud</span>
+      </header>
+
+      <main class="home-main">
+        <div class="barber-hero-card">
+          <div class="barber-photo-frame">
+            <img id="selected-barber-photo" class="barber-photo" src="" alt="Barbero seleccionado" />
+            <div id="selected-barber-fallback" class="barber-photo-fallback" aria-hidden="true">M</div>
+          </div>
+
+          <div class="barber-info">
+            <span class="barber-role-label">Tu barbero</span>
+            <h2 id="selected-barber-name" class="barber-display-name">MANU</h2>
+          </div>
+
+          <!-- Selector dinámico de barberos cargados desde config.json -->
+          <div id="barber-selector" class="barber-selector" role="tablist" aria-label="Elegir barbero">
+            <!-- Se llena dinámicamente desde config.json -->
+          </div>
+
+          <div class="home-social-row" aria-label="Redes sociales de Manu">
+            <a
+              id="btn-social-tiktok"
+              href="https://www.tiktok.com/@manumendoza39"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="home-social-btn"
+              aria-label="TikTok @manumendoza39"
+              title="TikTok @manumendoza39"
+            >
+              <svg class="home-social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1V9.01a6.33 6.33 0 0 0-.79-.05 6.34 6.34 0 0 0-6.34 6.34 6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.33-6.34V8.69a8.18 8.18 0 0 0 4.78 1.52V6.76a4.85 4.85 0 0 1-1.01-.07Z"/>
+              </svg>
+              <span class="home-social-net">TikTok</span>
+            </a>
+            <a
+              id="btn-social-instagram"
+              href="https://www.instagram.com/manuel298690/"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="home-social-btn"
+              aria-label="Instagram @manuel298690"
+              title="Instagram @manuel298690"
+            >
+              <svg class="home-social-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect>
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path>
+                <line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line>
+              </svg>
+              <span class="home-social-net">Instagram</span>
+            </a>
+            <a
+              id="btn-social-facebook"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="home-social-btn is-disabled"
+              aria-disabled="true"
+              aria-label="Facebook Manuel Mendoza"
+              title="Facebook Manuel Mendoza"
+            >
+              <svg class="home-social-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/>
+              </svg>
+              <span class="home-social-net">Facebook</span>
+            </a>
+          </div>
+        </div>
+      </main>
+
+      <div id="live-status-bar" class="live-status-bar" hidden>
+        <span class="live-status-dot" aria-hidden="true"></span>
+        <div class="live-status-text">
+          <strong id="live-status-badge" class="live-status-badge">Abierto ahora</strong>
+          <span id="live-status-detail" class="live-status-detail"></span>
+        </div>
+      </div>
+
+      <div id="home-promo-notice" class="home-promo-notice" role="note">
+        💡 <strong>Promociones (Ruleta 4 visitas y Referidos):</strong> aplican únicamente si realizas tu pago al instante y adjuntas el capture de Pago Móvil.
+      </div>
+
+      <footer class="home-actions">
+        <button id="btn-start-booking" type="button" class="btn btn-primary btn-arrow">
+          <span>Agendar cita</span>
+          <span class="arrow" aria-hidden="true">-&gt;</span>
+        </button>
+        <button id="btn-repeat-last-cut" type="button" class="btn btn-secondary repeat-last-cut-btn" hidden>
+          ↺ Repetir mi último corte
+        </button>
+        <button id="btn-barber-bookings" type="button" class="btn btn-secondary" hidden style="margin-top: 8px;">
+          📅 Citas agendadas
+        </button>
+        <button id="btn-barber-panel" type="button" class="btn btn-secondary" hidden style="margin-top: 8px;">
+          ⚙️ Panel Barbero
+        </button>
+        <button id="btn-barber-alerts" type="button" class="btn btn-secondary barber-alerts-entry-btn" hidden style="margin-top: 8px;">
+          <span>🔔 Alertas</span>
+          <span id="barber-alerts-badge" class="alerts-count-badge" hidden>0</span>
+        </button>
+        <div id="barber-mode-badge" hidden style="margin-top: 8px; font-size: 0.78rem; color: #fbbf24; font-weight: 700; letter-spacing: 0.04em;">
+          ✂️ Modo Barbero activo (toca 3 veces el logo para salir)
+        </div>
+
+        <div class="home-gallery-actions">
+          <button id="btn-open-works" type="button" class="btn btn-secondary">
+            Trabajos realizados
+          </button>
+          <button id="btn-open-cut-styles" type="button" class="btn btn-secondary">
+            Tipos de cortes
+          </button>
+        </div>
+
+        <a id="btn-whatsapp-help" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+          Ayuda por WhatsApp
+        </a>
+      </footer>
+
+      <div id="pwa-install-banner" class="pwa-install-banner" hidden>
+        <span id="pwa-install-text" class="pwa-install-text">📲 Instala ManuBarbershop en tu móvil para reservar más rápido.</span>
+        <button id="btn-pwa-install" type="button" class="btn-chip-action pwa-install-btn" hidden>Instalar</button>
+        <button id="btn-pwa-dismiss" type="button" class="pwa-install-close" aria-label="Cerrar aviso">✕</button>
+      </div>
+
+      <section id="promo-overlay-slot" class="promo-overlay-slot" aria-label="Aviso promocional" hidden></section>
+    </section>
+
+    <!-- Pantalla 2: Flujo de reserva por pasos -->
+    <section id="screen-booking" class="screen screen-booking" aria-label="Flujo de reserva">
+      <header class="booking-topbar">
+        <button id="btn-back" type="button" class="btn-icon" aria-label="Volver">
+          &lt;-
+        </button>
+        <div class="booking-progress">
+          <span id="step-indicator-text" class="step-label">Paso 1 de 4</span>
+          <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill" style="width: 25%;"></div>
+          </div>
+        </div>
+        <div class="topbar-spacer" aria-hidden="true"></div>
+      </header>
+
+      <!-- Paso 1: Servicios -->
+      <div id="step-1" class="booking-step active" data-step="1">
+        <div class="step-header">
+          <h2 class="step-title">Elige tu servicio</h2>
+          <p class="step-subtitle">Selecciona el corte o tratamiento que deseas.</p>
+        </div>
+
+        <div id="services-list" class="services-list">
+          <!-- Tarjetas de servicio generadas dinámicamente desde config.json -->
+          <!-- Cada tarjeta soporta precio, moneda editable, duración y vista previa de imagen/video -->
+        </div>
+
+        <div class="card-panel cuts-qty-panel">
+          <div class="cuts-qty-row">
+            <div>
+              <h3 class="panel-label" style="margin-bottom: 2px;">Cantidad de cortes / personas</h3>
+              <p id="cuts-qty-hint" class="cuts-qty-hint">1 persona · bloques de 30 min</p>
+            </div>
+            <div class="cuts-qty-controls" role="group" aria-label="Cantidad de cortes">
+              <button id="cuts-qty-minus" type="button" class="qty-btn" aria-label="Disminuir cantidad" disabled>-</button>
+              <span id="cuts-qty-value" class="qty-value">1</span>
+              <button id="cuts-qty-plus" type="button" class="qty-btn" aria-label="Aumentar cantidad">+</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="step-footer">
+          <button id="btn-step-1-next" type="button" class="btn btn-primary btn-arrow" disabled>
+            <span>Continuar</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Paso 2: Día y hora -->
+      <div id="step-2" class="booking-step" data-step="2">
+        <div class="step-header">
+          <h2 class="step-title">Día y hora</h2>
+          <p class="step-subtitle">Escoge la fecha y el horario disponible.</p>
+        </div>
+
+        <div class="card-panel">
+          <h3 class="panel-label">Fecha</h3>
+          <div id="days-grid" class="days-grid">
+            <!-- Fechas reales generadas desde config.json -->
+          </div>
+        </div>
+
+        <div class="card-panel">
+          <h3 class="panel-label">Hora</h3>
+          <div id="slots-grid" class="slots-grid">
+            <!-- Horarios generados según horario de apertura/cierre -->
+          </div>
+          <div id="waitlist-box" class="waitlist-box" hidden>
+            <div class="waitlist-header">
+              <strong>🐾 Cazaturnos — Lista de espera</strong>
+              <span class="waitlist-sub">¿Sin cupos libres este día? Anótate en 1 toque y te avisamos por WhatsApp si se libera un turno.</span>
+            </div>
+            <div class="waitlist-form-grid">
+              <input id="waitlist-name" type="text" class="form-input" placeholder="Tu nombre" maxlength="80" />
+              <input id="waitlist-phone" type="tel" class="form-input" placeholder="Tu WhatsApp (ej. 0412 123 4567)" maxlength="25" />
+              <select id="waitlist-block" class="form-input">
+                <option value="manana">Mañana (9:00 AM – 12:00 PM)</option>
+                <option value="tarde" selected>Tarde (3:00 PM – 8:30 PM)</option>
+              </select>
+            </div>
+            <button id="btn-join-waitlist" type="button" class="btn btn-primary waitlist-submit-btn">
+              Anotarme en Cazaturnos
+            </button>
+            <div id="waitlist-feedback" class="loyalty-wheel-result" hidden></div>
+          </div>
+        </div>
+
+        <div class="step-footer">
+          <button id="btn-step-2-next" type="button" class="btn btn-primary btn-arrow" disabled>
+            <span>Continuar</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Paso 3: Resumen y datos del cliente -->
+      <div id="step-3" class="booking-step" data-step="3">
+        <div class="step-header">
+          <h2 class="step-title">Resumen y tus datos</h2>
+          <p class="step-subtitle">Verifica tu cita y completa tu información.</p>
+        </div>
+
+        <div class="card-panel summary-card">
+          <div class="summary-row">
+            <span class="summary-key">Barbero</span>
+            <span id="summary-barber" class="summary-val">—</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-key">Servicio</span>
+            <span id="summary-service" class="summary-val">—</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-key">Duración</span>
+            <span id="summary-duration" class="summary-val">—</span>
+          </div>
+          <div class="summary-row">
+            <span class="summary-key">Fecha y hora</span>
+            <span id="summary-datetime" class="summary-val">—</span>
+          </div>
+          <div class="summary-row summary-total">
+            <span class="summary-key">Total</span>
+            <span id="summary-price" class="summary-val">—</span>
+          </div>
+        </div>
+
+        <form id="client-form" class="card-panel form-panel" novalidate>
+          <div class="form-group">
+            <label for="client-name" class="form-label">Nombre completo</label>
+            <input id="client-name" name="clientName" type="text" class="form-input" placeholder="Ej. Carlos Pérez" required />
+          </div>
+          <div class="form-group">
+            <label for="client-phone" class="form-label">Teléfono / WhatsApp</label>
+            <input id="client-phone" name="clientPhone" type="tel" class="form-input" placeholder="Ej. 0412 123 4567" required />
+          </div>
+          <div id="loyalty-card-box" class="loyalty-card-box" hidden>
+            <div class="loyalty-card-header">
+              <span class="loyalty-card-title">Tarjeta VIP</span>
+              <span id="loyalty-card-status" class="loyalty-card-status">Consultando...</span>
+            </div>
+            <div id="loyalty-stamps-grid" class="loyalty-stamps-grid"></div>
+            <div id="loyalty-wheel-box" class="loyalty-wheel-box" hidden>
+              <p class="loyalty-wheel-heading">🎉 ¡Completaste 4 cortes! Gira la ruleta VIP:</p>
+              <div class="loyalty-wheel-stage">
+                <div class="loyalty-wheel-pointer" aria-hidden="true">▼</div>
+                <canvas id="loyalty-wheel-canvas" width="240" height="240"></canvas>
+              </div>
+              <button id="btn-spin-wheel" type="button" class="btn btn-primary loyalty-wheel-btn">
+                ¡Girar ruleta!
+              </button>
+              <div id="loyalty-wheel-result" class="loyalty-wheel-result" hidden></div>
+              <button id="btn-wheel-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
+                Reclamar corte gratis por WhatsApp
+              </button>
+            </div>
+          </div>
+          <div id="client-bono-banner" class="client-bono-banner" hidden></div>
+          <div id="companion-name-group" class="form-group" hidden>
+            <label for="companion-name" class="form-label">Nombre(s) de acompañante / hijo (opcional)</label>
+            <input id="companion-name" name="companionName" type="text" class="form-input" placeholder="Ej. Mateo (hijo)" />
+          </div>
+          <div id="booking-extras-group" class="form-group booking-extras-group">
+            <label class="form-label">Extras / combos en un toque (opcional)</label>
+            <div id="booking-extras-list" class="booking-extras-list" role="group" aria-label="Extras opcionales">
+              <button type="button" class="extra-chip" data-extra-id="barba" data-extra-name="Perfilado de barba" data-extra-price="1">Perfilado de barba +$1</button>
+              <button type="button" class="extra-chip" data-extra-id="diseno" data-extra-name="Diseño" data-extra-price="1">Diseño +$1</button>
+              <button type="button" class="extra-chip" data-extra-id="facial" data-extra-name="Limpieza facial" data-extra-price="3">Limpieza facial +$3</button>
+              <button type="button" class="extra-chip" data-extra-id="ritual" data-extra-name="Ritual exprés" data-extra-price="2">Ritual exprés +$2</button>
+            </div>
+          </div>
+          <div class="referral-box">
+            <label class="referral-toggle" for="referral-enabled">
+              <input id="referral-enabled" type="checkbox" />
+              <span>Tengo un referido</span>
+              <span id="referral-discount-badge" class="referral-badge">-$1.00 USD</span>
+            </label>
+            <div id="referral-name-group" class="form-group" hidden>
+              <label for="referral-name" class="form-label">Nombre de quien te recomendó</label>
+              <input id="referral-name" name="referralName" type="text" class="form-input" placeholder="Ej. Luis Gómez" />
+            </div>
+            <p id="promo-eligibility-msg" class="promo-eligibility-msg">
+              Sin capture de Pago Móvil no aplican promos (ruleta ni referidos).
+            </p>
+          </div>
+          <div class="form-group">
+            <label for="client-notes" class="form-label">Nota adicional (opcional)</label>
+            <textarea id="client-notes" name="clientNotes" rows="2" class="form-input" placeholder="Ej. Fade bajo, barba corta..."></textarea>
+          </div>
+        </form>
+
+        <div class="step-footer">
+          <button id="btn-step-3-confirm" type="button" class="btn btn-primary btn-arrow">
+            <span>Confirmar cita</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Paso 4: Confirmación -->
+      <div id="step-4" class="booking-step" data-step="4">
+        <div class="confirmation-card card-panel">
+          <div class="confirm-icon" aria-hidden="true">✓</div>
+          <h2 class="confirm-title">¡Cita lista!</h2>
+          <p class="confirm-subtitle">Tu reserva ha sido preparada. Envíala por WhatsApp para confirmarla al instante.</p>
+
+          <div id="confirm-details" class="confirm-details">
+            <!-- Detalles finales de la cita -->
+          </div>
+          <div class="confirm-quick-actions">
+            <button id="btn-add-calendar" type="button" class="btn-chip-action">
+              📅 Agregar a calendario
+            </button>
+            <button id="btn-reschedule-wa" type="button" class="btn-chip-action">
+              ⏰ Reprogramar / avisar retraso
+            </button>
+          </div>
+        </div>
+
+        <div id="pago-movil-card" class="pago-movil-card card-panel">
+          <div class="pago-movil-header">
+            <h3 class="pago-movil-title">Datos para Pago Móvil</h3>
+            <span class="pago-movil-badge">Copia rápida</span>
+          </div>
+          <div id="pago-movil-details" class="pago-movil-details">
+            <!-- Datos de Pago Móvil y monto en Bs. -->
+          </div>
+          <div class="pago-movil-actions">
+            <button id="btn-copy-pago-movil" type="button" class="btn btn-secondary pago-movil-copy-btn">
+              Copiar todo
+            </button>
+          </div>
+          <div class="pago-movil-status-box">
+            <div id="pago-movil-paid-fields" class="pago-movil-paid-fields">
+              <input
+                id="pago-movil-ref"
+                type="text"
+                class="form-input pago-movil-ref-input"
+                placeholder="Referencia (opcional)"
+                maxlength="40"
+              />
+              <div class="pago-movil-capture-row">
+                <input id="pago-movil-capture-input" type="file" accept="image/*" hidden />
+                <button id="btn-pago-movil-capture" type="button" class="btn btn-secondary pago-movil-capture-btn">
+                  Adjuntar capture
+                </button>
+              </div>
+              <div id="pago-movil-capture-preview" class="pago-movil-capture-preview" hidden>
+                <img id="pago-movil-capture-thumb" src="" alt="Vista previa del capture" class="pago-movil-capture-thumb" />
+                <span id="pago-movil-capture-name" class="pago-movil-capture-name"></span>
+                <button id="btn-pago-movil-capture-remove" type="button" class="btn btn-secondary pago-movil-row-copy-btn">
+                  Quitar
+                </button>
+              </div>
+              <label id="pago-movil-native-share-wrap" class="pago-movil-native-share-opt" hidden>
+                <input id="pago-movil-share-native" type="checkbox" />
+                <span>Compartir imagen con app nativa (si tu móvil lo permite)</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <div class="card-panel reminder-card">
+          <div class="reminder-header">
+            <span class="reminder-title">Recordatorio de cita</span>
+            <span class="reminder-tag">Llega 5 min antes</span>
+          </div>
+          <p id="reminder-summary-text" class="reminder-text">
+            🏠 Servicio a domicilio: ten listo un espacio cómodo e iluminado 5 minutos antes de tu turno. Si necesitas reprogramar o cancelar, avisa con anticipación.
+          </p>
+          <button id="btn-copy-reminder" type="button" class="btn btn-secondary pago-movil-copy-btn">
+            Copiar recordatorio de cita
+          </button>
+        </div>
+
+        <div class="step-footer confirmation-actions">
+          <button id="btn-send-whatsapp" type="button" class="btn btn-primary btn-arrow">
+            <span>Enviar por WhatsApp</span>
+            <span class="arrow" aria-hidden="true">-&gt;</span>
+          </button>
+          <button id="btn-share-cut-photo" type="button" class="btn btn-secondary" hidden>
+            Compartir foto a WhatsApp
+          </button>
+          <button id="btn-new-booking" type="button" class="btn btn-secondary">
+            Volver al inicio
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <section class="community-section" aria-label="Recomendar y guardar app">
+      <div id="referral-card" class="card-panel referral-card" hidden>
+        <div class="referral-header">
+          <span id="referral-badge" class="referral-badge">PROGRAMA DE REFERIDOS</span>
+        </div>
+        <h3 id="referral-title" class="referral-title">Recomienda a un amigo y gana beneficios</h3>
+        <p id="referral-description" class="referral-description"></p>
+        <p id="referral-tip" class="referral-tip" hidden></p>
+      </div>
+
+      <div class="card-panel share-install-card">
+        <div class="share-install-header">
+          <div>
+            <h3 class="share-install-title">Pasaporte de Estilo</h3>
+            <p class="share-install-subtitle">Consulta tu último corte registrado con tu número de WhatsApp.</p>
+          </div>
+        </div>
+        <div class="passport-lookup-row">
+          <input id="passport-lookup-phone" type="tel" class="form-input" placeholder="Ej. 0412 123 4567" maxlength="25" />
+          <button id="btn-passport-lookup" type="button" class="btn btn-secondary passport-lookup-btn">
+            Consultar
+          </button>
+        </div>
+        <div id="passport-lookup-result" class="passport-lookup-result" hidden></div>
+      </div>
+
+      <div class="card-panel share-install-card">
+        <div class="share-install-header">
+          <div>
+            <h3 class="share-install-title">Lleva ManuBarbershop contigo</h3>
+            <p class="share-install-subtitle">Comparte la app con tus panas o guárdala en tu teléfono.</p>
+          </div>
+        </div>
+        <div class="share-install-actions">
+          <button id="btn-share-app" type="button" class="btn btn-primary share-btn">
+            Compartir app
+          </button>
+          <button id="btn-copy-app-link" type="button" class="btn btn-secondary share-btn">
+            Copiar enlace
+          </button>
+        </div>
+        <details class="install-guide">
+          <summary class="install-guide-summary">Cómo guardarla en tu pantalla de inicio</summary>
+          <ul class="install-guide-list">
+            <li><strong>Android (Chrome):</strong> toca el menú <strong>⋮</strong> arriba a la derecha y elige <strong>Agregar a la pantalla principal</strong>.</li>
+            <li><strong>iPhone (Safari):</strong> toca el botón <strong>Compartir ↑</strong> abajo y elige <strong>Agregar a inicio</strong>.</li>
+          </ul>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <!-- Modal promocional VIP -->
+  <div id="loyalty-promo-modal" class="loyalty-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="loyalty-modal-title" hidden>
+    <div class="loyalty-modal">
+      <span id="loyalty-modal-badge" class="loyalty-modal-badge">PROMOCIÓN ACTIVA</span>
+      <h2 id="loyalty-modal-title" class="loyalty-modal-title">¡Tarjeta VIP ManuBarbershop!</h2>
+      <p id="loyalty-modal-subtitle" class="loyalty-modal-subtitle">Acumula 4 cortes y tu 5to corte te sale GRATIS.</p>
+      <div id="loyalty-modal-nav" class="loyalty-modal-nav" hidden>
+        <button id="loyalty-modal-prev" type="button" class="loyalty-modal-nav-btn" aria-label="Aviso anterior">‹</button>
+        <div id="loyalty-modal-dots" class="loyalty-modal-dots" role="tablist" aria-label="Avisos"></div>
+        <button id="loyalty-modal-next" type="button" class="loyalty-modal-nav-btn" aria-label="Siguiente aviso">›</button>
+      </div>
+      <button id="loyalty-modal-close" type="button" class="btn btn-primary loyalty-modal-btn">
+        ¡Quiero aprovecharla!
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal Galería: Trabajos realizados -->
+  <div id="works-modal" class="loyalty-modal-backdrop works-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="works-modal-title" hidden>
+    <div class="works-modal">
+      <div class="works-modal-header">
+        <div>
+          <h2 id="works-modal-title" class="works-modal-title">Trabajos realizados</h2>
+          <p id="works-modal-subtitle" class="works-modal-subtitle">Cortes, fades y acabados recientes en ManuBarbershop.</p>
+        </div>
+        <button id="works-modal-close" type="button" class="btn-icon works-close-btn" aria-label="Cerrar galería">✕</button>
+      </div>
+      <div class="works-tabs" role="tablist" aria-label="Secciones de galería">
+        <button id="works-tab-works" type="button" class="works-tab-btn is-active" role="tab" aria-selected="true">Trabajos realizados</button>
+        <button id="works-tab-styles" type="button" class="works-tab-btn" role="tab" aria-selected="false">Tipos de cortes</button>
+      </div>
+      <div id="gallery-filter-bar" class="gallery-filter-bar" role="group" aria-label="Filtros rápidos">
+        <button type="button" class="gallery-filter-chip is-active" data-filter="all">Todos</button>
+        <button type="button" class="gallery-filter-chip" data-filter="skin fade">Skin fade</button>
+        <button type="button" class="gallery-filter-chip" data-filter="burst fade">Burst fade</button>
+        <button type="button" class="gallery-filter-chip" data-filter="clásico">Clásico</button>
+        <button type="button" class="gallery-filter-chip" data-filter="barba">Barba</button>
+      </div>
+      <div id="works-grid" class="works-grid"></div>
+      <p id="works-empty" class="works-empty" hidden>
+        Aún no hay fotos cargadas en la galería. Pronto subiremos nuevos trabajos.
+      </p>
+    </div>
+  </div>
+
+  <!-- Vista ampliada de foto -->
+  <div id="works-lightbox" class="loyalty-modal-backdrop works-lightbox-backdrop" role="dialog" aria-modal="true" hidden>
+    <div class="works-lightbox">
+      <button id="works-lightbox-close" type="button" class="btn-icon works-close-btn works-lightbox-close" aria-label="Cerrar vista ampliada">✕</button>
+      <img id="works-lightbox-img" class="works-lightbox-img" src="" alt="" />
+      <div id="works-lightbox-ba" class="ba-compare-wrap ba-lightbox-compare" hidden>
+        <img id="works-lightbox-after" class="ba-img ba-img-after" src="" alt="Después" />
+        <div id="works-lightbox-before-wrap" class="ba-before-clip" style="width: 50%;">
+          <img id="works-lightbox-before" class="ba-img ba-img-before" src="" alt="Antes" />
+        </div>
+        <span class="ba-badge ba-badge-before">Antes</span>
+        <span class="ba-badge ba-badge-after">Después</span>
+        <div id="works-lightbox-divider" class="ba-divider" style="left: 50%;" aria-hidden="true">
+          <span class="ba-handle">↔</span>
+        </div>
+        <input id="works-lightbox-range" type="range" min="0" max="100" value="50" class="ba-range" aria-label="Comparar antes y después" />
+      </div>
+      <div class="works-lightbox-caption">
+        <strong id="works-lightbox-title"></strong>
+        <span id="works-lightbox-note"></span>
+        <div class="works-lightbox-actions">
+          <button id="works-lightbox-order" type="button" class="btn btn-primary works-lightbox-btn">Quiero este corte</button>
+          <button id="works-lightbox-book" type="button" class="btn btn-secondary works-lightbox-btn">Agendar con este corte</button>
+          <button id="works-lightbox-share" type="button" class="btn btn-secondary works-lightbox-btn" hidden>Compartir foto a WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- Modal Calificar la app -->
+  <div id="app-rating-modal" class="loyalty-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="app-rating-modal-title" hidden>
+    <div class="loyalty-modal app-rating-modal">
+      <button id="app-rating-close" type="button" class="btn-icon works-close-btn works-lightbox-close" aria-label="Cerrar calificación">✕</button>
+      <span class="loyalty-modal-badge">TU OPINIÓN CUENTA</span>
+      <h2 id="app-rating-modal-title" class="loyalty-modal-title">Califica ManuBarbershop</h2>
+      <p class="loyalty-modal-subtitle">Elige estrellas doradas si te gustó, o estrella roja si algo no te gustó.</p>
+
+      <div class="rating-type-row">
+        <div id="rating-gold-stars" class="rating-gold-stars" role="group" aria-label="Estrellas doradas">
+          <button type="button" class="star-pick is-selected" data-stars="1" aria-label="1 estrella">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="2" aria-label="2 estrellas">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="3" aria-label="3 estrellas">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="4" aria-label="4 estrellas">★</button>
+          <button type="button" class="star-pick is-selected" data-stars="5" aria-label="5 estrellas">★</button>
+        </div>
+        <button id="rating-red-btn" type="button" class="rating-red-btn">
+          <svg class="rating-star-svg" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2l2.92 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l7.08-1.01L12 2z"/></svg>
+          <span>No me gustó</span>
+        </button>
+      </div>
+
+      <textarea id="app-rating-comment" rows="2" class="form-input rating-comment-input" maxlength="240" placeholder="Comentario opcional (ej. Excelente atención)..."></textarea>
+
+      <button id="btn-submit-app-rating" type="button" class="btn btn-primary loyalty-modal-btn">
+        Enviar calificación
+      </button>
+      <div id="app-rating-feedback" class="loyalty-wheel-result" hidden></div>
+      <button id="btn-app-rating-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
+        Enviar calificación por WhatsApp
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal PIN Modo Barbero -->
+  <div id="barber-pin-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-pin-title">
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-sm">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Acceso Barbero</div>
+          <h3 id="barber-pin-title" class="loyalty-modal-title">Modo Barbero</h3>
+        </div>
+        <button id="barber-pin-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="admin-modal-scroll-body">
+        <p class="loyalty-modal-subtitle">Ingresa tu PIN para ver nombres y reprogramar citas.</p>
+        <input id="barber-pin-input" type="password" inputmode="numeric" autocomplete="off" class="form-input" placeholder="PIN de barbero" style="margin: 12px 0;" />
+        <button id="btn-verify-barber-pin" type="button" class="btn btn-primary loyalty-modal-btn">
+          Activar modo barbero
+        </button>
+        <div id="barber-pin-feedback" class="loyalty-wheel-result" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Reprogramar Cita (Modo Barbero) -->
+  <div id="barber-reschedule-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-reschedule-title">
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-md">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Modo Barbero</div>
+          <h3 id="barber-reschedule-title" class="loyalty-modal-title">Detalle de cita</h3>
+        </div>
+        <button id="barber-reschedule-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="admin-modal-scroll-body">
+        <div id="barber-booking-info" class="admin-section-card" style="text-align: left; font-size: 0.88rem; line-height: 1.5; margin-bottom: 12px;"></div>
+
+        <div style="text-align: left; margin-bottom: 10px;">
+          <label for="reschedule-day-select" class="admin-lbl">Nueva fecha</label>
+          <input id="reschedule-day-select" type="date" class="form-input" />
+        </div>
+
+        <div style="text-align: left; margin-bottom: 14px;">
+          <label for="reschedule-slot-select" class="admin-lbl">Nueva hora disponible</label>
+          <select id="reschedule-slot-select" class="form-input"></select>
+        </div>
+
+        <button id="btn-confirm-reschedule" type="button" class="btn btn-primary loyalty-modal-btn">
+          Reprogramar cita
+        </button>
+        <button id="btn-noshow-booking" type="button" class="btn btn-secondary loyalty-modal-btn" style="margin-top: 8px; border-color: rgba(239,68,68,0.5); color: #fecaca;">
+          No show / liberar cupo
+        </button>
+        <div id="reschedule-feedback" class="loyalty-wheel-result" hidden></div>
+        <button id="btn-reschedule-whatsapp" type="button" class="btn btn-secondary loyalty-wheel-wa-btn" hidden>
+          Avisar al cliente por WhatsApp
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Lista de Citas Agendadas (Modo Barbero) -->
+  <div id="barber-bookings-list-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-bookings-list-title">
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-lg">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Modo Barbero</div>
+          <h3 id="barber-bookings-list-title" class="loyalty-modal-title">Citas agendadas</h3>
+        </div>
+        <button id="barber-bookings-list-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div id="barber-bookings-filters" class="admin-chips-row">
+        <button type="button" class="btn btn-primary barber-booking-filter" data-filter="all">Todas</button>
+        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="today">Hoy</button>
+        <button type="button" class="btn btn-secondary barber-booking-filter" data-filter="pending">Pendientes de confirmar</button>
+      </div>
+      <div id="barber-bookings-list" class="admin-modal-scroll-body" style="text-align: left; display: flex; flex-direction: column; gap: 10px;"></div>
+    </div>
+  </div>
+
+  <!-- Modal Panel Admin Barbero -->
+  <div id="barber-admin-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="barber-admin-title">
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-xl">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Modo Barbero</div>
+          <h3 id="barber-admin-title" class="loyalty-modal-title">Panel de Gestión</h3>
+        </div>
+        <button id="barber-admin-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+
+      <!-- Nivel 1: Categorías (4 grupos) -->
+      <div id="barber-admin-groups" class="admin-groups-bar" role="tablist" aria-label="Categorías del panel">
+        <button type="button" class="barber-admin-group is-active" data-group="hoy" role="tab" aria-selected="true">
+          <span>Hoy</span>
+          <span id="barber-alerts-group-badge" class="alerts-tab-badge" hidden>0</span>
+        </button>
+        <button type="button" class="barber-admin-group" data-group="clientes" role="tab" aria-selected="false">Clientes</button>
+        <button type="button" class="barber-admin-group" data-group="contenido" role="tab" aria-selected="false">Contenido</button>
+        <button type="button" class="barber-admin-group" data-group="ajustes" role="tab" aria-selected="false">Ajustes</button>
+      </div>
+
+      <!-- Nivel 2: Sub-pestañas del grupo activo (scroll horizontal suave) -->
+      <div id="barber-admin-tabs" class="admin-subtabs-scroller" role="tablist" aria-label="Secciones">
+        <!-- Grupo: Hoy -->
+        <button type="button" class="btn btn-primary barber-admin-tab" data-group="hoy" data-tab="alerts">Alertas <span id="barber-alerts-tab-badge" class="alerts-tab-badge" hidden>0</span></button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="hoy" data-tab="waitlist">Cazaturnos</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="hoy" data-tab="radar">Radar</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="hoy" data-tab="finanzas">Finanzas</button>
+        <!-- Grupo: Clientes -->
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="clientes" data-tab="passport" hidden>Pasaporte</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="clientes" data-tab="bonos" hidden>Bonos</button>
+        <!-- Grupo: Contenido -->
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="gallery" hidden>Galería</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="news" hidden>Noticias</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="popups" hidden>Avisos</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="contenido" data-tab="ads" hidden>Publicidad</button>
+        <!-- Grupo: Ajustes -->
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="ajustes" data-tab="pricing" hidden>Precios y Horarios</button>
+        <button type="button" class="btn btn-secondary barber-admin-tab" data-group="ajustes" data-tab="pagomovil" hidden>Pago Móvil</button>
+      </div>
+
+      <div id="barber-admin-body" class="admin-modal-scroll-body">
+        <!-- Tab Publicidad -->
+        <div id="admin-tab-ads" class="admin-tab-pane" hidden>
+          <div class="admin-section-card admin-toolbar-card">
+            <label class="admin-switch-row">
+              <input id="admin-ad-enabled" type="checkbox" />
+              <span>Anuncio activo</span>
+            </label>
+            <div class="admin-btn-row">
+              <button id="btn-toggle-ad-active" type="button" class="btn btn-secondary">Pausar / Activar</button>
+              <button id="btn-duplicate-ad" type="button" class="btn btn-secondary">Duplicar</button>
+            </div>
+          </div>
+
+          <details class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Datos principales del anuncio</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-lbl" for="admin-ad-business">Negocio (business)</label>
+              <input id="admin-ad-business" type="text" class="form-input" />
+              <label class="admin-lbl" for="admin-ad-cta">Texto del botón (ctaText)</label>
+              <input id="admin-ad-cta" type="text" class="form-input" />
+              <label class="admin-lbl" for="admin-ad-url">URL de WhatsApp / enlace</label>
+              <input id="admin-ad-url" type="url" class="form-input" />
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Medio y programación</summary>
+            <div class="admin-accordion-body">
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-ad-mediatype">Tipo de medio</label>
+                  <select id="admin-ad-mediatype" class="form-input">
+                    <option value="image">Imagen</option>
+                    <option value="video">Video</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-ad-placement">Placement</label>
+                  <input id="admin-ad-placement" type="text" class="form-input" />
+                </div>
+              </div>
+              <label class="admin-lbl" for="admin-ad-mediasrc">Ruta de imagen/video (ej. assets/ads/...)</label>
+              <input id="admin-ad-mediasrc" type="text" class="form-input" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-ad-interval">Intervalo (intervalValue)</label>
+                  <input id="admin-ad-interval" type="number" min="1" class="form-input" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-ad-duration">Duración (seg)</label>
+                  <input id="admin-ad-duration" type="number" min="3" class="form-input" />
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-ads" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Publicidad</button>
+          </div>
+        </div>
+
+        <!-- Tab Precios y Horarios -->
+        <div id="admin-tab-pricing" class="admin-tab-pane" hidden>
+          <details class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Tarifas de servicios (USD)</summary>
+            <div class="admin-accordion-body">
+              <div id="admin-services-list" class="admin-stack-sm"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Bloqueo rápido de jornada</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-check-row">
+                <input id="admin-block-morning" type="checkbox" />
+                <span>Bloquear mañana (9:00 AM - 12:00 PM)</span>
+              </label>
+              <label class="admin-check-row">
+                <input id="admin-block-afternoon" type="checkbox" />
+                <span>Bloquear tarde (3:00 PM - 7:00 PM)</span>
+              </label>
+              <label class="admin-check-row">
+                <input id="admin-block-extension" type="checkbox" />
+                <span>Bloquear extensión (7:00 PM - 8:30 PM)</span>
+              </label>
+              <label class="admin-check-row is-danger">
+                <input id="admin-close-today" type="checkbox" />
+                <span>Cerrar hoy por imprevisto (solo cupos libres)</span>
+              </label>
+              <label class="admin-check-row">
+                <input id="admin-promos-paused" type="checkbox" />
+                <span>Pausar promos puntuales (sin borrar ruleta VIP)</span>
+              </label>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Banner temporal y estado</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-check-row">
+                <input id="admin-banner-enabled" type="checkbox" />
+                <span>Banner activo</span>
+              </label>
+              <input id="admin-banner-text" type="text" class="form-input" placeholder="Ej. Hoy horario especial hasta las 6:00 PM" />
+              <div class="admin-chips-row">
+                <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Desde ya abrimos">Desde ya abrimos</button>
+                <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Atendiendo corrido">Atendiendo corrido</button>
+                <button type="button" class="btn btn-secondary admin-banner-preset" data-preset="Últimos cupos hoy">Últimos cupos hoy</button>
+              </div>
+              <label class="admin-lbl" for="admin-live-status-override">Estado de la barbería (Abierto / Cerrado)</label>
+              <select id="admin-live-status-override" class="form-input">
+                <option value="auto">Automático (según horario)</option>
+                <option value="open">Forzar Abierto</option>
+                <option value="closed">Forzar Cerrado</option>
+              </select>
+              <label class="admin-lbl" for="admin-banner-expires">Vencimiento opcional</label>
+              <input id="admin-banner-expires" type="datetime-local" class="form-input" />
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Cupo extra puntual</summary>
+            <div class="admin-accordion-body">
+              <div class="admin-grid-2">
+                <input id="admin-extra-slot-date" type="date" class="form-input" />
+                <input id="admin-extra-slot-time" type="time" class="form-input" />
+              </div>
+              <button id="btn-add-extra-slot" type="button" class="btn btn-secondary admin-full-btn">+ Habilitar cupo extra</button>
+              <div id="admin-extra-slots-list" class="admin-stack-xs"></div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Horarios operativos (por día)</summary>
+            <div class="admin-accordion-body">
+              <div id="admin-schedule-list" class="admin-stack-sm"></div>
+            </div>
+          </details>
+
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-pricing" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Precios y Horarios</button>
+          </div>
+        </div>
+
+        <!-- Tab Pago Móvil -->
+        <div id="admin-tab-pagomovil" class="admin-tab-pane" hidden>
+          <div class="admin-section-card">
+            <div class="admin-section-title">Datos para recibir Pago Móvil</div>
+            <p class="admin-section-hint">
+              Estos datos se muestran a los clientes al confirmar su cita y al copiar el Pago Móvil para bonos.
+            </p>
+
+            <label class="admin-lbl" for="admin-pm-bank-preset">Banco rápido (opcional)</label>
+            <select id="admin-pm-bank-preset" class="form-input">
+              <option value="">Personalizado / escribir abajo</option>
+              <option value="0172|Bancamiga">0172 — Bancamiga</option>
+              <option value="0102|Banco de Venezuela">0102 — Banco de Venezuela</option>
+              <option value="0105|Mercantil">0105 — Mercantil</option>
+              <option value="0108|BBVA Provincial">0108 — BBVA Provincial</option>
+              <option value="0134|Banesco">0134 — Banesco</option>
+              <option value="0137|Banco Sofitasa">0137 — Banco Sofitasa</option>
+              <option value="0191|BNC">0191 — BNC</option>
+              <option value="0114|Bancaribe">0114 — Bancaribe</option>
+              <option value="0115|Banco Exterior">0115 — Banco Exterior</option>
+              <option value="0138|Banco Plaza">0138 — Banco Plaza</option>
+              <option value="0151|BFC">0151 — BFC Fondo Común</option>
+              <option value="0163|Banco del Tesoro">0163 — Banco del Tesoro</option>
+              <option value="0168|Bancrecer">0168 — Bancrecer</option>
+              <option value="0171|Banco Activo">0171 — Banco Activo</option>
+              <option value="0174|Banplus">0174 — Banplus</option>
+              <option value="0175|Banco Bicentenario">0175 — Banco Bicentenario</option>
+              <option value="0177|BANFANB">0177 — BANFANB</option>
+            </select>
+
+            <div class="admin-grid-2">
+              <div>
+                <label class="admin-lbl" for="admin-pm-bank">Código banco</label>
+                <input id="admin-pm-bank" type="text" inputmode="numeric" maxlength="10" class="form-input" placeholder="Ej. 0172" />
+              </div>
+              <div>
+                <label class="admin-lbl" for="admin-pm-bankname">Nombre del banco</label>
+                <input id="admin-pm-bankname" type="text" maxlength="60" class="form-input" placeholder="Ej. Bancamiga" />
+              </div>
+            </div>
+
+            <div class="admin-grid-2">
+              <div>
+                <label class="admin-lbl" for="admin-pm-phone">Teléfono</label>
+                <input id="admin-pm-phone" type="tel" maxlength="25" class="form-input" placeholder="Ej. 04245007489" />
+              </div>
+              <div>
+                <label class="admin-lbl" for="admin-pm-id">Cédula / RIF</label>
+                <input id="admin-pm-id" type="text" maxlength="25" class="form-input" placeholder="Ej. 24141681" />
+              </div>
+            </div>
+          </div>
+
+          <div id="admin-pm-preview" class="admin-section-card admin-preview-card"></div>
+
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-pagomovil" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Pago Móvil</button>
+          </div>
+        </div>
+
+        <!-- Tab Galería -->
+        <div id="admin-tab-gallery" class="admin-tab-pane" hidden>
+          <details id="admin-gallery-form-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">+ Agregar nuevo ítem a la galería</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-lbl" for="admin-gallery-target">Categoría</label>
+              <select id="admin-gallery-target" class="form-input">
+                <option value="works">Trabajos realizados</option>
+                <option value="styles">Tipos de cortes</option>
+              </select>
+              <label class="admin-lbl" for="admin-gallery-title">Título</label>
+              <input id="admin-gallery-title" type="text" class="form-input" placeholder="Título (ej. Mid Fade)" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-gallery-folder">Carpeta</label>
+                  <select id="admin-gallery-folder" class="form-input">
+                    <option value="assets/works/">assets/works/</option>
+                    <option value="assets/cuts/">assets/cuts/</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-gallery-filename">Archivo</label>
+                  <input id="admin-gallery-filename" type="text" class="form-input" placeholder="ej. trabajo-25.jpeg" />
+                </div>
+              </div>
+              <div class="admin-btn-row">
+                <button id="btn-preview-gallery-item" type="button" class="btn btn-secondary">Probar imagen</button>
+                <button id="btn-add-gallery-item" type="button" class="btn btn-secondary" style="flex: 1;">Agregar a Galería</button>
+              </div>
+              <div id="admin-gallery-preview-wrap" hidden class="admin-preview-card" style="text-align: center;">
+                <img id="admin-gallery-preview-img" alt="Vista previa" style="max-width:100%; max-height:140px; border-radius:6px; object-fit:cover; display:block; margin:0 auto 6px;" />
+                <div id="admin-gallery-preview-status" style="font-size:0.78rem;"></div>
+              </div>
+            </div>
+          </details>
+
+          <div class="admin-view-block">
+            <div class="admin-section-title">Ítems actuales (Pausar / Duplicar / Eliminar)</div>
+            <div id="admin-gallery-list" class="admin-stack-sm"></div>
+          </div>
+
+          <div class="admin-sticky-save">
+            <button id="btn-save-admin-gallery" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Galería</button>
+          </div>
+        </div>
+
+        <!-- Tab Noticias -->
+        <div id="admin-tab-news" class="admin-tab-pane" hidden>
+          <details id="admin-news-form-accordion" class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Crear / editar noticia</summary>
+            <div class="admin-accordion-body">
+              <input id="admin-news-id" type="hidden" />
+              <label class="admin-lbl" for="admin-news-title">Título</label>
+              <input id="admin-news-title" type="text" class="form-input" placeholder="Ej. Nuevo horario especial" maxlength="120" />
+              <label class="admin-lbl" for="admin-news-message">Mensaje</label>
+              <textarea id="admin-news-message" rows="3" class="form-input" placeholder="Escribe la novedad para tus clientes..." maxlength="1000"></textarea>
+              <div class="admin-grid-2 admin-grid-align-end">
+                <div>
+                  <label class="admin-lbl" for="admin-news-date">Fecha</label>
+                  <input id="admin-news-date" type="date" class="form-input" />
+                </div>
+                <label class="admin-check-row" style="min-height: 44px;">
+                  <input id="admin-news-active" type="checkbox" checked />
+                  <span>Activa</span>
+                </label>
+              </div>
+              <div class="admin-btn-row">
+                <button id="btn-save-admin-news" type="button" class="btn btn-primary" style="flex: 1;">Guardar noticia</button>
+                <button id="btn-cancel-admin-news" type="button" class="btn btn-secondary">Limpiar</button>
+              </div>
+            </div>
+          </details>
+
+          <div class="admin-view-block">
+            <div class="admin-section-title">Noticias registradas</div>
+            <div id="admin-news-list" class="admin-stack-sm"></div>
+          </div>
+        </div>
+
+        <!-- Tab Avisos emergentes -->
+        <div id="admin-tab-popups" class="admin-tab-pane" hidden>
+          <details class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Avisos al abrir la app (Modal VIP / Novedades)</summary>
+            <div class="admin-accordion-body">
+              <label class="admin-check-row">
+                <input id="admin-popups-enabled" type="checkbox" checked />
+                <span>Mostrar avisos al abrir la app</span>
+              </label>
+              <div id="admin-popup-notices-list" class="admin-stack-sm"></div>
+              <div class="admin-btn-row">
+                <button id="btn-add-popup-notice" type="button" class="btn btn-secondary">+ Nuevo aviso</button>
+                <button id="btn-save-admin-popups" type="button" class="btn btn-primary" style="flex: 1;">Guardar avisos</button>
+              </div>
+            </div>
+          </details>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Overlays promocionales (promos.json)</summary>
+            <div class="admin-accordion-body">
+              <div id="admin-promo-overlays-list" class="admin-stack-sm"></div>
+              <button id="btn-save-admin-promo-overlays" type="button" class="btn btn-primary loyalty-modal-btn">Guardar overlays</button>
+            </div>
+          </details>
+        </div>
+
+        <!-- Tab Cazaturnos (Lista de Espera) -->
+        <div id="admin-tab-waitlist" class="admin-tab-pane" hidden>
+          <div class="admin-section-card admin-toolbar-card">
+            <div class="admin-section-title" style="margin: 0;">Clientes en espera</div>
+            <button id="btn-refresh-waitlist" type="button" class="btn btn-secondary">Actualizar</button>
+          </div>
+          <div id="admin-waitlist-list" class="admin-stack-sm"></div>
+        </div>
+
+        <!-- Tab Pasaporte de Estilo -->
+        <div id="admin-tab-passport" class="admin-tab-pane" hidden>
+          <details id="admin-passport-form-accordion" class="admin-accordion" open>
+            <summary class="admin-accordion-summary">Registrar / editar cliente</summary>
+            <div class="admin-accordion-body">
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-passport-phone">WhatsApp</label>
+                  <input id="admin-passport-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-passport-name">Nombre</label>
+                  <input id="admin-passport-name" type="text" class="form-input" placeholder="Nombre del cliente" />
+                </div>
+              </div>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-passport-style">Último corte / estilo</label>
+                  <input id="admin-passport-style" type="text" class="form-input" placeholder="Ej. Mid Fade" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-passport-fade">Largo / nivel degradado</label>
+                  <input id="admin-passport-fade" type="text" class="form-input" placeholder="Ej. 0.5 a 1.5" />
+                </div>
+              </div>
+              <label class="admin-lbl" for="admin-passport-date">Fecha última visita</label>
+              <input id="admin-passport-date" type="date" class="form-input" />
+              <label class="admin-lbl" for="admin-passport-notes">Notas internas (solo visibles en Modo Barbero)</label>
+              <textarea id="admin-passport-notes" rows="2" class="form-input" placeholder="Preferencias, remolino, dirección, detalles..."></textarea>
+              <button id="btn-save-admin-passport" type="button" class="btn btn-primary loyalty-modal-btn">Guardar Pasaporte</button>
+            </div>
+          </details>
+
+          <div class="admin-view-block">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Historial guardado</div>
+              <button id="btn-refresh-passports" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <input id="admin-passport-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." />
+            <div id="admin-passport-list" class="admin-stack-sm"></div>
+          </div>
+        </div>
+
+        <!-- Tab Radar de Clientes Inactivos -->
+        <div id="admin-tab-radar" class="admin-tab-pane" hidden>
+          <div class="admin-section-card admin-view-controls">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Radar de clientes inactivos</div>
+              <button id="btn-refresh-radar" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <div id="admin-radar-next-slots" class="radar-next-slots" hidden></div>
+            <div id="admin-radar-summary" class="radar-summary-grid"></div>
+            <div id="admin-radar-filters" class="admin-chips-row">
+              <button type="button" class="btn btn-primary admin-radar-filter" data-bucket="all">Todos</button>
+              <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="40">40+ días</button>
+              <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="30">30–39 días</button>
+              <button type="button" class="btn btn-secondary admin-radar-filter" data-bucket="21">21–29 días</button>
+            </div>
+            <input id="admin-radar-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." />
+          </div>
+          <div id="admin-radar-list" class="admin-stack-sm"></div>
+        </div>
+
+        <!-- Tab Bonos / Paquetes Prepagos -->
+        <div id="admin-tab-bonos" class="admin-tab-pane" hidden>
+          <details id="admin-bono-form-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">+ Registrar / editar bono prepago</summary>
+            <div class="admin-accordion-body">
+              <input id="admin-bono-id" type="hidden" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-bono-phone">WhatsApp del cliente</label>
+                  <input id="admin-bono-phone" type="tel" class="form-input" placeholder="0412 123 4567" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-bono-name">Nombre</label>
+                  <input id="admin-bono-name" type="text" class="form-input" placeholder="Nombre del cliente" />
+                </div>
+              </div>
+              <label class="admin-lbl" for="admin-bono-package">Paquete prepago</label>
+              <select id="admin-bono-package" class="form-input"></select>
+              <div>
+                <label class="admin-lbl" for="admin-bono-pkg-name">Nombre paquete</label>
+                <input id="admin-bono-pkg-name" type="text" class="form-input" placeholder="3 Cortes Clásicos" />
+              </div>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="admin-bono-sessions">Sesiones</label>
+                  <input id="admin-bono-sessions" type="number" min="1" max="20" value="3" class="form-input" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="admin-bono-price">Precio USD</label>
+                  <input id="admin-bono-price" type="number" min="0" step="0.5" value="15" class="form-input" />
+                </div>
+              </div>
+              <div id="admin-bono-pm-box" class="bono-pm-box">
+                <div class="bono-pm-row">
+                  <span id="admin-bono-bs-preview">Monto BCV: —</span>
+                  <button id="btn-copy-bono-pagomovil" type="button" class="btn btn-secondary">Copiar Pago Móvil</button>
+                </div>
+              </div>
+              <div class="admin-grid-ref-capture">
+                <div>
+                  <label class="admin-lbl" for="admin-bono-ref">Referencia Pago Móvil</label>
+                  <input id="admin-bono-ref" type="text" class="form-input" placeholder="Ej. 123456" maxlength="60" />
+                </div>
+                <div>
+                  <input id="admin-bono-capture-input" type="file" accept="image/*" hidden />
+                  <button id="btn-admin-bono-capture" type="button" class="btn btn-secondary" style="white-space: nowrap;">📎 Capture</button>
+                </div>
+              </div>
+              <div id="admin-bono-capture-status" style="font-size:0.74rem; color:#93c5fd;" hidden></div>
+              <label class="admin-lbl" for="admin-bono-capture-url">URL de capture (opcional)</label>
+              <input id="admin-bono-capture-url" type="url" class="form-input" placeholder="https://drive.google.com/..." />
+              <label class="admin-check-row is-success">
+                <input id="admin-bono-verified" type="checkbox" />
+                <span>Capture_Verificado (Pago Móvil validado)</span>
+              </label>
+              <div class="admin-btn-row">
+                <button id="btn-save-admin-bono" type="button" class="btn btn-primary" style="flex: 1;">Guardar Bono</button>
+                <button id="btn-clear-admin-bono" type="button" class="btn btn-secondary">Limpiar</button>
+              </div>
+            </div>
+          </details>
+
+          <div class="admin-view-block">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Bonos registrados</div>
+              <button id="btn-refresh-bonos" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <div id="admin-bono-filters" class="admin-chips-row">
+              <button type="button" class="btn btn-primary admin-bono-filter" data-filter="all">Todos</button>
+              <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="active">Activos</button>
+              <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="pending">Por verificar</button>
+              <button type="button" class="btn btn-secondary admin-bono-filter" data-filter="exhausted">Agotados</button>
+            </div>
+            <input id="admin-bono-search" type="search" class="form-input" placeholder="Buscar por nombre o WhatsApp..." />
+            <div id="admin-bonos-list" class="admin-stack-sm"></div>
+          </div>
+        </div>
+
+        <!-- Tab Alertas / Notificaciones (Modo Barbero) -->
+        <div id="admin-tab-alerts" class="admin-tab-pane">
+          <div class="admin-section-card admin-view-controls">
+            <div class="admin-view-header">
+              <div class="admin-section-title" style="margin: 0;">Bandeja de alertas</div>
+              <button id="btn-refresh-alerts" type="button" class="btn btn-secondary">Actualizar</button>
+            </div>
+            <div class="alerts-controls-bar">
+              <label class="alerts-toggle-pill">
+                <input id="alerts-dnd-toggle" type="checkbox" />
+                <span>No molestar</span>
+              </label>
+              <label class="alerts-toggle-pill">
+                <input id="alerts-sound-toggle" type="checkbox" />
+                <span>Sonido suave</span>
+              </label>
+            </div>
+            <div id="admin-alerts-filters" class="admin-chips-row">
+              <button type="button" class="btn btn-primary admin-alert-filter" data-filter="all">Todas</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="new_booking">Nueva reserva</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="payment_pending">Pago Móvil</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="slot_freed">Cupo liberado</button>
+              <button type="button" class="btn btn-secondary admin-alert-filter" data-filter="bono_retouch">Bono / Retoque</button>
+            </div>
+            <div class="admin-btn-row">
+              <button id="btn-mark-all-alerts-read" type="button" class="btn btn-secondary" style="flex: 1;">Marcar todas leídas</button>
+              <button id="btn-clear-read-alerts" type="button" class="btn btn-secondary" style="color:#fecaca; border-color:rgba(239,68,68,0.45);">Limpiar leídas</button>
+            </div>
+            <div id="admin-alerts-status" style="font-size:0.74rem; opacity:0.78;"></div>
+          </div>
+          <div id="admin-alerts-list" class="admin-stack-sm"></div>
+        </div>
+
+        <!-- Tab Finanzas / Administración Semanal (Modo Barbero) -->
+        <div id="admin-tab-finanzas" class="admin-tab-pane" hidden>
+          <div class="fin-week-nav">
+            <button id="btn-fin-prev-week" type="button" class="btn btn-secondary fin-nav-btn" aria-label="Semana anterior">◀</button>
+            <div class="fin-week-center">
+              <strong id="fin-week-label">Semana actual</strong>
+              <button id="btn-fin-this-week" type="button" class="fin-link-btn">Ir a hoy</button>
+            </div>
+            <button id="btn-fin-next-week" type="button" class="btn btn-secondary fin-nav-btn" aria-label="Semana siguiente">▶</button>
+            <button id="btn-refresh-finanzas" type="button" class="btn btn-secondary fin-nav-btn" title="Actualizar">↻</button>
+          </div>
+
+          <div id="fin-kpi-grid" class="fin-kpi-grid">
+            <div class="fin-kpi-card is-income">
+              <span class="fin-kpi-label">Ingresos</span>
+              <strong id="fin-kpi-income">$0.00</strong>
+              <span id="fin-kpi-income-bs" class="fin-kpi-sub">Bs. 0,00</span>
+            </div>
+            <div class="fin-kpi-card is-expense">
+              <span class="fin-kpi-label">Gastos</span>
+              <strong id="fin-kpi-expense">$0.00</strong>
+              <span id="fin-kpi-expense-bs" class="fin-kpi-sub">Bs. 0,00</span>
+            </div>
+            <div class="fin-kpi-card is-net">
+              <span class="fin-kpi-label">Ganancia neta</span>
+              <strong id="fin-kpi-net">$0.00</strong>
+              <span id="fin-kpi-compare" class="fin-kpi-sub">Sin semana previa</span>
+            </div>
+            <div class="fin-kpi-card">
+              <span class="fin-kpi-label">Servicios / Ticket</span>
+              <strong id="fin-kpi-count">0</strong>
+              <span id="fin-kpi-avg" class="fin-kpi-sub">Prom. $0.00</span>
+            </div>
+          </div>
+
+          <div id="fin-pending-banner" class="fin-pending-banner" hidden></div>
+
+          <div class="fin-section-card">
+            <div class="admin-view-header" style="margin-bottom: 6px;">
+              <strong style="font-size:0.8rem; color:#fbbf24;">Meta semanal (USD)</strong>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input id="fin-goal-input" type="number" min="0" step="5" class="form-input" style="width:76px; padding:6px 8px; font-size:0.8rem;" />
+                <button id="btn-save-fin-goal" type="button" class="btn btn-secondary">Guardar</button>
+              </div>
+            </div>
+            <div class="fin-goal-track"><div id="fin-goal-bar-fill" class="fin-goal-fill" style="width:0%;"></div></div>
+            <div id="fin-goal-text" style="font-size:0.74rem; color:#cbd5e1; margin-top:4px;">0% de la meta</div>
+          </div>
+
+          <details id="admin-fin-form-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">+ Registrar ingreso o gasto</summary>
+            <div class="admin-accordion-body">
+              <input id="fin-entry-id" type="hidden" />
+              <input id="fin-entry-sourceref" type="hidden" />
+              <input id="fin-entry-origin" type="hidden" />
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="fin-entry-kind">Tipo</label>
+                  <select id="fin-entry-kind" class="form-input">
+                    <option value="income">Ingreso (+)</option>
+                    <option value="expense">Gasto (-)</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="fin-entry-category">Categoría</label>
+                  <select id="fin-entry-category" class="form-input"></select>
+                </div>
+              </div>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="fin-entry-date">Fecha</label>
+                  <input id="fin-entry-date" type="date" class="form-input" />
+                </div>
+                <div>
+                  <label class="admin-lbl" for="fin-entry-amount">Monto USD</label>
+                  <input id="fin-entry-amount" type="number" min="0" step="0.5" placeholder="5" class="form-input" />
+                </div>
+              </div>
+              <div class="admin-grid-2">
+                <div>
+                  <label class="admin-lbl" for="fin-entry-method">Método de pago</label>
+                  <select id="fin-entry-method" class="form-input">
+                    <option value="pago_movil">Pago Móvil</option>
+                    <option value="efectivo_usd">Efectivo $</option>
+                    <option value="efectivo_bs">Efectivo Bs.</option>
+                    <option value="transferencia">Transferencia</option>
+                    <option value="bono">Bono</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="admin-lbl" for="fin-entry-status">Estado</label>
+                  <select id="fin-entry-status" class="form-input">
+                    <option value="confirmed">Confirmado</option>
+                    <option value="pending">Pendiente</option>
+                    <option value="doubtful">Dudoso</option>
+                  </select>
+                </div>
+              </div>
+              <div id="fin-entry-bs-preview" style="font-size:0.74rem; color:#fed7aa;">Monto BCV: —</div>
+              <input id="fin-entry-desc" type="text" class="form-input" placeholder="Detalle (ej. Corte + barba, cuchillas, transporte...)" maxlength="180" />
+              <div class="admin-grid-2">
+                <input id="fin-entry-client" type="text" class="form-input" placeholder="Cliente (opcional)" />
+                <input id="fin-entry-phone" type="tel" class="form-input" placeholder="WhatsApp" />
+              </div>
+              <div class="admin-btn-row">
+                <button id="btn-save-fin-entry" type="button" class="btn btn-primary" style="flex: 1;">Guardar movimiento</button>
+                <button id="btn-clear-fin-entry" type="button" class="btn btn-secondary">Limpiar</button>
+              </div>
+            </div>
+          </details>
+
+          <details id="admin-fin-charts-accordion" class="admin-accordion">
+            <summary class="admin-accordion-summary">Gráfico y desglose semanal</summary>
+            <div class="admin-accordion-body">
+              <div class="fin-section-card" style="margin-bottom: 0;">
+                <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Ingresos por día (Lun – Dom)</strong>
+                <div id="fin-daily-chart" class="fin-daily-chart"></div>
+              </div>
+              <div class="fin-section-card" style="margin-bottom: 0;">
+                <strong style="font-size:0.78rem; color:#fbbf24; display:block; margin-bottom:6px;">Por método de pago y categoría</strong>
+                <div id="fin-methods-breakdown" class="fin-breakdown-list"></div>
+                <div id="fin-categories-breakdown" class="fin-breakdown-list" style="margin-top:8px; padding-top:6px; border-top:1px solid rgba(255,255,255,0.08);"></div>
+              </div>
+            </div>
+          </details>
+
+          <div class="admin-btn-row" style="margin-bottom: 8px;">
+            <button id="btn-copy-fin-report" type="button" class="btn btn-secondary" style="flex: 1;">📋 Copiar cierre semanal</button>
+            <button id="btn-export-fin-csv" type="button" class="btn btn-secondary" style="flex: 1;">⬇️ Exportar CSV</button>
+          </div>
+
+          <div class="admin-view-block">
+            <div class="admin-section-title">Movimientos de la semana</div>
+            <div id="fin-week-entries-list" class="admin-stack-xs"></div>
+          </div>
+
+          <details class="admin-accordion">
+            <summary class="admin-accordion-summary">Historial últimas 8 semanas</summary>
+            <div class="admin-accordion-body">
+              <div id="fin-history-table" class="fin-history-table"></div>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <!-- Barra inferior fija discreta: Respaldo y datos + feedback -->
+      <div class="admin-modal-footer">
+        <div id="barber-admin-feedback" class="loyalty-wheel-result admin-feedback-banner" hidden></div>
+        <details id="admin-backup-drawer" class="admin-backup-drawer">
+          <summary class="admin-backup-summary">
+            <span>Respaldo y datos</span>
+            <span class="admin-backup-chevron" aria-hidden="true">▴</span>
+          </summary>
+          <div class="admin-backup-body">
+            <div class="admin-backup-actions">
+              <button id="btn-undo-admin-change" type="button" class="btn btn-secondary" hidden>Deshacer último cambio</button>
+              <button id="btn-copy-admin-backup" type="button" class="btn btn-secondary">📋 Copiar backup</button>
+              <button id="btn-backup-copy-fin-report" type="button" class="btn btn-secondary">📋 Cierre semanal</button>
+              <button id="btn-backup-export-fin-csv" type="button" class="btn btn-secondary">⬇️ Exportar CSV</button>
+            </div>
+            <div id="barber-sync-diagnostics" class="admin-sync-diagnostics"></div>
+          </div>
+        </details>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Público de Noticias -->
+  <div id="news-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="news-modal-title">
+    <div class="loyalty-modal loyalty-modal-card news-modal-card admin-modal-shell admin-modal-shell-md">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Novedades</div>
+          <h3 id="news-modal-title" class="loyalty-modal-title">Noticias ManuBarbershop</h3>
+        </div>
+        <button id="news-modal-close" type="button" class="loyalty-modal-close" aria-label="Cerrar noticias">✕</button>
+      </div>
+      <div id="news-modal-list" class="news-modal-list admin-modal-scroll-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal Notificar Cazaturnos (al liberar cupo / No show) -->
+  <div id="waitlist-notify-modal" class="loyalty-modal-backdrop" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="waitlist-notify-title">
+    <div class="loyalty-modal loyalty-modal-card admin-modal-shell admin-modal-shell-md">
+      <div class="admin-modal-header">
+        <div class="admin-modal-header-main">
+          <div class="loyalty-modal-badge">Cazaturnos</div>
+          <h3 id="waitlist-notify-title" class="loyalty-modal-title">Cupo liberado</h3>
+        </div>
+        <button id="waitlist-notify-close" type="button" class="loyalty-modal-close" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="admin-modal-scroll-body">
+        <p id="waitlist-notify-subtitle" class="loyalty-modal-subtitle"></p>
+        <div id="waitlist-notify-list" style="text-align:left; margin-top:10px; display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast discreto de alertas en Modo Barbero -->
+  <div id="barber-alert-toast" class="barber-alert-toast" role="status" aria-live="polite" hidden>
+    <button id="barber-alert-toast-open" type="button" class="barber-alert-toast-body">
+      <strong id="barber-alert-toast-title">Nueva alerta</strong>
+      <span id="barber-alert-toast-msg"></span>
+    </button>
+    <button id="barber-alert-toast-close" type="button" class="barber-alert-toast-close" aria-label="Cerrar aviso">✕</button>
+  </div>
+
+  <!-- Banner de descarga de App Android (solo visible en web Android, oculto en iOS y en la app) -->
+  <div id="android-app-banner" class="android-app-banner" role="region" aria-label="Descargar aplicación Android" hidden>
+    <div class="android-app-banner-content">
+      <img src="assets/images/manu.png" alt="ManuBarbershop" class="android-app-banner-icon" />
+      <div class="android-app-banner-text">
+        <strong>ManuBarbershop App</strong>
+        <span>Descarga la app oficial para Android</span>
+      </div>
+    </div>
+    <div class="android-app-banner-actions">
+      <a id="android-app-download-btn" href="https://github.com/adsen3614-sudo/manubarbershopapp/releases/latest/download/ManuBarbershop.apk" class="android-app-banner-btn" target="_blank" rel="noopener noreferrer">Descargar</a>
+      <button id="android-app-banner-close" type="button" class="android-app-banner-close" aria-label="Cerrar banner">✕</button>
+    </div>
+  </div>
+</body>
+</html>
