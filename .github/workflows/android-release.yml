@@ -1,0 +1,52 @@
+name: Build & Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+
+      - name: Sync web assets to Android www
+        run: |
+          mkdir -p android/app/src/main/assets/www
+          cp -f index.html app.js style.css config.json promos.json ads.json manifest.json android/app/src/main/assets/www/
+          rm -rf android/app/src/main/assets/www/assets
+          cp -r assets android/app/src/main/assets/www/assets
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Build Android APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+
+      - name: Prepare APK and version tag
+        id: meta
+        run: |
+          VERSION_NAME=$(grep -E 'versionName\s+"' android/app/build.gradle | head -n 1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "tag=v${VERSION_NAME}" >> "$GITHUB_OUTPUT"
+          cp android/app/build/outputs/apk/debug/app-debug.apk ManuBarbershop.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: ManuBarbershop ${{ steps.meta.outputs.tag }}
+          files: ManuBarbershop.apk
+          generate_release_notes: true

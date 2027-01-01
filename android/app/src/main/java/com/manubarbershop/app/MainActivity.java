@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private Object backInvokedCallback;
+    private long lastBackPressedMs = 0L;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -84,6 +85,15 @@ public class MainActivity extends Activity {
             ));
             root.addView(statusBarBg);
 
+            View navBarBg = new View(this);
+            navBarBg.setBackgroundColor(STATUS_BAR_COLOR);
+            navBarBg.setLayoutParams(new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    0,
+                    Gravity.BOTTOM
+            ));
+            root.addView(navBarBg);
+
             webView = new WebView(this);
             webView.setBackgroundColor(BG_COLOR);
             webView.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -94,7 +104,7 @@ public class MainActivity extends Activity {
 
             // Keep WebView safely inside system bars and soft keyboard on API 30+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Api30Helper.applySystemBarPadding(root, webView, statusBarBg);
+                Api30Helper.applySystemBarPadding(root, webView, statusBarBg, navBarBg);
             } else {
                 root.setFitsSystemWindows(true);
             }
@@ -183,7 +193,7 @@ public class MainActivity extends Activity {
     private void configureSystemBars() {
         Window window = getWindow();
         window.setStatusBarColor(STATUS_BAR_COLOR);
-        window.setNavigationBarColor(BG_COLOR);
+        window.setNavigationBarColor(STATUS_BAR_COLOR);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             Api30Helper.setDarkSystemBars(window);
         }
@@ -287,24 +297,28 @@ public class MainActivity extends Activity {
 
     private void registerBackHandler() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            backInvokedCallback = Api33BackHelper.register(this, () -> {
-                if (webView != null && webView.canGoBack()) {
-                    webView.goBack();
-                } else {
-                    finish();
-                }
-            });
+            backInvokedCallback = Api33BackHelper.register(this, this::handleBackNavigation);
+        }
+    }
+
+    private void handleBackNavigation() {
+        if (webView != null && webView.canGoBack()) {
+            webView.goBack();
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lastBackPressedMs < 2000L) {
+            finish();
+        } else {
+            lastBackPressedMs = now;
+            Toast.makeText(this, "Presiona atrás de nuevo para salir", Toast.LENGTH_SHORT).show();
         }
     }
 
     @SuppressWarnings("deprecation")
     @Override
     public void onBackPressed() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
-        } else {
-            super.onBackPressed();
-        }
+        handleBackNavigation();
     }
 
     @Override
@@ -680,21 +694,28 @@ public class MainActivity extends Activity {
     }
 
     private static final class Api30Helper {
-        static void applySystemBarPadding(View root, View webView, View statusBarBg) {
+        static void applySystemBarPadding(View root, View webView, View statusBarBg, View navBarBg) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return;
             root.setOnApplyWindowInsetsListener((view, insets) -> {
                 android.graphics.Insets sys = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime()
                 );
-                view.setPadding(sys.left, 0, sys.right, sys.bottom);
+                int navBottom = insets.getInsets(WindowInsets.Type.navigationBars()).bottom;
+                view.setPadding(sys.left, 0, sys.right, 0);
                 ViewGroup.LayoutParams sbLp = statusBarBg.getLayoutParams();
                 if (sbLp != null && sbLp.height != sys.top) {
                     sbLp.height = sys.top;
                     statusBarBg.setLayoutParams(sbLp);
                 }
+                ViewGroup.LayoutParams nbLp = navBarBg.getLayoutParams();
+                if (nbLp != null && nbLp.height != navBottom) {
+                    nbLp.height = navBottom;
+                    navBarBg.setLayoutParams(nbLp);
+                }
                 ViewGroup.MarginLayoutParams wvLp = (ViewGroup.MarginLayoutParams) webView.getLayoutParams();
-                if (wvLp != null && wvLp.topMargin != sys.top) {
+                if (wvLp != null && (wvLp.topMargin != sys.top || wvLp.bottomMargin != sys.bottom)) {
                     wvLp.topMargin = sys.top;
+                    wvLp.bottomMargin = sys.bottom;
                     webView.setLayoutParams(wvLp);
                 }
                 return WindowInsets.CONSUMED;

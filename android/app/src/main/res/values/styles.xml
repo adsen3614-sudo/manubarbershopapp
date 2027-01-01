@@ -6,7 +6,7 @@
         <item name="android:colorPrimary">@color/accent_orange</item>
         <item name="android:colorAccent">@color/accent_orange</item>
         <item name="android:statusBarColor">@color/accent_orange</item>
-        <item name="android:navigationBarColor">@color/bg_dark</item>
+        <item name="android:navigationBarColor">@color/accent_orange</item>
         <item name="android:windowLightStatusBar">false</item>
     </style>
 </resources>
