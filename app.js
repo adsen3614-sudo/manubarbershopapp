@@ -3297,6 +3297,65 @@
         }
       }
 
+      if (window.ManuAndroid && typeof window.ManuAndroid.scheduleBookingReminder === "function") {
+        try {
+          const dStr = state.selectedDay?.dateStr || "";
+          const tStr = String(state.selectedTime || "").slice(0, 5);
+          if (dStr && tStr) {
+            const apptMs = new Date(`${dStr}T${tStr}:00`).getTime();
+            const nowMs = Date.now();
+            if (Number.isFinite(apptMs) && apptMs > nowMs) {
+              const twoHoursBefore = apptMs - 2 * 60 * 60 * 1000;
+              const thirtyMinBefore = apptMs - 30 * 60 * 1000;
+              if (twoHoursBefore > nowMs) {
+                window.ManuAndroid.scheduleBookingReminder(
+                  `${dStr}_${tStr}_2h`,
+                  "Recordatorio de cita - ManuBarbershop",
+                  `Tu cita de hoy es en 2 horas (${tStr}).`,
+                  twoHoursBefore
+                );
+              }
+              if (thirtyMinBefore > nowMs) {
+                window.ManuAndroid.scheduleBookingReminder(
+                  `${dStr}_${tStr}_30m`,
+                  "¡Tu cita está cerca! - ManuBarbershop",
+                  `Te esperamos en 30 minutos (${tStr}).`,
+                  thirtyMinBefore
+                );
+              }
+            }
+            if (typeof window.ManuAndroid.showNotification === "function") {
+              window.ManuAndroid.showNotification(
+                8001,
+                "Cita agendada - ManuBarbershop",
+                `Tu cita quedó para el ${dStr} a las ${tStr}.`
+              );
+            }
+          }
+        } catch (_) {}
+      }
+
+      if (
+        paymentState.captureFile &&
+        window.ManuAndroid &&
+        typeof window.ManuAndroid.shareToWhatsApp === "function"
+      ) {
+        try {
+          const shareMsg = buildBookingMessage(true);
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = reject;
+            reader.readAsDataURL(paymentState.captureFile);
+          });
+          if (window.ManuAndroid.shareToWhatsApp(shareMsg, dataUrl)) {
+            return;
+          }
+        } catch (err) {
+          console.warn("ManuAndroid.shareToWhatsApp falló, usando respaldo:", err);
+        }
+      }
+
       if (
         paymentState.captureFile &&
         typeof navigator.share === "function" &&
@@ -3630,20 +3689,25 @@
       const nowMs = Date.now();
 
       if (window.ManuAndroid && typeof window.ManuAndroid.showNotification === "function") {
-        const activePromo = adsList.find((p) => p && p.enabled !== false && (p.title || p.badge));
-        if (activePromo) {
-          const promoKey = String(activePromo.id || activePromo.title || "promo");
-          try {
-            if (localStorage.getItem("manu_notified_promo") !== promoKey) {
-              localStorage.setItem("manu_notified_promo", promoKey);
-              window.ManuAndroid.showNotification(
-                7001,
-                activePromo.title || "Nueva promoción en ManuBarbershop",
-                activePromo.subtitle || activePromo.badge || "¡Aprovecha nuestras promociones activas!"
-              );
-            }
-          } catch (_) {}
-        }
+        try {
+          const seen = JSON.parse(localStorage.getItem("manu_notified_promos") || "[]");
+          const seenSet = new Set(Array.isArray(seen) ? seen : []);
+          const unseenPromo = adsList.find((p) => {
+            if (!p || p.enabled === false || (!p.title && !p.badge)) return false;
+            const key = String(p.id || p.title || "promo");
+            return !seenSet.has(key);
+          });
+          if (unseenPromo) {
+            const promoKey = String(unseenPromo.id || unseenPromo.title || "promo");
+            seenSet.add(promoKey);
+            localStorage.setItem("manu_notified_promos", JSON.stringify(Array.from(seenSet).slice(-30)));
+            window.ManuAndroid.showNotification(
+              7001 + (seenSet.size % 100),
+              unseenPromo.title || "Nueva promoción en ManuBarbershop",
+              unseenPromo.subtitle || unseenPromo.badge || "¡Aprovecha nuestras promociones activas!"
+            );
+          }
+        } catch (_) {}
       }
 
       const eligible = adsList

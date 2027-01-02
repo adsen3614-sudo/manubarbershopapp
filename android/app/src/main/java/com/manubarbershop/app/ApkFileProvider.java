@@ -20,9 +20,14 @@ public class ApkFileProvider extends ContentProvider {
 
     private File getApkFile(Uri uri) {
         if (getContext() == null || uri == null) return null;
-        if (!"update.apk".equals(uri.getLastPathSegment())) return null;
-        File dir = new File(getContext().getCacheDir(), "updates");
-        return new File(dir, "update.apk");
+        String name = uri.getLastPathSegment();
+        if ("update.apk".equals(name)) {
+            return new File(new File(getContext().getCacheDir(), "updates"), "update.apk");
+        }
+        if ("comprobante.jpg".equals(name)) {
+            return new File(new File(getContext().getCacheDir(), "shared"), "comprobante.jpg");
+        }
+        return null;
     }
 
     @Override
@@ -36,6 +41,9 @@ public class ApkFileProvider extends ContentProvider {
 
     @Override
     public String getType(Uri uri) {
+        if (uri != null && "comprobante.jpg".equals(uri.getLastPathSegment())) {
+            return "image/jpeg";
+        }
         return "application/vnd.android.package-archive";
     }
 

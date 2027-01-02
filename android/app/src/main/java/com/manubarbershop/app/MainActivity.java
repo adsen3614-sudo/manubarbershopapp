@@ -469,6 +469,51 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public boolean shareToWhatsApp(String text, String base64DataUrl) {
+            if (base64DataUrl == null || base64DataUrl.isEmpty()) return false;
+            try {
+                String base64 = base64DataUrl;
+                int commaIdx = base64.indexOf(',');
+                if (commaIdx >= 0) {
+                    base64 = base64.substring(commaIdx + 1);
+                }
+                byte[] bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT);
+                File sharedDir = new File(getCacheDir(), "shared");
+                if (!sharedDir.exists()) sharedDir.mkdirs();
+                File imgFile = new File(sharedDir, "comprobante.jpg");
+                try (FileOutputStream fos = new FileOutputStream(imgFile)) {
+                    fos.write(bytes);
+                    fos.flush();
+                }
+
+                Uri uri = Uri.parse("content://" + getPackageName() + ".apkprovider/comprobante.jpg");
+                Intent intent = new Intent(Intent.ACTION_SEND);
+                intent.setType("image/jpeg");
+                intent.putExtra(Intent.EXTRA_STREAM, uri);
+                intent.putExtra(Intent.EXTRA_TEXT, text != null ? text : "");
+                intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+
+                intent.setPackage("com.whatsapp");
+                try {
+                    startActivity(intent);
+                    return true;
+                } catch (ActivityNotFoundException ignored) {
+                    intent.setPackage("com.whatsapp.w4b");
+                    try {
+                        startActivity(intent);
+                        return true;
+                    } catch (ActivityNotFoundException ignored2) {
+                        intent.setPackage(null);
+                        startActivity(Intent.createChooser(intent, "Enviar comprobante"));
+                        return true;
+                    }
+                }
+            } catch (Throwable err) {
+                return false;
+            }
+        }
+
+        @JavascriptInterface
         public void cancelBookingReminder(String bookingId) {
             AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
             if (am == null || bookingId == null) return;
