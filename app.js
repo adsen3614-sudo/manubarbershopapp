@@ -6563,6 +6563,21 @@
         row2.appendChild(makeInp("Enlace opcional (https://...)", n.linkUrl, (v) => { workingPopups[idx].linkUrl = v; }));
         row2.appendChild(makeInp("Seg.", String(n.durationSeconds || ""), (v) => { workingPopups[idx].durationSeconds = Number(v) || 0; }, "number"));
         card.appendChild(row2);
+        if (window.ManuAndroid && typeof window.ManuAndroid.showNotification === "function") {
+          const testBtn = document.createElement("button");
+          testBtn.type = "button";
+          testBtn.className = "btn-secondary";
+          testBtn.style.cssText = "font-size:0.74rem; padding:4px 8px; margin-top:4px;";
+          testBtn.textContent = "🔔 Probar notificación";
+          testBtn.onclick = () => {
+            window.ManuAndroid.showNotification(
+              9001,
+              workingPopups[idx].title || "ManuBarbershop",
+              workingPopups[idx].subtitle || workingPopups[idx].badge || "Notificación de prueba"
+            );
+          };
+          card.appendChild(testBtn);
+        }
         card.appendChild(makeInp("Texto del botón", n.buttonText, (v) => { workingPopups[idx].buttonText = v; }));
 
         const acts = document.createElement("div");
@@ -6663,6 +6678,21 @@
         row2.appendChild(makeInp("Duración (seg)", String(p.durationSeconds || 10), (v) => { workingPromos[idx].durationSeconds = Math.max(1, Number(v) || 10); }, "number"));
         row2.appendChild(makeInp("Espera cerrar (seg)", String(p.skipDelaySeconds ?? 5), (v) => { workingPromos[idx].skipDelaySeconds = Math.max(0, Number(v) || 0); }, "number"));
         card.appendChild(row2);
+        if (window.ManuAndroid && typeof window.ManuAndroid.showNotification === "function") {
+          const testBtn = document.createElement("button");
+          testBtn.type = "button";
+          testBtn.className = "btn-secondary";
+          testBtn.style.cssText = "font-size:0.74rem; padding:4px 8px; margin-top:4px;";
+          testBtn.textContent = "🔔 Probar notificación";
+          testBtn.onclick = () => {
+            window.ManuAndroid.showNotification(
+              9001,
+              workingPopups[idx].title || "ManuBarbershop",
+              workingPopups[idx].subtitle || workingPopups[idx].badge || "Notificación de prueba"
+            );
+          };
+          card.appendChild(testBtn);
+        }
 
         const acts = document.createElement("div");
         acts.style.cssText = "display:flex; gap:5px; flex-wrap:wrap;";
