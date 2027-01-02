@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.manubarbershop.app",
+      "sha256_cert_fingerprints": [
+        "D4:95:95:3C:88:49:D1:29:A3:0F:1A:AE:CE:12:C9:BA:7E:C1:C9:A9:94:87:D3:D1:29:CD:A6:9E:93:C9:68:3F"
+      ]
+    }
+  }
+]

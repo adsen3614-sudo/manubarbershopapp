@@ -482,6 +482,28 @@
     screenEl.classList.add("active");
   }
 
+  window.__manuHandleBack = function () {
+    const openModal = document.querySelector(".modal.active, .modal.open, .modal-backdrop.active");
+    if (openModal) {
+      const closeBtn = openModal.querySelector("[data-close-modal], .modal-close, .close-btn");
+      if (closeBtn) {
+        closeBtn.click();
+        return true;
+      }
+      openModal.classList.remove("active", "open");
+      return true;
+    }
+    if (els.screenBooking && els.screenBooking.classList.contains("active")) {
+      if (state.currentStep > 1) {
+        goToStep(state.currentStep - 1);
+      } else {
+        showScreen(els.screenHome);
+      }
+      return true;
+    }
+    return false;
+  };
+
   function goToStep(stepNumber) {
     state.currentStep = stepNumber;
     Object.values(els.steps).forEach((stepEl) => stepEl.classList.remove("active"));
@@ -3606,6 +3628,23 @@
         ? promosOv.filter((item) => item && item.deleted !== true)
         : baseAdsList;
       const nowMs = Date.now();
+
+      if (window.ManuAndroid && typeof window.ManuAndroid.showNotification === "function") {
+        const activePromo = adsList.find((p) => p && p.enabled !== false && (p.title || p.badge));
+        if (activePromo) {
+          const promoKey = String(activePromo.id || activePromo.title || "promo");
+          try {
+            if (localStorage.getItem("manu_notified_promo") !== promoKey) {
+              localStorage.setItem("manu_notified_promo", promoKey);
+              window.ManuAndroid.showNotification(
+                7001,
+                activePromo.title || "Nueva promoción en ManuBarbershop",
+                activePromo.subtitle || activePromo.badge || "¡Aprovecha nuestras promociones activas!"
+              );
+            }
+          } catch (_) {}
+        }
+      }
 
       const eligible = adsList
         .map((raw) => {

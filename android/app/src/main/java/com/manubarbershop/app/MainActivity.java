@@ -1,11 +1,16 @@
 package com.manubarbershop.app;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlarmManager;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.content.res.AssetFileDescriptor;
 import android.content.res.AssetManager;
 import android.graphics.Color;
@@ -13,6 +18,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Message;
+import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -20,6 +26,7 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -31,13 +38,16 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -55,6 +65,7 @@ public class MainActivity extends Activity {
     private static final String FALLBACK_WEB_URL = "https://manubarbershopapp.vercel.app/";
     private static final String WWW_ROOT = "www/";
     private static final int FILE_CHOOSER_REQUEST_CODE = 1001;
+    private static final int INSTALL_PERMISSION_REQUEST_CODE = 1002;
     private static final int BG_COLOR = Color.parseColor("#0B0D14");
     private static final int STATUS_BAR_COLOR = Color.parseColor("#EA580C");
 
@@ -62,6 +73,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> filePathCallback;
     private Object backInvokedCallback;
     private long lastBackPressedMs = 0L;
+    private String pendingApkUrl;
+    private String pendingApkTag;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -129,6 +142,7 @@ public class MainActivity extends Activity {
                 webView.setWebViewClient(new AppWebViewClient());
             }
             webView.setWebChromeClient(new AppWebChromeClient());
+            webView.addJavascriptInterface(new ManuAndroidBridge(), "ManuAndroid");
 
             root.addView(webView);
             setContentView(root);
@@ -136,6 +150,7 @@ public class MainActivity extends Activity {
             configureSystemBars();
 
             registerBackHandler();
+            requestNotificationPermissionIfNeeded();
             checkForAppUpdate();
 
             boolean restored = false;
@@ -255,14 +270,7 @@ public class MainActivity extends Activity {
                     new AlertDialog.Builder(MainActivity.this)
                             .setTitle("Actualización disponible")
                             .setMessage("Hay una nueva versión de ManuBarbershop (" + finalTag + "). Actualiza para tener las últimas mejoras.")
-                            .setPositiveButton("Actualizar ahora", (dialog, which) -> {
-                                try {
-                                    Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(finalApkUrl));
-                                    startActivity(intent);
-                                } catch (ActivityNotFoundException ignored) {
-                                    Toast.makeText(MainActivity.this, "No se pudo abrir el enlace de descarga", Toast.LENGTH_SHORT).show();
-                                }
-                            })
+                            .setPositiveButton("Actualizar ahora", (dialog, which) -> startInAppUpdate(finalApkUrl, finalTag))
                             .setNegativeButton("Más tarde", null)
                             .show();
                 });
@@ -272,6 +280,138 @@ public class MainActivity extends Activity {
                 if (conn != null) conn.disconnect();
             }
         }).start();
+    }
+
+    private void startInAppUpdate(String apkUrl, String versionTag) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !getPackageManager().canRequestPackageInstalls()) {
+            pendingApkUrl = apkUrl;
+            pendingApkTag = versionTag;
+            Toast.makeText(this, "Activa 'Instalar apps desconocidas' para ManuBarbershop", Toast.LENGTH_LONG).show();
+            try {
+                Intent permIntent = new Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:" + getPackageName())
+                );
+                startActivityForResult(permIntent, INSTALL_PERMISSION_REQUEST_CODE);
+            } catch (ActivityNotFoundException ex) {
+                Toast.makeText(this, "No se pudo abrir la configuración de permisos", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
+
+        int pad = Math.round(20 * getResources().getDisplayMetrics().density);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, pad / 2);
+
+        TextView statusText = new TextView(this);
+        statusText.setText("Conectando...");
+        statusText.setPadding(0, 0, 0, pad / 2);
+
+        ProgressBar progressBar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progressBar.setMax(100);
+        progressBar.setIndeterminate(true);
+
+        box.addView(statusText);
+        box.addView(progressBar);
+
+        final boolean[] cancelled = new boolean[]{false};
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Actualizando a v" + versionTag)
+                .setView(box)
+                .setCancelable(false)
+                .setNegativeButton("Cancelar", (d, w) -> cancelled[0] = true)
+                .show();
+
+        new Thread(() -> {
+            HttpURLConnection conn = null;
+            try {
+                URL url = new URL(apkUrl);
+                conn = (HttpURLConnection) url.openConnection();
+                conn.setInstanceFollowRedirects(true);
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(15000);
+                conn.setRequestProperty("User-Agent", "ManuBarbershop-Android");
+                conn.connect();
+
+                if (conn.getResponseCode() != HttpURLConnection.HTTP_OK) {
+                    throw new IOException("HTTP " + conn.getResponseCode());
+                }
+
+                long totalBytes = conn.getContentLengthLong();
+                File updatesDir = new File(getCacheDir(), "updates");
+                if (!updatesDir.exists()) {
+                    updatesDir.mkdirs();
+                }
+                File apkFile = new File(updatesDir, "update.apk");
+
+                try (InputStream in = conn.getInputStream();
+                     FileOutputStream out = new FileOutputStream(apkFile)) {
+                    byte[] buffer = new byte[8192];
+                    long downloaded = 0;
+                    int read;
+                    int lastPct = -1;
+                    while ((read = in.read(buffer)) != -1) {
+                        if (cancelled[0]) {
+                            apkFile.delete();
+                            return;
+                        }
+                        out.write(buffer, 0, read);
+                        downloaded += read;
+                        if (totalBytes > 0) {
+                            int pct = (int) ((downloaded * 100L) / totalBytes);
+                            if (pct != lastPct) {
+                                lastPct = pct;
+                                final int fPct = pct;
+                                final String mbText = String.format(
+                                        Locale.US,
+                                        "Descargando... %d%% (%.1f / %.1f MB)",
+                                        fPct,
+                                        downloaded / (1024f * 1024f),
+                                        totalBytes / (1024f * 1024f)
+                                );
+                                runOnUiThread(() -> {
+                                    if (!isFinishing() && !isDestroyed()) {
+                                        progressBar.setIndeterminate(false);
+                                        progressBar.setProgress(fPct);
+                                        statusText.setText(mbText);
+                                    }
+                                });
+                            }
+                        }
+                    }
+                    out.flush();
+                }
+
+                if (cancelled[0]) return;
+                runOnUiThread(() -> {
+                    if (dialog.isShowing()) dialog.dismiss();
+                    installApkFile();
+                });
+            } catch (Throwable err) {
+                if (cancelled[0]) return;
+                runOnUiThread(() -> {
+                    if (dialog.isShowing()) dialog.dismiss();
+                    Toast.makeText(MainActivity.this, "Error al descargar la actualización", Toast.LENGTH_LONG).show();
+                });
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+        }).start();
+    }
+
+    private void installApkFile() {
+        try {
+            Uri apkUri = Uri.parse("content://" + getPackageName() + ".apkprovider/update.apk");
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(apkUri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    | Intent.FLAG_ACTIVITY_NEW_TASK
+                    | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            startActivity(intent);
+        } catch (ActivityNotFoundException ex) {
+            Toast.makeText(this, "No se pudo abrir el instalador de paquetes", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private static boolean isNewerVersion(String remote, String local) {
@@ -295,6 +435,54 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1003);
+            }
+        }
+    }
+
+    private class ManuAndroidBridge {
+        @JavascriptInterface
+        public void showNotification(int id, String title, String body) {
+            ReminderReceiver.showNow(MainActivity.this, id, title, body);
+        }
+
+        @JavascriptInterface
+        public void scheduleBookingReminder(String bookingId, String title, String body, long triggerAtMillis) {
+            if (triggerAtMillis <= System.currentTimeMillis()) return;
+            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am == null) return;
+            int reqCode = bookingId != null ? bookingId.hashCode() : (int) (triggerAtMillis & 0x7fffffff);
+            Intent intent = new Intent(MainActivity.this, ReminderReceiver.class);
+            intent.putExtra(ReminderReceiver.EXTRA_ID, reqCode);
+            intent.putExtra(ReminderReceiver.EXTRA_TITLE, title);
+            intent.putExtra(ReminderReceiver.EXTRA_BODY, body);
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, reqCode, intent, flags);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
+            } else {
+                am.set(AlarmManager.RTC_WAKEUP, triggerAtMillis, pi);
+            }
+        }
+
+        @JavascriptInterface
+        public void cancelBookingReminder(String bookingId) {
+            AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+            if (am == null || bookingId == null) return;
+            int reqCode = bookingId.hashCode();
+            Intent intent = new Intent(MainActivity.this, ReminderReceiver.class);
+            int flags = PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE;
+            PendingIntent pi = PendingIntent.getBroadcast(MainActivity.this, reqCode, intent, flags);
+            if (pi != null) {
+                am.cancel(pi);
+                pi.cancel();
+            }
+        }
+    }
+
     private void registerBackHandler() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             backInvokedCallback = Api33BackHelper.register(this, this::handleBackNavigation);
@@ -302,8 +490,26 @@ public class MainActivity extends Activity {
     }
 
     private void handleBackNavigation() {
-        if (webView != null && webView.canGoBack()) {
-            webView.goBack();
+        if (webView != null) {
+            webView.evaluateJavascript(
+                    "(function(){ return typeof window.__manuHandleBack === 'function' ? window.__manuHandleBack() : false; })()",
+                    value -> {
+                        if ("true".equals(value)) {
+                            return;
+                        }
+                        if (webView != null && webView.canGoBack()) {
+                            webView.goBack();
+                            return;
+                        }
+                        long now = System.currentTimeMillis();
+                        if (now - lastBackPressedMs < 2000L) {
+                            finish();
+                        } else {
+                            lastBackPressedMs = now;
+                            Toast.makeText(MainActivity.this, "Presiona atrás de nuevo para salir", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+            );
             return;
         }
         long now = System.currentTimeMillis();
@@ -370,6 +576,17 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == INSTALL_PERMISSION_REQUEST_CODE) {
+            String url = pendingApkUrl;
+            String tag = pendingApkTag;
+            pendingApkUrl = null;
+            pendingApkTag = null;
+            if (url != null && tag != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && getPackageManager().canRequestPackageInstalls()) {
+                startInAppUpdate(url, tag);
+            }
+            return;
+        }
         if (requestCode != FILE_CHOOSER_REQUEST_CODE) {
             return;
         }
